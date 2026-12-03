@@ -173,10 +173,20 @@ function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
 
     var hotkeys = { m: "map", l: "monsters", s: "stats", c: "filter", h: "hud" };
 
+    // The letter of an Alt+letter press. On macOS, Option+letter types a
+    // symbol (Option+M is "µ"), so fall back to the physical key there.
+    function alt_letter(ev)
+    {
+        var k = (ev.key || "").toLowerCase();
+        if (/^[a-z]$/.test(k)) return k;
+        var m = /^Key([A-Z])$/.exec(ev.code || "");
+        return m ? m[1].toLowerCase() : k;
+    }
+
     function handle_keydown(ev)
     {
         if (!ev.altKey || ev.ctrlKey || ev.metaKey || !in_game_view()) return;
-        var k = (ev.key || "").toLowerCase();
+        var k = alt_letter(ev);
         if (k !== "o" && !hotkeys[k]) return;
         ev.preventDefault();
         ev.stopImmediatePropagation();

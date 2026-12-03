@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- A macOS app for Apple silicon Macs (M1 and later):
+  `super-dungeon-crawl-macos-arm64.dmg`. Like the Windows exe it runs
+  everything on your Mac, in its own window, and saves when you close it.
+  Build it with `scripts/build-macos.sh`.
+
+### Fixed
+- The Alt+letter shortcuts (Alt+M minimap, Alt+C CRT filter, Alt+P 2.5D view
+  and the rest) work with the Option key on a Mac, which types a symbol
+  instead of the letter.
+
 ## v1.7.1 (2026-11-24)
 
 A phone-focused fix-up: aiming from the item menus works again, the torch and

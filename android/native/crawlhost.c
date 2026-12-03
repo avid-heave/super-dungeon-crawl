@@ -1,7 +1,7 @@
 /*
- * crawlhost: runs crawl for the on-device mode, in place of the webtiles
- * server's process handling (webserver/webtiles/process_handler.py,
- * connection.py, terminal.py).
+ * crawlhost: runs crawl for the on-device mode (Android app, Windows exe,
+ * macOS app), in place of the webtiles server's process handling
+ * (webserver/webtiles/process_handler.py, connection.py, terminal.py).
  *
  *   crawlhost <workdir> <crawl> [crawl args...]
  *
@@ -182,7 +182,11 @@ static void spawn(char *crawl, char **args, int nargs, const char *sockpath,
         setenv("TERM", "xterm-256color", 1);
         setenv("COLUMNS", "80", 1);
         setenv("LINES", "24", 1);
+#ifdef __APPLE__
+        setenv("LANG", "en_US.UTF-8", 1); /* macOS has no C.UTF-8 */
+#else
         setenv("LANG", "C.UTF-8", 1);
+#endif
 
         char **argv = calloc(nargs + 5, sizeof(char *));
         int n = 0;
@@ -212,8 +216,10 @@ int main(int argc, char **argv)
     mkdir("sock", 0700);
 
     char sockpath[256];
-#ifdef __CYGWIN__
-    /* sun_path holds 108 bytes; a deep install path wouldn't fit */
+#if defined(__CYGWIN__) || defined(__APPLE__)
+    /* sun_path holds 108 bytes (104 on macOS); a deep install path, such as
+     * ~/Library/Application Support/..., might not fit. Both crawlhost and
+     * crawl run in <workdir>, so relative paths work. */
     snprintf(sockpath, sizeof(sockpath), "sock/crawl.sock");
 #else
     snprintf(sockpath, sizeof(sockpath), "%s/sock/crawl.sock", argv[1]);
@@ -232,7 +238,7 @@ int main(int argc, char **argv)
     struct sockaddr_un own;
     memset(&own, 0, sizeof(own));
     own.sun_family = AF_UNIX;
-#ifdef __CYGWIN__
+#if defined(__CYGWIN__) || defined(__APPLE__)
     snprintf(own.sun_path, sizeof(own.sun_path), "sock/host.sock");
 #else
     snprintf(own.sun_path, sizeof(own.sun_path), "%s/sock/host.sock", argv[1]);

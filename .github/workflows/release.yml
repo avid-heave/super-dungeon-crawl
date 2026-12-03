@@ -1,7 +1,8 @@
 name: Release builds
 
-# Builds the Android APK, the Windows exe and the Linux server packages
-# (x86-64 and arm64) from one pinned crawl commit, so saves move between them.
+# Builds the Android APK, the Windows exe, the macOS app (Apple silicon) and
+# the Linux server packages (x86-64 and arm64) from one pinned crawl commit,
+# so saves move between them.
 #
 # - Push a tag v* (e.g. v2.0.0): builds everything and publishes a GitHub
 #   Release with the binaries.
@@ -13,6 +14,14 @@ name: Release builds
 # updated by the next one without uninstalling it first):
 #   ANDROID_KEYSTORE_BASE64   base64 of a .jks keystore
 #   ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+#
+# Optional secrets to sign the macOS app with a Developer ID and notarize it
+# (otherwise it is ad-hoc signed, and macOS asks players to allow it once in
+# System Settings > Privacy & Security):
+#   MACOS_CERT_P12_BASE64     base64 of the "Developer ID Application" .p12
+#   MACOS_CERT_PASSWORD       its password
+#   MACOS_SIGN_ID             the identity, "Developer ID Application: Name (TEAMID)"
+#   APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD   notarization (app-specific password)
 #
 # Google Play: the android job also builds the
 # Play bundle (.aab, kept as the android-play workflow artifact). With the
@@ -176,9 +185,53 @@ jobs:
           path: dist/super-dungeon-crawl.exe
           if-no-files-found: error
 
+  macos:
+    needs: prepare
+    # Apple silicon runner: builds and checks the arm64 app natively
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      SDC_CRAWL_REF: ${{ needs.prepare.outputs.crawl_ref }}
+      SDC_VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Signing certificate
+        env:
+          CERT_B64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          SIGN_ID: ${{ secrets.MACOS_SIGN_ID }}
+        run: |
+          if [ -n "$CERT_B64" ]; then
+            kc="$RUNNER_TEMP/sdc.keychain-db"
+            pw="$(uuidgen)"
+            security create-keychain -p "$pw" "$kc"
+            security set-keychain-settings -lut 21600 "$kc"
+            security unlock-keychain -p "$pw" "$kc"
+            base64 --decode <<<"$CERT_B64" > "$RUNNER_TEMP/cert.p12"
+            security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+            rm -f "$RUNNER_TEMP/cert.p12"
+            security set-key-partition-list -S apple-tool:,apple: -s -k "$pw" "$kc" >/dev/null
+            # shellcheck disable=SC2046  # the existing keychains, one word each
+            security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+            echo "SDC_MAC_SIGN_ID=$SIGN_ID" >> "$GITHUB_ENV"
+          else
+            echo "::warning::no MACOS_CERT_P12_BASE64 secret: the macOS app is ad-hoc signed"
+          fi
+      - name: Build (crawl, launcher, app, disk image)
+        env:
+          SDC_NOTARY_APPLE_ID: ${{ secrets.APPLE_ID }}
+          SDC_NOTARY_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          SDC_NOTARY_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: bash scripts/build-macos.sh all
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: macos
+          path: dist/super-dungeon-crawl-macos-arm64.dmg
+          if-no-files-found: error
+
   release:
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [prepare, server, android, windows]
+    needs: [prepare, server, android, windows, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write

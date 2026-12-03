@@ -5,7 +5,8 @@
 every spell element hits with its own animation, gods, wands, scrolls and
 statuses get their own moments, the dungeon is lit and alive, and phones get a
 real touch layout instead of a shrunken desktop page. Everything runs on your
-own machine: a Windows exe, an Android app, or a local webtiles server.
+own machine: a Windows exe, a macOS app, an Android app, or a local webtiles
+server.
 
 - [What it changes](#what-it-changes)
 - [Install and play](#install-and-play)
@@ -112,7 +113,8 @@ you see. Settings persist in the browser (localStorage).
 ## Install and play
 
 Prebuilt packages are on the project's GitHub Releases page: the Windows exe,
-the Android APK and Linux server packages for x86-64 and arm64. Or build them
+the macOS app (Apple silicon), the Android APK and Linux server packages for
+x86-64 and arm64. Or build them
 yourself (see [Building](#building)). Saves move between builds made from the
 same crawl commit and patches, which every file of one release shares.
 
@@ -144,6 +146,28 @@ closing the window saves the game and exits.
 
 The exe isn't code-signed, so on first start Windows SmartScreen may warn
 about an unrecognised app: choose More info > Run anyway.
+
+### macOS (Apple silicon)
+
+Open `super-dungeon-crawl-macos-arm64.dmg` and drag **Super Dungeon Crawl**
+into Applications. It needs macOS 11 or later on an M-series Mac, and nothing
+else: no Homebrew, Python or server. The game shows in its own window
+(Control+Command+F = full screen). Save and quit, or dying, returns to the
+lobby; closing the window or quitting (Command+Q) saves the game and exits.
+
+Saves, morgue files and `rcs/player.rc` live in
+`~/Library/Application Support/Super Dungeon Crawl/crawl/` (the app menu's
+**Open Saves Folder** shows it) and survive updates. The Alt shortcuts below
+are Option on a Mac.
+
+Unless a release was signed with a Developer ID, macOS blocks the app on
+first start ("Apple could not verify..."): click Done, then open System
+Settings > Privacy & Security and choose **Open Anyway** next to Super
+Dungeon Crawl. That's needed once.
+
+From a terminal, `"/Applications/Super Dungeon Crawl.app/Contents/MacOS/super-dungeon-crawl"`
+takes `--browser` (play in your default browser instead), `--dir PATH`
+(another saves folder), `--port N` and `--debug`.
 
 ### Android
 
@@ -254,6 +278,7 @@ changed with an environment variable.
 | Linux server package | Debian/Ubuntu or WSL (x86-64 or arm64) | `scripts/setup.sh`, `scripts/package-server.sh` |
 | Android APK | x86-64 Debian/Ubuntu or WSL | `scripts/build-android.sh`, `scripts/crossbuild-android.sh` |
 | Windows exe | Windows 10/11 + .NET 6+ SDK | `scripts/build-windows.ps1` |
+| macOS app | Mac (Apple silicon) + Xcode Command Line Tools | `scripts/build-macos.sh` |
 | arm64 Linux server binary | x86-64 Debian/Ubuntu or WSL | `scripts/crossbuild-arm64.sh` |
 
 Environment variables:
@@ -274,6 +299,9 @@ Environment variables:
 | `SDC_WIN_ROOT` | `%LOCALAPPDATA%\sdc-build` | Cygwin, sources and staging for the Windows build (a few GB, no spaces in the path) |
 | `SDC_DIST` | `dist\` in the checkout | where the Windows exe goes (Windows build) |
 | `SDC_WSL_DISTRO` | default distribution | `setup.cmd`, `run.cmd` |
+| `SDC_MAC_ARCH` | `arm64` | macOS app: `arm64`, `x86_64` or `universal` |
+| `SDC_MAC_SIGN_ID` | `-` (ad-hoc) | codesign identity for the macOS app, e.g. `Developer ID Application: Name (TEAMID)` |
+| `SDC_NOTARY_APPLE_ID`, `SDC_NOTARY_TEAM_ID`, `SDC_NOTARY_PASSWORD` | (none) | notarize the macOS disk image (needs a Developer ID) |
 | `SDC_ARM64_SUITE`, `SDC_ARM64_STDCXX` | `trixie`, `libstdc++-14-dev` | Debian release of the arm64 target |
 | `SDC_DEPLOY`, `SDC_DEPLOY_DIR` | (none), `sdc-build/crawl/crawl-ref/source` | `crossbuild-arm64.sh ship` target |
 | `SDC_SSH`, `SDC_SCP` | `ssh`, `scp` | `crossbuild-arm64.sh ship` (e.g. `ssh.exe`/`scp.exe` from WSL) |
@@ -344,6 +372,44 @@ terminfo entry crawl needs. `windows/` is the C# launcher, which serves the
 client on `127.0.0.1:47268`, like the Android app. Without the WebView2 runtime
 it falls back to an Edge/Chrome `--app` window.
 
+### macOS app
+
+On a Mac with the Xcode Command Line Tools (`xcode-select --install`):
+
+```bash
+bash scripts/build-macos.sh all       # everything -> dist/super-dungeon-crawl-macos-arm64.dmg
+```
+
+or step by step:
+
+```bash
+bash scripts/build-macos.sh init      # one time: Python venv with PyYAML and tornado
+bash scripts/build-macos.sh build     # crawl, crawlhost, stage (~10 min)
+bash scripts/build-macos.sh app       # launcher + "Super Dungeon Crawl.app", signed
+bash scripts/build-macos.sh package   # -> dist/super-dungeon-crawl-macos-arm64.dmg
+bash scripts/build-macos.sh run       # start the built app with --debug
+```
+
+After client-only changes, run `stage`, `app` then `package`. crawl is a
+native build with Lua, SQLite, zlib and PCRE built in, so it needs only
+macOS's own libraries. `macos/` is the launcher: an AppKit window around
+WKWebView (`main.m`) and the same local server as the Windows exe, in plain C
+(`localserver.c`), serving the client on `127.0.0.1:47268`. crawl and
+`crawlhost` sit next to it in `Contents/MacOS`; the game data and the client
+are in `Contents/Resources/game`. `macos/headless.c` runs that server without
+the window, which also works on Linux:
+
+```bash
+cc -O2 -o sdc-headless macos/headless.c macos/localserver.c -lpthread
+./sdc-headless GAME_ROOT     # GAME_ROOT: bin/crawl, bin/crawlhost, crawl/, web/
+```
+
+Without `SDC_MAC_SIGN_ID` the app is ad-hoc signed: it runs on the Mac that
+built it, and other Macs ask to allow it once (see
+[macOS](#macos-apple-silicon)). With a Developer ID and the
+`SDC_NOTARY_*` variables, the disk image is signed, notarized and stapled,
+and opens without a warning.
+
 ### arm64 Linux server
 
 To host the webtiles server on an arm64 machine (for example a single-board
@@ -369,10 +435,11 @@ the patches and client hooks against upstream crawl, the Android Java).
 
 `.github/workflows/release.yml` builds everything from one pinned crawl commit:
 the server packages (x86-64 on `ubuntu-22.04`, arm64 on `ubuntu-22.04-arm`),
-the APK (plus the Google Play bundle, `.aab`) and the Windows exe.
+the APK (plus the Google Play bundle, `.aab`), the Windows exe and the macOS
+app (on `macos-15`, an Apple silicon runner).
 
 - Push a tag `v*` (for example `git tag v2.0.0 && git push origin v2.0.0`) to
-  build and publish a GitHub Release with all four files.
+  build and publish a GitHub Release with all five files.
 - Run it by hand from the Actions tab to get the files as workflow artifacts
   only; the `crawl_ref` input picks a crawl commit, branch or tag.
 - For a stable Android signing key, add the repository secrets
@@ -381,6 +448,12 @@ the APK (plus the Google Play bundle, `.aab`) and the Windows exe.
   Without them each release is signed with a throwaway debug key, and players
   must uninstall the app (and lose its saves) before installing a newer
   release.
+
+- To sign and notarize the macOS app, add `MACOS_CERT_P12_BASE64` (base64
+  of your "Developer ID Application" certificate exported as `.p12`),
+  `MACOS_CERT_PASSWORD`, `MACOS_SIGN_ID` (the identity's full name), and for
+  notarization `APPLE_ID`, `APPLE_TEAM_ID` and `APPLE_APP_PASSWORD` (an
+  app-specific password). Without them the app is ad-hoc signed.
 
 Make a keystore once with
 `keytool -genkeypair -keystore release.jks -alias sdc -keyalg RSA -keysize 4096 -validity 10000`
@@ -425,7 +498,7 @@ To revert them, `git checkout` those files in `$SDC_BUILD/crawl` and rebuild.
   reach the port plays as `player`, so never open it on a public or shared
   network. To host for other people, use `overlay/webserver/config.public.yml`
   (real accounts, loopback bind) behind an HTTPS reverse proxy.
-- The Android app and the Windows exe serve the game on loopback
+- The Android app, the Windows exe and the macOS app serve the game on loopback
   (`127.0.0.1`), which other apps on the device and web pages in a browser
   can also reach. So every launch makes a random token: the page URL carries
   it, `index.html` is only served with it, and the game's WebSocket needs it
@@ -473,11 +546,17 @@ scripts/
   crossbuild-android.sh       crawl for Android (NDK) + bundled game data
   build-windows.ps1           Windows standalone: Cygwin, launcher, one-exe package
   cygbuild-windows.sh         the Cygwin side of the Windows build
+  build-macos.sh              macOS app: crawl, launcher, .app, .dmg
   crossbuild-arm64.sh         crawl for arm64 Linux servers
 android/                      fullscreen WebView app (Java, no dependencies)
   native/crawlhost.c          runs crawl in a pty and relays its webtiles socket
   native/render_client.py     renders client.html for the bundled client
 windows/                      launcher exe for the Windows standalone (C#)
+macos/                        the macOS app
+  main.m                      window (AppKit + WKWebView), menus, saves folder
+  localserver.c/.h            the local server (C port of windows/LocalServer.cs)
+  headless.c                  that server without the window (testing, Linux too)
+  Info.plist, AppIcon.icns    app bundle metadata and icon
 ```
 
 Feature modules talk to each other only through `sdc_api.js` (options, events,

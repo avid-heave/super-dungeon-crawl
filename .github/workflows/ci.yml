@@ -54,3 +54,20 @@ jobs:
           mkdir -p "$RUNNER_TEMP/classes"
           javac -Xlint:none -cp "$sdk_jar" -d "$RUNNER_TEMP/classes" \
             android/app/src/main/java/com/superdungeoncrawl/app/*.java
+
+  macos:
+    # The macOS launcher and crawlhost compile (no crawl build), and the
+    # launcher's server passes its warnings.
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Compile
+        run: |
+          clang -O2 -Wall -Werror -arch arm64 -mmacosx-version-min=11.0 \
+            -o "$RUNNER_TEMP/crawlhost" android/native/crawlhost.c
+          clang -fobjc-arc -O2 -Wall -Werror -arch arm64 -mmacosx-version-min=11.0 \
+            -o "$RUNNER_TEMP/super-dungeon-crawl" macos/main.m macos/localserver.c \
+            -framework Cocoa -framework WebKit
+          clang -O2 -Wall -Wextra -Werror -Wno-unused-parameter \
+            -o "$RUNNER_TEMP/sdc-headless" macos/headless.c macos/localserver.c
+          plutil -lint macos/Info.plist

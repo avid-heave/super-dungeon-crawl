@@ -512,8 +512,10 @@ function ($, api, map_knowledge, dungeon_renderer, enums, player, dngn, main,
     // otherwise see the P too (put on jewellery).
     function handle_keydown(ev)
     {
+        // ev.code too: on macOS, Option+P types "π"
+        var k = (ev.key || "").toLowerCase();
         if (!ev.altKey || ev.ctrlKey || ev.metaKey
-            || (ev.key || "").toLowerCase() !== "p"
+            || (k !== "p" && !(!/^[a-z]$/.test(k) && ev.code === "KeyP"))
             || !document.getElementById("dungeon"))
             return;
         ev.preventDefault();
