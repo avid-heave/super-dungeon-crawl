@@ -10,6 +10,10 @@ if [ ! -x "$SRC/crawl" ]; then
   exit 1
 fi
 
+# macOS: setup.sh keeps tornado and PyYAML in a venv
+VENV="${SDC_BUILD:-$HOME/sdc-build}/mac-venv"
+[ "$(uname -s)" = Darwin ] && [ -x "$VENV/bin/python3" ] && export PATH="$VENV/bin:$PATH"
+
 bash "$HERE/scripts/apply.sh"
 cd "$SRC"
 mkdir -p rcs/running rcs/ttyrecs

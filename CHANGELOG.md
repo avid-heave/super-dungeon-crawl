@@ -7,6 +7,8 @@
   `super-dungeon-crawl-macos-arm64.dmg`. Like the Windows exe it runs
   everything on your Mac, in its own window, and saves when you close it.
   Build it with `scripts/build-macos.sh`.
+- The from-source route (`scripts/setup.sh`, `scripts/run.sh`) runs on a Mac
+  too, with only the Xcode Command Line Tools installed.
 
 ### Fixed
 - The Alt+letter shortcuts (Alt+M minimap, Alt+C CRT filter, Alt+P 2.5D view

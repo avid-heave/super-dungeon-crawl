@@ -200,9 +200,10 @@ first start; read [Security notes](#security-notes) first). Its `README.txt`
 covers the configuration. To update, unpack a newer package over the old one:
 `config.yml`, saves and options stay.
 
-### Linux, or Windows with WSL (from source)
+### Linux, macOS, or Windows with WSL (from source)
 
-On Debian or Ubuntu (or in WSL):
+On Debian or Ubuntu (or in WSL), or on a Mac with the Xcode Command Line
+Tools (`xcode-select --install`; no Homebrew needed):
 
 ```bash
 bash scripts/setup.sh   # one time: build deps, clone crawl to ~/sdc-build, build it
@@ -274,7 +275,7 @@ changed with an environment variable.
 
 | Target | Build machine | Script |
 |--------|---------------|--------|
-| Local webtiles server | Debian/Ubuntu or WSL | `scripts/setup.sh` |
+| Local webtiles server | Debian/Ubuntu or WSL, or a Mac + Xcode Command Line Tools | `scripts/setup.sh` |
 | Linux server package | Debian/Ubuntu or WSL (x86-64 or arm64) | `scripts/setup.sh`, `scripts/package-server.sh` |
 | Android APK | x86-64 Debian/Ubuntu or WSL | `scripts/build-android.sh`, `scripts/crossbuild-android.sh` |
 | Windows exe | Windows 10/11 + .NET 6+ SDK | `scripts/build-windows.ps1` |
@@ -311,8 +312,9 @@ makes, so run it first.
 
 ### Local webtiles server
 
-`scripts/setup.sh` installs the build dependencies (apt), shallow-clones
-crawl into `$SDC_BUILD/crawl`, applies `patches/` and builds with
+`scripts/setup.sh` installs the build dependencies (apt; on a Mac a Python
+venv in `$SDC_BUILD/mac-venv` instead, with Lua, SQLite, zlib and PCRE built
+from crawl's own contribs), shallow-clones crawl into `$SDC_BUILD/crawl`, applies `patches/` and builds with
 `WEBTILES=y`. `scripts/run.sh` copies `overlay/` into the checkout
 (`scripts/apply.sh`), creates the autologin user and starts the server.
 
