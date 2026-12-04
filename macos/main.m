@@ -4,7 +4,7 @@
  * window closes or the app quits, saves the game and exits.
  *
  *   Super Dungeon Crawl.app/Contents/MacOS/super-dungeon-crawl
- *       [--port N] [--dir PATH] [--browser] [--debug]
+ *       [--port N] [--dir PATH] [--browser] [--debug] [--play GAME]
  *
  * The bundle carries crawl and crawlhost next to this launcher in
  * Contents/MacOS, and the rest of the game in Contents/Resources/game:
@@ -20,6 +20,8 @@
  *
  * --browser opens the game in the default browser instead of a window.
  * --debug prints the page URL and the server's messages to stderr.
+ * --play opens straight into a game, as the page's #play-GAME does, e.g.
+ * --play normal~Bob (Bob's save, or a new character); used by the tests.
  * SDC_DEVTOOLS=1 makes the page inspectable in Safari (Develop menu).
  */
 #import <Cocoa/Cocoa.h>
@@ -115,7 +117,7 @@ static BOOL prepare_work_dir(NSString *gameDir, NSString *workDir, NSError **err
 @interface AppDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate,
                                    WKNavigationDelegate, WKUIDelegate>
 @property(nonatomic) int port;
-@property(nonatomic, copy) NSString *dataDir;
+@property(nonatomic, copy) NSString *dataDir, *playId;
 @property(nonatomic) BOOL useBrowser, debug;
 @end
 
@@ -273,15 +275,30 @@ static BOOL prepare_work_dir(NSString *gameDir, NSString *workDir, NSError **err
                                 isEqualToString:@"1"];
     _window.contentView = _view;
 
-    [_view loadRequest:[NSURLRequest requestWithURL:_url]];
+    NSURL *start = _url;
+    if (self.playId.length)
+    {
+        NSString *frag = [@"play-" stringByAppendingString:self.playId];
+        NSURLComponents *c = [NSURLComponents componentsWithURL:_url resolvingAgainstBaseURL:NO];
+        c.fragment = frag; /* percent-encodes what a fragment can't hold */
+        start = c.URL ?: _url;
+    }
+    [_view loadRequest:[NSURLRequest requestWithURL:start]];
     [_window makeKeyAndOrderFront:nil];
     [_window makeFirstResponder:_view];
     [NSApp activateIgnoringOtherApps:YES];
 }
 
+/* Reload where the page is: in a game its URL ends in #play-<game>, and the
+ * reloaded page asks to play it again, which rejoins the running game. The
+ * launch URL ends in #lobby, and the lobby would save and end the game. */
 - (void)reloadPage:(id)sender
 {
-    [_view loadRequest:[NSURLRequest requestWithURL:_url]];
+    NSURL *u = _view.URL;
+    if ([u.host isEqualToString:@"127.0.0.1"] && u.port.intValue == _url.port.intValue)
+        [_view reload];
+    else
+        [_view loadRequest:[NSURLRequest requestWithURL:_url]];
 }
 
 - (void)openDataFolder:(id)sender
@@ -435,6 +452,8 @@ int main(int argc, const char *argv[])
                 d.useBrowser = YES;
             else if ([a isEqualToString:@"--debug"])
                 d.debug = YES;
+            else if ([a isEqualToString:@"--play"] && i + 1 < argc)
+                d.playId = @(argv[++i]);
             /* anything else (e.g. -psn_... from older Finder) is ignored */
         }
         if (![d.dataDir isAbsolutePath])

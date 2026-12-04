@@ -160,13 +160,46 @@ jobs:
             || { echo "::error::quitting did not save the game"; exit 1; }
           echo "ok: quitting saved the game"
 
-          echo "--- second start: the save is in the lobby"
-          "$APP/Contents/MacOS/super-dungeon-crawl" --debug --dir "$data" 2> "$log.2" &
+          echo "--- second start, straight into the saved game in the window (--play)"
+          "$APP/Contents/MacOS/super-dungeon-crawl" --debug --dir "$data" --play "normal~sdctest" 2> "$log.2" &
           pid=$!
-          sleep 10
-          screencapture -x "$RUNNER_TEMP/shots/3-relaunch-lobby.png" || true
-          osascript -e 'tell application id "com.superdungeoncrawl.app" to quit' || kill "$pid"
-          wait "$pid" || true
+          for _ in $(seq 120); do pgrep -x crawl >/dev/null && break; sleep 0.5; done
+          sleep 12
+          grep -m1 'page> {"msg":"play"' "$log.2" || { echo "::error::the window's page did not start the game"; tail -30 "$log.2"; exit 1; }
+          crawl1="$(pgrep -x crawl | head -1)"
+          [ -n "$crawl1" ] || { echo "::error::no crawl for the window's game"; tail -30 "$log.2"; exit 1; }
+          screencapture -x "$RUNNER_TEMP/shots/3-window-game.png" || true
+
+          echo "--- keys into the window (System Events needs Accessibility; may be refused)"
+          if osascript -e 'tell application "System Events" to keystroke "m" using option down'; then
+            sleep 3
+            screencapture -x "$RUNNER_TEMP/shots/4-option-m.png" || true
+            osascript -e 'tell application "System Events" to keystroke "m" using option down' || true
+          else
+            echo "::warning::System Events keystrokes refused: Option shortcuts not tested"
+          fi
+
+          echo "--- the page's process crashes: the app reloads it, the game goes on"
+          pkill -9 -f com.apple.WebKit.WebContent || echo "::warning::no WebContent process found"
+          sleep 12
+          screencapture -x "$RUNNER_TEMP/shots/5-after-page-crash.png" || true
+          plays="$(grep -c 'page> {"msg":"play"' "$log.2" || true)"
+          crawl2="$(pgrep -x crawl | head -1)"
+          echo "play requests from the page: $plays; crawl before $crawl1, after ${crawl2:-none}"
+          [ "$plays" -ge 2 ] || { echo "::error::the page did not reload into the game"; tail -30 "$log.2"; exit 1; }
+          [ "$crawl1" = "$crawl2" ] || { echo "::error::the reload ended or restarted the game"; tail -30 "$log.2"; exit 1; }
+          echo "ok: the reloaded page rejoined the running game"
+
+          sleep 2
+          before="$(python3 -c 'import os,sys; print(os.path.getmtime(sys.argv[1]))' "$save")"
+          osascript -e 'tell application id "com.superdungeoncrawl.app" to quit'
+          code=0; wait "$pid" || code=$?
+          [ "$code" -eq 0 ] || { echo "::error::the app exited with $code"; exit 1; }
+          if pgrep -x crawl; then echo "::error::crawl still running after the second quit"; exit 1; fi
+          after="$(python3 -c 'import os,sys; print(os.path.getmtime(sys.argv[1]))' "$save")"
+          python3 -c 'import sys; sys.exit(0 if float(sys.argv[2]) > float(sys.argv[1]) else 1)' "$before" "$after" \
+            || { echo "::error::the second quit did not save the game"; exit 1; }
+          echo "ok: the second quit saved the game too"
           echo "PASS"
 
       - name: Screenshots in the log
