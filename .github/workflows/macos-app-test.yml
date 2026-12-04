@@ -165,7 +165,7 @@ jobs:
           pid=$!
           for _ in $(seq 120); do pgrep -x crawl >/dev/null && break; sleep 0.5; done
           sleep 12
-          grep -m1 'page> {"msg":"play"' "$log.2" || { echo "::error::the window's page did not start the game"; tail -30 "$log.2"; exit 1; }
+          grep -m1 'page> .*"msg":"play"' "$log.2" || { echo "::error::the window's page did not start the game"; tail -30 "$log.2"; exit 1; }
           crawl1="$(pgrep -x crawl | head -1)"
           [ -n "$crawl1" ] || { echo "::error::no crawl for the window's game"; tail -30 "$log.2"; exit 1; }
           screencapture -x "$RUNNER_TEMP/shots/3-window-game.png" || true
@@ -183,7 +183,7 @@ jobs:
           pkill -9 -f com.apple.WebKit.WebContent || echo "::warning::no WebContent process found"
           sleep 12
           screencapture -x "$RUNNER_TEMP/shots/5-after-page-crash.png" || true
-          plays="$(grep -c 'page> {"msg":"play"' "$log.2" || true)"
+          plays="$(grep -c 'page> .*"msg":"play"' "$log.2" || true)"
           crawl2="$(pgrep -x crawl | head -1)"
           echo "play requests from the page: $plays; crawl before $crawl1, after ${crawl2:-none}"
           [ "$plays" -ge 2 ] || { echo "::error::the page did not reload into the game"; tail -30 "$log.2"; exit 1; }
