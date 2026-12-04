@@ -164,6 +164,19 @@ jobs:
           wait "$pid" || true
           echo "PASS"
 
+      - name: Screenshots in the log
+        # small JPEGs as base64 between markers, readable from the job log
+        # where the artifact storage can't be reached
+        if: always()
+        run: |
+          for f in "$RUNNER_TEMP"/shots/*.png; do
+            [ -f "$f" ] || continue
+            sips -Z 960 -s format jpeg -s formatOptions 60 "$f" --out "$f.jpg" >/dev/null
+            echo "=== SHOT $(basename "$f") $(sips -g pixelWidth -g pixelHeight "$f" | tail -2 | awk '{print $2}' | xargs)"
+            base64 -i "$f.jpg" | fold -w 4000
+            echo "=== END"
+          done
+
       - name: Logs and screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
