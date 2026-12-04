@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       crawl_ref:
-        description: crawl commit, branch or tag (default master's head)
+        description: crawl commit, branch or tag (default the 0.35.0 release)
         required: false
         default: ''
 
@@ -45,8 +45,14 @@ jobs:
         env:
           WANT: ${{ inputs.crawl_ref }}
         run: |
-          want="${WANT:-master}"
-          sha="$(git ls-remote https://github.com/crawl/crawl.git "$want" | head -1 | cut -f1)"
+          # Locked to the stable 0.35.0 release: crawl's master is now 0.36
+          # development. Change DEFAULT_CRAWL_REF to move to another version.
+          DEFAULT_CRAWL_REF=0.35.0
+          want="${WANT:-$DEFAULT_CRAWL_REF}"
+          # a release tag is annotated: take the commit it points at ("^{}")
+          refs="$(git ls-remote https://github.com/crawl/crawl.git "$want" "$want^{}")"
+          sha="$(printf '%s\n' "$refs" | grep -F '^{}' | head -1 | cut -f1)"
+          [ -n "$sha" ] || sha="$(printf '%s\n' "$refs" | head -1 | cut -f1)"
           [ -n "$sha" ] || sha="$want"
           echo "SDC_CRAWL_REF=$sha" >> "$GITHUB_ENV"
           echo "crawl \`$sha\`" >> "$GITHUB_STEP_SUMMARY"

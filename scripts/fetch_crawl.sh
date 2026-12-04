@@ -25,9 +25,14 @@ git -C "$CRAWL" -c advice.detachedHead=false checkout -q --detach FETCH_HEAD
 git -C "$CRAWL" submodule update -q --init --recursive --depth 1
 
 # The shallow clone has no tags, but the build needs `git describe` to work.
-# Tag HEAD locally with the latest upstream version tag.
-latest="$(git -C "$CRAWL" ls-remote --tags origin \
-  | grep -oE 'refs/tags/0\.[0-9]+[^{^]*$' | sed 's,refs/tags/,,' | sort -V | tail -1 || true)"
+# Tag HEAD locally: with the upstream version tag that points at this very
+# commit if there is one (a pinned release such as 0.35.0 then reports its
+# own version), otherwise with the latest upstream version tag.
+tags="$(git -C "$CRAWL" ls-remote --tags origin || true)"
+head="$(git -C "$CRAWL" rev-parse HEAD)"
+pick() { grep -oE 'refs/tags/0\.[0-9]+[^{^]*' | sed 's,refs/tags/,,' | sort -uV | tail -1 || true; }
+latest="$(printf '%s\n' "$tags" | { grep "^$head" || true; } | pick)"
+[ -n "$latest" ] || latest="$(printf '%s\n' "$tags" | pick)"
 git -C "$CRAWL" -c user.name=local -c user.email=local@localhost \
   tag -f -a "${latest:-0.0-local}" -m local HEAD >/dev/null
 echo "crawl $(git -C "$CRAWL" rev-parse --short HEAD) (${latest:-0.0-local}) in $CRAWL"
