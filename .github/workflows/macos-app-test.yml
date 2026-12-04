@@ -147,8 +147,13 @@ jobs:
           if kill -0 "$pid" 2>/dev/null; then
             echo "::error::the app is still running 15 s after quit"; kill -9 "$pid"; exit 1
           fi
-          wait "$pid" || true
-          if pgrep -x crawl; then echo "::error::crawl still running after the app quit"; exit 1; fi
+          code=0; wait "$pid" || code=$?
+          echo "app exit status: $code"
+          [ "$code" -eq 0 ] || { echo "::error::the app exited with $code (crashed?)"; tail -20 "$log"; ls -t ~/Library/Logs/DiagnosticReports | head -3; exit 1; }
+          if pgrep -x crawl; then
+            ps -o pid,ppid,etime,command -p "$(pgrep -x crawl | paste -sd, -)"
+            echo "::error::crawl still running after the app quit"; exit 1
+          fi
           after="$(python3 -c 'import os,sys; print(os.path.getmtime(sys.argv[1]))' "$save")"
           echo "save mtime before $before, after $after"
           python3 -c 'import sys; sys.exit(0 if float(sys.argv[2]) > float(sys.argv[1]) else 1)' "$before" "$after" \

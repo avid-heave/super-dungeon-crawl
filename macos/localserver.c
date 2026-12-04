@@ -442,6 +442,7 @@ struct sdc_server
     pid_t game_pid;            /* crawlhost of the running game, or -1 */
     int game_in;               /* its stdin, -1 once hung up */
     char *exit_reason;
+    int stopping;              /* shutting down: no lobby after the game */
     char *last_played;         /* "<mode>~<name>", for the old "#play-local" */
 
     pthread_mutex_t send_lock; /* one WebSocket frame at a time */
@@ -1197,13 +1198,19 @@ static void *pump_thread(void *arg)
         s->game_in = -1;
     }
     char *reason = Q(s->exit_reason ? s->exit_reason : "unknown");
+    int stopping = s->stopping;
     pthread_cond_broadcast(&s->game_cond);
     pthread_mutex_unlock(&s->gate);
 
-    send_msg(s, "game_ended", "reason", reason, NULL);
+    /* quitting: no lobby, whose save descriptions run crawl again and would
+     * outlive the app */
+    if (!stopping)
+    {
+        send_msg(s, "game_ended", "reason", reason, NULL);
+        send_msg(s, "go_lobby", NULL);
+        send_lobby(s, NULL);
+    }
     free(reason);
-    send_msg(s, "go_lobby", NULL);
-    send_lobby(s, NULL);
     free(j);
     return NULL;
 }
@@ -1444,6 +1451,9 @@ int sdc_server_wait_game_end(sdc_server *s, int ms)
 
 void sdc_server_shutdown(sdc_server *s)
 {
+    pthread_mutex_lock(&s->gate);
+    s->stopping = 1;
+    pthread_mutex_unlock(&s->gate);
     sdc_server_save_and_stop(s);
     sdc_server_wait_game_end(s, 10000);
     if (s->listen_fd >= 0)
