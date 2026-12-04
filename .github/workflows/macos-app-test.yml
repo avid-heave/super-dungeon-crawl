@@ -1,0 +1,172 @@
+name: macOS app test
+
+# Fork testing for the macOS port: builds the app and the disk image exactly
+# as the release workflow's macos job does (scripts/build-macos.sh all), then
+# tests them on the Apple-silicon runner:
+#   - the bundle: arm64 only, only macOS's own libraries, signature valid
+#   - the local server without a window (sdc-headless) against the real crawl
+#   - the real app from the mounted disk image: window screenshot, the same
+#     game test, then quitting it from AppleScript must save the game
+# Artifacts: the .dmg, screenshots, logs.
+
+on:
+  push:
+    branches: [macos-apple-silicon]
+  workflow_dispatch:
+    inputs:
+      crawl_ref:
+        description: crawl commit, branch or tag (default master's head)
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-app-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      SDC_VERSION: dev-${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Resolve the crawl commit
+        env:
+          WANT: ${{ inputs.crawl_ref }}
+        run: |
+          want="${WANT:-master}"
+          sha="$(git ls-remote https://github.com/crawl/crawl.git "$want" | head -1 | cut -f1)"
+          [ -n "$sha" ] || sha="$want"
+          echo "SDC_CRAWL_REF=$sha" >> "$GITHUB_ENV"
+          echo "crawl \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build (crawl, launcher, app, disk image)
+        run: bash scripts/build-macos.sh all
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: macos-dmg
+          path: dist/super-dungeon-crawl-macos-arm64.dmg
+          if-no-files-found: error
+
+      - name: Mount the disk image
+        run: |
+          mnt="$RUNNER_TEMP/dmg"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" dist/super-dungeon-crawl-macos-arm64.dmg
+          ls -la "$mnt"
+          [ -L "$mnt/Applications" ] || { echo "::error::no Applications link in the dmg"; exit 1; }
+          echo "APP=$mnt/Super Dungeon Crawl.app" >> "$GITHUB_ENV"
+
+      - name: Check the bundle
+        run: |
+          set -o pipefail
+          m="$APP/Contents/MacOS"
+          ls -la "$m"
+          du -sh "$APP"
+          for f in "$m"/*; do
+            file "$f"
+            lipo -archs "$f" | grep -qx arm64 || { echo "::error::$f is not arm64 only"; exit 1; }
+            # only macOS's own libraries
+            otool -L "$f" | tail -n +2 | awk '{print $1}' | while read -r lib; do
+              case "$lib" in
+                /usr/lib/*|/System/Library/*) ;;
+                *) echo "::error::$f links $lib"; exit 1 ;;
+              esac
+            done
+            otool -l "$f" | awk '/LC_BUILD_VERSION/{f=1} f&&/minos/{print "  minos", $2; exit}'
+          done
+          codesign --verify --strict --deep --verbose=2 "$APP"
+          codesign -dv "$APP" 2>&1 | grep -E 'Identifier|Signature|Format'
+          plutil -p "$APP/Contents/Info.plist"
+          spctl --assess --type execute -vv "$APP" || echo "(Gatekeeper rejects an ad-hoc signature, as expected without a Developer ID)"
+
+      - name: Server test without a window (sdc-headless)
+        run: |
+          clang -O2 -Wall -Werror -o "$RUNNER_TEMP/sdc-headless" macos/headless.c macos/localserver.c
+          root="$RUNNER_TEMP/headless"
+          mkdir -p "$root/bin"
+          ln -s "$APP/Contents/MacOS/crawl" "$APP/Contents/MacOS/crawlhost" "$root/bin/"
+          ln -s "$APP/Contents/Resources/game/web" "$root/web"
+          cp -R "$APP/Contents/Resources/game/crawl" "$root/crawl"
+          SDC_DEBUG=1 "$RUNNER_TEMP/sdc-headless" "$root" 47300 > "$RUNNER_TEMP/headless.url" 2> "$RUNNER_TEMP/headless.log" &
+          pid=$!
+          for _ in $(seq 50); do [ -s "$RUNNER_TEMP/headless.url" ] && break; sleep 0.2; done
+          url="$(head -1 "$RUNNER_TEMP/headless.url")"
+          echo "$url"
+          rc=0
+          python3 macos/test_e2e.py "$url" "$root/crawl" || rc=$?
+          kill -INT "$pid"; wait "$pid" || true
+          exit $rc
+
+      - name: App test (window, game, quit saves)
+        run: |
+          data="$RUNNER_TEMP/appdata"
+          log="$RUNNER_TEMP/app.log"
+          "$APP/Contents/MacOS/super-dungeon-crawl" --debug --dir "$data" 2> "$log" &
+          pid=$!
+          url=""
+          for _ in $(seq 100); do
+            url="$(grep -m1 -oE 'http://127\.0\.0\.1:[0-9]+/\?k=[0-9a-zA-Z]+#lobby' "$log" || true)"
+            [ -n "$url" ] && break; sleep 0.2
+          done
+          [ -n "$url" ] || { echo "::error::the app printed no URL"; cat "$log"; exit 1; }
+          echo "$url"
+          sleep 8
+          mkdir -p "$RUNNER_TEMP/shots"
+          screencapture -x "$RUNNER_TEMP/shots/1-lobby.png" || echo "screencapture failed"
+
+          echo "--- the saves folder: links into the app, remade every start"
+          ls -la "$data/crawl"
+          for d in dat docs settings; do
+            [ -L "$data/crawl/$d" ] || { echo "::error::$data/crawl/$d is not a link"; exit 1; }
+          done
+
+          python3 macos/test_e2e.py "$url" "$data/crawl" --leave-running | tee "$RUNNER_TEMP/app-test.out"
+          screencapture -x "$RUNNER_TEMP/shots/2-in-game.png" || true
+          left="$(grep '^LEFT_RUNNING' "$RUNNER_TEMP/app-test.out")"
+          save="$(sed -E 's/.*save=([^ ]+) .*/\1/' <<<"$left")"
+          # crawl rewrites the save when it loads it: take the time now
+          sleep 2
+          before="$(python3 -c 'import os,sys; print(os.path.getmtime(sys.argv[1]))' "$save")"
+          pgrep -x crawl >/dev/null || { echo "::error::no crawl running before the quit"; exit 1; }
+
+          echo "--- quitting the app (as Command+Q does)"
+          osascript -e 'tell application id "com.superdungeoncrawl.app" to quit' || echo "::warning::osascript quit failed"
+          for _ in $(seq 150); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+          if kill -0 "$pid" 2>/dev/null; then
+            echo "::error::the app is still running 15 s after quit"; kill -9 "$pid"; exit 1
+          fi
+          wait "$pid" || true
+          if pgrep -x crawl; then echo "::error::crawl still running after the app quit"; exit 1; fi
+          after="$(python3 -c 'import os,sys; print(os.path.getmtime(sys.argv[1]))' "$save")"
+          echo "save mtime before $before, after $after"
+          python3 -c 'import sys; sys.exit(0 if float(sys.argv[2]) > float(sys.argv[1]) else 1)' "$before" "$after" \
+            || { echo "::error::quitting did not save the game"; exit 1; }
+          echo "ok: quitting saved the game"
+
+          echo "--- second start: the save is in the lobby"
+          "$APP/Contents/MacOS/super-dungeon-crawl" --debug --dir "$data" 2> "$log.2" &
+          pid=$!
+          sleep 10
+          screencapture -x "$RUNNER_TEMP/shots/3-relaunch-lobby.png" || true
+          osascript -e 'tell application id "com.superdungeoncrawl.app" to quit' || kill "$pid"
+          wait "$pid" || true
+          echo "PASS"
+
+      - name: Logs and screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: macos-test-output
+          path: |
+            ${{ runner.temp }}/shots/
+            ${{ runner.temp }}/*.log
+            ${{ runner.temp }}/*.log.2
+            ${{ runner.temp }}/app-test.out
+            ~/sdc-build/mac-crawl.log
+          if-no-files-found: ignore
