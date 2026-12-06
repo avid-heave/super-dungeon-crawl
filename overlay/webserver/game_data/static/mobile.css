@@ -347,6 +347,9 @@ html body.sdc-mobile.sdc-m-open #sdc_stats {
 }
 /* doom and damage rating (mobile.js render_stats_extra): open card only */
 #sdc_stats .sdc-m-extra { display: none; }
+/* the speed/turn chip copied into the phone's HP pill: no label */
+.sdc-m-counter .st-lab { display: none; }
+.sdc-m-counter .st-top { display: inline-flex; align-items: center; gap: 2px; }
 html body.sdc-mobile.sdc-m-open #sdc_stats .sdc-m-extra {
     display: block;
     margin-top: 4px;

@@ -107,8 +107,8 @@ body.sdc-nostats #sdc_stats { display: none; }
 #sdc_stats[data-skin="strip"] .st-speed {
     flex: none;
     display: inline-flex;
+    flex-direction: column;
     align-items: center;
-    gap: 2px;
     font-variant-numeric: tabular-nums;
     cursor: default;
 }
@@ -136,17 +136,43 @@ body.sdc-nostats #sdc_stats { display: none; }
     cursor: default;
 }
 
-/* line 2: AC EV SH | STR INT DEX as icon + value pairs */
-#sdc_stats[data-skin="strip"] .st-nums { justify-content: space-between; }
+/* line 2: AC EV SH | STR INT DEX as icon + value pairs. A grid of equal
+   columns, so the pairs are evenly spaced whatever the numbers' widths. */
+#sdc_stats[data-skin="strip"] .st-nums {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr) auto repeat(3, 1fr);
+    justify-items: center;
+}
 #sdc_stats[data-skin="strip"] .st-chip {
     position: relative;
     display: inline-flex;
+    flex-direction: column;
     align-items: center;
-    gap: 3px;
     padding: 0 1px;
     pointer-events: auto;
     cursor: default;
 }
+
+/* label underneath each pair (also noise, speed, turn) */
+#sdc_stats[data-skin="strip"] .st-top {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+}
+#sdc_stats[data-skin="strip"] .st-lab {
+    margin-top: 1px;
+    font-size: 8.5px;
+    line-height: 1;
+    letter-spacing: 0.8px;
+    color: var(--sdc-accent);
+    opacity: 0.6;
+}
+#sdc_stats[data-skin="strip"] .st-noise,
+#sdc_stats[data-skin="strip"] .st-turns {
+    flex-direction: column;
+    align-items: center;
+}
+#sdc_stats[data-skin="strip"] .st-turns { display: inline-flex; }
 #sdc_stats[data-skin="strip"] .st-chip .sdc-num {
     min-width: 1.2em;
     font-size: 11px;
@@ -155,7 +181,7 @@ body.sdc-nostats #sdc_stats { display: none; }
 #sdc_stats[data-skin="strip"] .st-sep {
     align-self: stretch;
     width: 1px;
-    margin: 2px 0;
+    margin: 2px 2px;
     background: var(--sdc-accent-dim);
 }
 #sdc_stats[data-skin="strip"] .sdc-max {

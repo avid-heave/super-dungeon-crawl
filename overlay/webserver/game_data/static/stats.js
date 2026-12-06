@@ -88,17 +88,17 @@ define(["jquery", "./sdc_api"], function ($, api) {
 
     function speed_chip()
     {
-        var $el = $("<span class='st-speed'>").append(icon("speed"));
+        var $el = $("<span class='st-speed'>");
         if (speed_last == null)
-            return $el.attr("data-rate", "none")
-                .attr("title", "Last action: -").append("-");
+            return labelled($el.attr("data-rate", "none")
+                .attr("title", "Last action: -"), [icon("speed"), "-"], "speed");
         var turns = speed_last / 10;
         var rate = speed_last < 10 ? "fast" : speed_last === 10 ? "normal"
                  : speed_last < 15 ? "slow" : "vslow";
-        return $el.attr("data-rate", rate)
+        return labelled($el.attr("data-rate", rate)
             .attr("title", "Last action: " + turns.toFixed(1) + " turns ("
-                  + speed_last + " aut)")
-            .append(turns.toFixed(1));
+                  + speed_last + " aut)"),
+            [icon("speed"), turns.toFixed(1)], "speed");
     }
 
     // value-change tracking ---------------------------------------------------
@@ -355,6 +355,23 @@ define(["jquery", "./sdc_api"], function ($, api) {
         str: "Strength", int: "Intelligence", dex: "Dexterity",
     };
 
+    // Each icon + number pair carries a small label underneath (the "label
+    // underneath" layout): .st-top holds the icon and value, .st-lab the
+    // label. Two other layouts were mocked up and kept in reserve: the label
+    // after the icon on one line (panel ~340px wide), and labels only, no
+    // icons (classic Stone Soup).
+    var STRIP_LABELS = {
+        ac: "AC", ev: "EV", sh: "SH", str: "STR", int: "INT", dex: "DEX",
+        noise: "NOISE", speed: "SPEED", turns: "TURN",
+    };
+
+    function labelled($el, contents, key)
+    {
+        return $el.append(
+            $("<span class='st-top'>").append(contents),
+            $("<span class='st-lab'>").text(STRIP_LABELS[key]));
+    }
+
     function strip($card, player, h)
     {
         var xp = clamp(num(player.progress), 0, 100);
@@ -362,9 +379,10 @@ define(["jquery", "./sdc_api"], function ($, api) {
         var noise = h.noise();
 
         var chip = function (key, value) {
-            return flash($("<span class='st-chip'>").attr("data-k", key), key)
-                .attr("title", STRIP_TITLES[key])
-                .append(icon(key), value, arrow(key));
+            return labelled(
+                flash($("<span class='st-chip'>").attr("data-k", key), key)
+                    .attr("title", STRIP_TITLES[key]),
+                [icon(key), value, arrow(key)], key);
         };
 
         $card.append($("<div class='st-row st-info'>").append(
@@ -376,13 +394,13 @@ define(["jquery", "./sdc_api"], function ($, api) {
                         $("<span class='st-xp'>").append($fill)),
             flash($("<span class='st-place'>"), "where")
                 .text(place(player, h)),
-            $("<span class='st-noise'>").attr("data-level", noise.level)
-                .attr("title", noise.level === "blank" ? "Silenced" : "Noise")
-                .append(noise_pips(noise, 5, "st-pips")),
+            labelled($("<span class='st-noise'>").attr("data-level", noise.level)
+                .attr("title", noise.level === "blank" ? "Silenced" : "Noise"),
+                [noise_pips(noise, 5, "st-pips")], "noise"),
             api.get("turn_counter") === "speed" ? speed_chip()
             : api.get("turn_counter")
-                ? $("<span class='st-turns'>").attr("title", "Turn")
-                    .text("T" + show(player.turn))
+                ? labelled($("<span class='st-turns'>").attr("title", "Turn"),
+                    [show(player.turn)], "turns")
                 : null,
             hazard_tags(player, h, "st-tag")));
 

@@ -27,10 +27,10 @@
 define(["jquery", "./sdc_api"], function ($, api) {
     "use strict";
 
-    api.register_option({ key: "hud_side", label: "HP/MP side",
+    api.register_option({ key: "hud_side", label: "Stats panel",
                           default: "right",
-                          choices: [["right", "Right (map left)"],
-                                    ["left", "Left (map right)"]] });
+                          choices: [["right", "Top right"],
+                                    ["left", "Top left"]] });
     function position()
     {
         var mobile = document.body

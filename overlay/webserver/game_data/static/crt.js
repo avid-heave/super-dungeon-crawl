@@ -50,12 +50,13 @@ function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
     api.register_option({ key: "bleed_amount", label: "Bleed strength",
                           default: 100,
                           range: { min: 0, max: 100, step: 5 } });
-    // how much of the filter the HUD panels get: "full" is the glass
-    // (scanlines, vignette, flicker) over the whole window; "reduced" keeps
-    // the glass on the picture only and trims the HUD's phosphor glow
-    api.register_option({ key: "hud_crt", label: "Filter on HUD",
+    // how much of the filter the HUD panels get: "full" (shown as Off) is the
+    // glass (scanlines, vignette, flicker) over the whole window; "reduced"
+    // (shown as On) keeps the glass on the picture only and trims the HUD's
+    // phosphor glow
+    api.register_option({ key: "hud_crt", label: "Keep HUD sharp with CRT",
                           default: "reduced",
-                          choices: [["reduced", "Reduced"], ["full", "Full"]] });
+                          choices: [["reduced", "On"], ["full", "Off"]] });
     api.register_option({ key: "scan_sweep", label: "Scanline sweep", default: false,
                           choices: [[true, "On"], [false, "Off"]] });
     api.register_option({ key: "map", default: true });

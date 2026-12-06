@@ -102,7 +102,7 @@ See [Controls](#controls) for the details.
 - **HUD**: the dungeon takes the full width. Status badges, slim HP/MP bars
   and a compact stats strip form one panel in the top-right corner.
   The quick-use bar becomes an action bar at the bottom; a small minimap and
-  monster list sit top-left. "HP/MP side" in the settings (Alt+O) swaps the
+  monster list sit top-left. "Stats panel" in the settings (Alt+O) swaps the
   two corners.
 - **CRT filter** (optional, Alt+C): curvature, scanlines, bloom, an
   aperture-grille mask and a phosphor glow on text; red bleeds in from the
