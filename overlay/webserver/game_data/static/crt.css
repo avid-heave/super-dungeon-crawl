@@ -106,6 +106,16 @@ body.sdc-filter #sdc_glass {
     border-radius: 18px;
     animation: sdc-flicker 0.12s infinite alternate;
 }
+/* "Filter on HUD: Reduced": the glass covers the picture and the message
+   log only. It drops below the quick-use bar (5), the HUD panels (6),
+   tooltips and popups, which stay clear of scanlines, vignette and flicker,
+   and the HUD panels keep only a hairline of the phosphor glow. */
+body.sdc-filter.sdc-hud-clear #sdc_glass { z-index: 4; }
+body.sdc-filter.sdc-hud-clear #sdc_corner,
+body.sdc-filter.sdc-hud-clear #right_column {
+    text-shadow: 0 0 1px color-mix(in srgb, currentColor 35%, transparent);
+}
+
 body.sdc-filter #sdc_glass::after {
     /* slow rolling refresh band */
     content: "";

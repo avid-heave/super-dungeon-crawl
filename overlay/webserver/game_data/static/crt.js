@@ -50,6 +50,12 @@ function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
     api.register_option({ key: "bleed_amount", label: "Bleed strength",
                           default: 100,
                           range: { min: 0, max: 100, step: 5 } });
+    // how much of the filter the HUD panels get: "full" is the glass
+    // (scanlines, vignette, flicker) over the whole window; "reduced" keeps
+    // the glass on the picture only and trims the HUD's phosphor glow
+    api.register_option({ key: "hud_crt", label: "Filter on HUD",
+                          default: "reduced",
+                          choices: [["reduced", "Reduced"], ["full", "Full"]] });
     api.register_option({ key: "scan_sweep", label: "Scanline sweep", default: false,
                           choices: [[true, "On"], [false, "Off"]] });
     api.register_option({ key: "map", default: true });
@@ -127,6 +133,7 @@ function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
         b.toggle("sdc-nostats", !settings.stats);
         b.toggle("sdc-filter", settings.filter !== "off");
         b.toggle("sdc-nosweep", settings.scan_sweep === false);
+        b.toggle("sdc-hud-clear", settings.hud_crt !== "full");
     }
 
     // Toggles -----------------------------------------------------------------
@@ -207,17 +214,17 @@ function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
                       "mobile_explore_btn", "quickbar_show",
                       "quickbar_confirm"]],
         ["Effects", ["#CRT", "filter", "curve_amount", "bleed_amount",
-                     "scan_sweep", "#2.5D", "depth", "depth_rot_lock",
+                     "hud_crt", "scan_sweep", "#2.5D", "depth", "depth_rot_lock",
                      "depth_height", "#Visual effects", "alive", "combat_text",
                      "ranged_feel", "splash", "light_amount",
                      "fogedge_amount"]],
-        ["Interface", ["turn_counter", "offscreen_arrows", "#Mobile",
+        ["Interface", ["hud_side", "turn_counter", "offscreen_arrows", "#Mobile",
                        "mobile", "mobile_menus", "msg_fade"]],
         ["Other", []]
     ];
     var PANEL_DEPENDS = {
         curve_amount: ["filter", "off"], bleed_amount: ["filter", "off"],
-        scan_sweep: ["filter", "off"],
+        scan_sweep: ["filter", "off"], hud_crt: ["filter", "off"],
         depth_rot_lock: ["depth", false],
         depth_height: ["depth", false],
         msg_fade: ["mobile", "off"],
@@ -1842,7 +1849,7 @@ function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
         var b = document.body.classList;
         ["sdc-hud", "sdc-nomap", "sdc-monsters", "sdc-nostats",
          "sdc-filter", "sdc-gl", "sdc-curved", "sdc-mapview",
-         "sdc-hp-warn", "sdc-hp-danger", "sdc-nosweep"].forEach(function (c) {
+         "sdc-hp-warn", "sdc-hp-danger", "sdc-nosweep", "sdc-hud-clear"].forEach(function (c) {
             b.remove(c);
         });
         api.emit("game_cleanup");

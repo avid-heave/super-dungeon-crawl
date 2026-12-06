@@ -9,6 +9,12 @@
   Build it with `scripts/build-macos.sh`.
 - The from-source route (`scripts/setup.sh`, `scripts/run.sh`) runs on a Mac
   too, with only the Xcode Command Line Tools installed.
+- "HP/MP side" (Alt+O, Interface): the HP/MP panel sits top-right and the
+  minimap column top-left, or the other way round. Top-right is now the
+  default on desktop; the mobile UI is unchanged.
+- "Filter on HUD" (Alt+O, Effects): with "Reduced", the default, the CRT
+  filter's scanlines, vignette and flicker cover the picture and the message
+  log but not the HUD panels, the quick-use bar or menus.
 
 ### Fixed
 - The Alt+letter shortcuts (Alt+M minimap, Alt+C CRT filter, Alt+P 2.5D view

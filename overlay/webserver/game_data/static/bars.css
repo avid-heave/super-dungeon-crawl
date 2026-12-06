@@ -73,6 +73,17 @@ body.sdc-hud[data-sdc-hud-pos$="-center"] #sdc_corner {
 body.sdc-hud[data-sdc-hud-pos$="-left"] #sdc_statuses { justify-content: flex-start; }
 body.sdc-hud[data-sdc-hud-pos$="-center"] #sdc_statuses { justify-content: center; }
 
+/* the unit top-right: the minimap column (action bar, minimap, monster
+   list) takes the top-left corner instead */
+body.sdc-hud[data-sdc-hud-pos="top-right"] #right_column {
+    left: 10px;
+    right: auto;
+}
+body.sdc-hud[data-sdc-hud-pos="top-right"] #sdc_toolbar {
+    justify-content: start;
+    margin: 0 auto 4px 0;
+}
+
 /* at the top: HP bars + card stay together, the badges go below them */
 body.sdc-hud[data-sdc-hud-pos^="top-"] #sdc_vitals { order: 0; }
 body.sdc-hud[data-sdc-hud-pos^="top-"] #sdc_stats { order: 1; }
@@ -91,6 +102,12 @@ html body.sdc-hud[data-sdc-hud-pos="bottom-center"][data-sdc-quickbar="bottom"][
 html body.sdc-hud[data-sdc-hud-pos="top-left"][data-sdc-quickbar="top"] #action-panel,
 html body.sdc-hud[data-sdc-hud-pos="top-left"][data-sdc-quickbar="top"] #action-panel-placeholder {
     top: calc(10px + var(--sdc-corner-h, 0px) + 8px);
+}
+
+/* top-right: the minimap column is top-left, so the bar moves below that */
+html body.sdc-hud[data-sdc-hud-pos="top-right"][data-sdc-quickbar="top"] #action-panel,
+html body.sdc-hud[data-sdc-hud-pos="top-right"][data-sdc-quickbar="top"] #action-panel-placeholder {
+    top: calc(10px + var(--sdc-rcol-h, 0px) + 8px);
 }
 
 .sdc-name {

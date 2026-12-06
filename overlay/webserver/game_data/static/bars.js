@@ -17,14 +17,33 @@
 // The status badges, the HP/MP panel and the stats card are always one
 // merged unit (#sdc_corner); HP/MP sit at the top of the card.
 //
-// Position: always top-left (it used to be the "hud_pos" option). It is put
-// on <body data-sdc-hud-pos>; bars.css anchors #sdc_corner from it (HP bars,
-// card, then badges). The unit's height is published as --sdc-corner-h on
-// <body>.
+// Position: a top corner, chosen by the "hud_side" option: "right" puts the
+// unit top-right and the minimap column (#right_column: action bar, minimap,
+// monster list) top-left; "left" is the other way round. The mobile UI is
+// always top-left. It is put on <body data-sdc-hud-pos>; bars.css anchors
+// #sdc_corner and #right_column from it (HP bars, card, then badges). The
+// unit's height is published as --sdc-corner-h on <body>, the minimap
+// column's as --sdc-rcol-h.
 define(["jquery", "./sdc_api"], function ($, api) {
     "use strict";
 
-    var POSITION = "top-left";
+    api.register_option({ key: "hud_side", label: "HP/MP side",
+                          default: "right",
+                          choices: [["right", "Right (map left)"],
+                                    ["left", "Left (map right)"]] });
+    function position()
+    {
+        var mobile = document.body
+            && document.body.classList.contains("sdc-mobile");
+        return (mobile || api.settings.hud_side === "left")
+            ? "top-left" : "top-right";
+    }
+    function apply_position()
+    {
+        if (document.body
+            && document.body.getAttribute("data-sdc-hud-pos") !== position())
+            document.body.setAttribute("data-sdc-hud-pos", position());
+    }
     // a stale stored choice from the old option
     if ("hud_pos" in api.settings)
     {
@@ -61,12 +80,18 @@ define(["jquery", "./sdc_api"], function ($, api) {
     {
         var corner = document.getElementById("sdc_corner");
         var h = corner ? corner.offsetHeight : 0;
+        var rcol = document.getElementById("right_column");
+        var rh = rcol ? rcol.offsetHeight : 0;
         if (document.body)
+        {
             document.body.style.setProperty("--sdc-corner-h", h + "px");
+            document.body.style.setProperty("--sdc-rcol-h", rh + "px");
+        }
     }
 
     function sync()
     {
+        apply_position();   // the mobile UI can switch on or off at any time
         sync_width();
         sync_height();
     }
@@ -88,7 +113,7 @@ define(["jquery", "./sdc_api"], function ($, api) {
 
     function place()
     {
-        document.body.setAttribute("data-sdc-hud-pos", POSITION);
+        apply_position();
 
         var vitals = document.getElementById("sdc_vitals");
         var corner = document.getElementById("sdc_corner");
@@ -102,7 +127,8 @@ define(["jquery", "./sdc_api"], function ($, api) {
             if (!resize_observer)
                 resize_observer = new window.ResizeObserver(sync_later);
             resize_observer.disconnect();
-            [stats, corner].forEach(function (n) {
+            [stats, corner,
+             document.getElementById("right_column")].forEach(function (n) {
                 if (n) resize_observer.observe(n);
             });
         }
@@ -116,11 +142,10 @@ define(["jquery", "./sdc_api"], function ($, api) {
     });
     api.on("hud_update", sync);
     api.on("setting", function (key) {
-        if (key === "stats_skin")
+        if (key === "stats_skin" || key === "hud_side" || key === "mobile")
             window.requestAnimationFrame(sync);
     });
-    if (document.body)
-        document.body.setAttribute("data-sdc-hud-pos", POSITION);
+    apply_position();
 
     // Markup -------------------------------------------------------------------
 
