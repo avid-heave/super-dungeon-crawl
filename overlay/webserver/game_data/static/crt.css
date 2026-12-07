@@ -28,6 +28,7 @@
 @import url("orbmenu.css");
 @import url("offscreen.css");
 @import url("chardump.css");
+@import url("placebadge.css");
 
 /* Super Dungeon Crawl — phosphor look + floating HUD. Classes are set on <body> by crt.js */
 

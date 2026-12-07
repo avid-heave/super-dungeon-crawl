@@ -19,6 +19,8 @@
   places it appears (manual, aptitudes, key help, FAQ, species, backgrounds,
   monsters, spells and other descriptions). A page opens at that spot with
   the match marked; a monster, spell or item opens its full Lookup page.
+- A small badge in the minimap's top-left corner shows where you are, with
+  crawl's short branch names: `D:1`, `Lair:3`, `Orc:2`.
 
 ### Changed
 - Lookup (describe a monster, spell, item...) moves from `?/` to `?\`, to
