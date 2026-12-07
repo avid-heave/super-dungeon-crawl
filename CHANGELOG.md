@@ -15,12 +15,15 @@
 - "Keep HUD sharp with CRT" (Alt+O, Effects): when on, the default, the CRT
   filter's scanlines, vignette and flicker cover the picture and the message
   log but not the HUD panels, the quick-use bar or menus.
-- Search in the help: press `=` (or Ctrl+F) on the help menu or any help
-  page, type a word, and pick from the places it appears (manual, aptitudes,
-  key help, FAQ, species, backgrounds, monsters, spells and other
-  descriptions). The page opens at that spot with the match marked.
+- Search in the help: press `?` then `/`, type a word, and pick from the
+  places it appears (manual, aptitudes, key help, FAQ, species, backgrounds,
+  monsters, spells and other descriptions). A page opens at that spot with
+  the match marked; a monster, spell or item opens its full Lookup page.
 
 ### Changed
+- Lookup (describe a monster, spell, item...) moves from `?/` to `?\`, to
+  make room for the search; the manual, FAQ, game menu and mobile tools
+  menu say so.
 - The `G` (travel) prompt shows `<` - floor above, `>` - floor below. The
   keys already worked; they were only listed in its help.
 - macOS test builds carry a build number from `macos/VERSION` (for example
@@ -31,7 +34,7 @@
 
 ### Fixed
 - The page no longer freezes when a popup opens over another one (for
-  example a description from `?` `/` Lookup) or when a guarded click lands
+  example a description opened from Lookup) or when a guarded click lands
   outside a popup: the click-outside guard in `mobile.js` called itself
   endlessly. In a desktop browser this showed as a console error; in the Mac
   app's window it froze the page, so even Command+Q did nothing.

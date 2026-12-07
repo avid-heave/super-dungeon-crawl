@@ -148,7 +148,8 @@ function ($, comm, api, renderer, enums, options, player, view_data,
         ["Wait", "s"], ["Find", function () { toggle_find(true); }],
         ["Macros", function () { toggle_macros(true); }], ["Map", "X"],
         ["Travel", "G"], ["In view", "Ctrl+X"],
-        ["God", "^"], ["Known items", "\\"], ["Lookup", "?/"],
+        ["God", "^"], ["Known items", "\\"], ["Lookup", "?\\"],
+        ["Search help", "?/"],
         ["Enter", "Enter"], ["Esc", "Esc"], ["History", "Ctrl+P"],
     ];
 
