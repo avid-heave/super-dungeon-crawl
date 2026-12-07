@@ -24,12 +24,17 @@
 - The `G` (travel) prompt shows `<` - floor above, `>` - floor below. The
   keys already worked; they were only listed in its help.
 - macOS test builds carry a build number from `macos/VERSION` (for example
-  1.7.1-mac.1) instead of "dev"; Finder shows 1.7.1.
+  1.7.1-mac.2) instead of "dev"; Finder shows 1.7.1.
 - The stats panel labels its icons: AC, EV, SH, STR, INT, DEX under each
   value, and NOISE, SPEED or TURN under the meters above them. The six values
   are now evenly spaced.
 
 ### Fixed
+- The page no longer freezes when a popup opens over another one (for
+  example a description from `?` `/` Lookup) or when a guarded click lands
+  outside a popup: the click-outside guard in `mobile.js` called itself
+  endlessly. In a desktop browser this showed as a console error; in the Mac
+  app's window it froze the page, so even Command+Q did nothing.
 - The Alt+letter shortcuts (Alt+M minimap, Alt+C CRT filter, Alt+P 2.5D view
   and the rest) work with the Option key on a Mac, which types a symbol
   instead of the letter.

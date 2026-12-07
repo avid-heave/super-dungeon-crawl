@@ -2481,8 +2481,12 @@ function ($, comm, api, renderer, enums, options, player, view_data,
                 var w = wrapped.get(fn);
                 if (!w)
                 {
+                    // keep the listener in its own variable: `fn` is
+                    // reassigned to the wrapper below, and a wrapper calling
+                    // `fn` would call itself forever (the page froze)
+                    var orig = fn;
                     w = function () {
-                        if (!top_hidden()) return fn.apply(this, arguments);
+                        if (!top_hidden()) return orig.apply(this, arguments);
                     };
                     wrapped.set(fn, w);
                 }
