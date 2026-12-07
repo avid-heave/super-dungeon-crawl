@@ -1,0 +1,664 @@
+diff --git a/crawl-ref/source/command.cc b/crawl-ref/source/command.cc
+index c4d8dad..40aaa5a 100644
+--- a/crawl-ref/source/command.cc
++++ b/crawl-ref/source/command.cc
+@@ -24,14 +24,18 @@
+ #include "invent.h"
+ #include "item-prop.h"
+ #include "items.h"
++#include "jobs.h"
+ #include "libutil.h"
+ #include "lookup-help.h"
+ #include "macro.h"
+ #include "message.h"
++#include "mon-util.h"
+ #include "options.h"
+ #include "prompt.h"
++#include "religion.h"
+ #include "scroller.h"
+ #include "showsymb.h"
++#include "skills.h"
+ #include "sound.h"
+ #include "state.h"
+ #include "stringutil.h"
+@@ -805,6 +809,7 @@ static void _add_formatted_help_menu(column_composer &cols)
+         "obtain more information on a certain\n"
+         "aspect of Dungeon Crawl.\n"
+ 
++        "<w>=</w>: Search all help\n"
+         "<w>?</w>: List of commands\n"
+         "<w>^</w>: Quickstart Guide");
+     if (!crawl_state.game_started)
+@@ -1393,6 +1398,9 @@ class help_popup : public formatted_scroller
+ public:
+     help_popup(int key) : formatted_scroller(FS_PREWRAPPED_TEXT) {
+         set_tag("help");
++        set_more(formatted_string::parse_string(
++            "<lightgrey>[<w>=</w>] search all help   "
++            "[<w>Home</w>] help menu   [<w>Esc</w>] close</lightgrey>"));
+         process_key(key);
+     };
+ private:
+@@ -1417,6 +1425,7 @@ private:
+                     return maybe_bool::maybe;
+                 // fallthrough
+             case CK_ESCAPE: case '/': case 'q': case 'v': case '!':
++            case '=': case CONTROL('F'):
+                 // exit the UI, these help screens are activated outside of
+                 // the scroller popup
+                 return false;
+@@ -1440,6 +1449,551 @@ private:
+     int prev_page{0};
+ };
+ 
++// Help search: type a word, see every place in the help where it appears,
++// and open one. Covers the help pages (manual, aptitudes, quickstart, macros,
++// options, key help), the species and background descriptions, the lookup
++// descriptions (monsters, spells, items, gods...) and the FAQ.
++
++struct help_search_hit
++{
++    enum hit_kind { PAGE, DESCRIPTION, GAMESTART, FAQ } kind;
++    int page = 0;      // PAGE: the help section's hotkey
++    int line = 0;      // PAGE: line in that page
++    string key;        // DESCRIPTION, GAMESTART, FAQ: database key
++    string where;      // where the match is, e.g. "Background: Stalker"
++    string excerpt;    // the matching text
++};
++
++static const int HELP_SEARCH_MAX_HITS = 300;
++
++static bool _help_search_key(int key)
++{
++    return key == '=' || key == CONTROL('F');
++}
++
++static string _help_search_collapse(const string &s)
++{
++    string out;
++    bool space = false;
++    for (char c : s)
++    {
++        if (c == ' ' || c == '\t')
++        {
++            space = !out.empty();
++            continue;
++        }
++        if (space)
++            out += ' ';
++        space = false;
++        out += c;
++    }
++    return out;
++}
++
++static size_t _help_search_utf8_start(const string &s, size_t i)
++{
++    while (i > 0 && i < s.size() && (s[i] & 0xC0) == 0x80)
++        --i;
++    return i;
++}
++
++// A short excerpt of `line` around `needle`, with the match in white.
++static string _help_search_excerpt(const string &raw, const string &needle)
++{
++    const string line = _help_search_collapse(raw);
++    const size_t width = 64;
++    const size_t pos = lowercase_string(line).find(needle);
++    if (pos == string::npos)
++    {
++        string s = chop_string(line, width, false);
++        return replace_all(s, "<", "<<");
++    }
++
++    size_t start = 0;
++    if (line.size() > width && pos > 24)
++        start = min(pos - 24, line.size() - width);
++    start = _help_search_utf8_start(line, start);
++    size_t end = min(line.size(), start + width);
++    if (end < line.size())
++        end = _help_search_utf8_start(line, end);
++
++    auto esc = [](string s) { return replace_all(s, "<", "<<"); };
++    const size_t mend = min(end, pos + needle.size());
++    return (start > 0 ? "..." : "")
++           + esc(line.substr(start, pos - start))
++           + "<white>" + esc(line.substr(pos, mend - pos)) + "</white>"
++           + esc(line.substr(mend, end - mend))
++           + (end < line.size() ? "..." : "");
++}
++
++// The pattern used to mark matching lines in an opened page.
++static string _help_search_highlight(const string &needle)
++{
++#ifdef USE_TILE_WEB
++    // the web client reads this as a regular expression over the page's HTML,
++    // case-sensitively, so spell out both cases and escape the rest
++    string re;
++    for (char c : needle)
++    {
++        if (isaalpha(c))
++        {
++            re += '[';
++            re += (char)tolower_safe(c);
++            re += (char)toupper_safe(c);
++            re += ']';
++        }
++        else if (isadigit(c) || c == ' ' || (c & 0x80))
++            re += c;
++        else if (c == '&' || c == '<' || c == '>' || c == '"')
++            re += "&[a-z]+;";
++        else
++        {
++            re += '\\';
++            re += c;
++        }
++    }
++    return re;
++#else
++    return needle;
++#endif
++}
++
++static string _help_page_name(int page)
++{
++    switch (page)
++    {
++    case '*': return "Manual";
++    case '%': return "Aptitudes";
++    case '^': return "Quickstart";
++    case '~': return "Macros";
++    case '&': return "Options";
++    case 't': return "Tiles";
++    case '?': return "Key help";
++    default:  return "Help";
++    }
++}
++
++// "A.          OVERVIEW" -> "A. Overview"
++static string _help_section_title(const string &line)
++{
++    string s = lowercase_string(_help_search_collapse(line));
++    const size_t sp = s.find(' ');
++    if (sp != string::npos && sp + 1 < s.size())
++        s[sp + 1] = toupper_safe(s[sp + 1]);
++    return uppercase_first(s);
++}
++
++static void _help_search_page(int page, const vector<string> &lines,
++                              const string &needle,
++                              vector<help_search_hit> &hits)
++{
++    const string sep = "----------------------------------------";
++    string section, subsection;
++    for (size_t i = 0; i < lines.size(); ++i)
++    {
++        const string &line = lines[i];
++        // a section title sits between two rules, as in the manual
++        if (i > 0 && i + 1 < lines.size() && starts_with(lines[i-1], sep)
++            && starts_with(lines[i+1], sep) && !starts_with(line, sep)
++            && !trimmed_string(line).empty())
++        {
++            section = _help_section_title(line);
++            subsection.clear();
++        }
++        else if (i + 1 < lines.size() && starts_with(lines[i+1], "====")
++                 && !trimmed_string(line).empty())
++        {
++            subsection = trimmed_string(line);
++        }
++
++        if (starts_with(line, sep) || starts_with(line, "===="))
++            continue;
++        if (lowercase_string(line).find(needle) == string::npos)
++            continue;
++
++        help_search_hit hit;
++        hit.kind = help_search_hit::PAGE;
++        hit.page = page;
++        hit.line = i;
++        // e.g. "Manual D: Shops", or "Manual, A. Overview"
++        hit.where = _help_page_name(page);
++        if (!subsection.empty())
++        {
++            const size_t dot = section.find('.');
++            if (dot != string::npos && dot < 3)
++                hit.where += " " + section.substr(0, dot);
++            hit.where += ": " + subsection;
++        }
++        else if (!section.empty())
++            hit.where += ", " + section;
++        hit.where = chop_string(hit.where, 40, false);
++        hit.excerpt = _help_search_excerpt(line, needle);
++        hits.push_back(hit);
++    }
++}
++
++static const pair<const char *, const char *> _help_desc_suffixes[] =
++{
++    { " spell", "Spell" },
++    { " ability", "Ability" },
++    { " card", "Card" },
++    { " cloud", "Cloud" },
++    { " monstatus", "Monster status" },
++    { " status", "Status" },
++    { " mutation", "Mutation" },
++    { " passive", "Passive" },
++    { " weapon ego", "Weapon ego" },
++    { " armour ego", "Armour ego" },
++    { " ego", "Ego" },
++};
++
++// The name to show for a database key, and what kind of thing it is.
++static pair<string, string> _help_desc_name(const string &key, bool gamestart)
++{
++    const string low = lowercase_string(key);
++    if (gamestart)
++    {
++        const job_type job = get_job_by_name(key.c_str());
++        const bool is_job = job != JOB_UNKNOWN
++            && lowercase_string(get_job_name(job)) == low;
++        string name = key;
++        for (size_t i = 0; i < name.size(); ++i)
++            if (i == 0 || name[i-1] == ' ' || name[i-1] == '-')
++                name[i] = toupper_safe(name[i]);
++        return { name, is_job ? "Background" : "Species" };
++    }
++
++    for (const auto &suffix : _help_desc_suffixes)
++        if (ends_with(low, suffix.first))
++        {
++            return { uppercase_first(key.substr(0,
++                         key.size() - strlen(suffix.first))),
++                     suffix.second };
++        }
++
++    string kind = "Description";
++    if (str_to_god(key) != GOD_NO_GOD)
++        kind = "God";
++    else if (str_to_skill(key) != SK_NONE)
++        kind = "Skill";
++    else if (get_monster_by_name(key) != MONS_PROGRAM_BUG)
++        kind = "Monster";
++    return { uppercase_first(key), kind };
++}
++
++static string _help_desc_text(const string &key, bool gamestart)
++{
++    string text = gamestart ? getGameStartDescription(key)
++                            : getLongDescription(key);
++    trim_string_right(text);
++    return text;
++}
++
++static void _help_search_db(bool gamestart, const string &needle,
++                            vector<help_search_hit> &name_hits,
++                            vector<help_search_hit> &text_hits)
++{
++    vector<string> keys = help_search_db_keys(needle, gamestart);
++    sort(keys.begin(), keys.end());
++    for (const string &key : keys)
++    {
++        // internal command names; their text is shown in other help
++        if (starts_with(lowercase_string(key), "cmd_"))
++            continue;
++        if (name_hits.size() + text_hits.size() >= HELP_SEARCH_MAX_HITS)
++            break;
++
++        help_search_hit hit;
++        hit.kind = gamestart ? help_search_hit::GAMESTART
++                             : help_search_hit::DESCRIPTION;
++        hit.key = key;
++        const auto name = _help_desc_name(key, gamestart);
++        hit.where = chop_string(name.second + ": " + name.first, 40, false);
++
++        const string text = _help_desc_text(key, gamestart);
++        string first_line;
++        for (const string &line : split_string("\n", text))
++        {
++            if (first_line.empty())
++                first_line = line;
++            if (lowercase_string(line).find(needle) != string::npos)
++            {
++                hit.excerpt = _help_search_excerpt(line, needle);
++                break;
++            }
++        }
++        if (hit.excerpt.empty())
++            hit.excerpt = _help_search_excerpt(first_line, needle);
++
++        if (lowercase_string(name.first).find(needle) != string::npos)
++            name_hits.push_back(hit);
++        else
++            text_hits.push_back(hit);
++    }
++}
++
++static void _help_search_faq(const string &needle,
++                             vector<help_search_hit> &hits)
++{
++    for (const string &key : getAllFAQKeys())
++    {
++        string question = getFAQ_Question(key);
++        trim_string(question);
++        const string answer = getFAQ_Answer(key);
++        string found;
++        for (const string &line : split_string("\n", question + "\n" + answer))
++            if (lowercase_string(line).find(needle) != string::npos)
++            {
++                found = line;
++                break;
++            }
++        if (found.empty())
++            continue;
++
++        help_search_hit hit;
++        hit.kind = help_search_hit::FAQ;
++        hit.key = key;
++        hit.where = chop_string("FAQ: " + question, 40, false);
++        hit.excerpt = _help_search_excerpt(found, needle);
++        hits.push_back(hit);
++    }
++}
++
++static vector<string> _help_page_lines(int page)
++{
++    if (page == '?')
++    {
++        const formatted_string text = crawl_state.game_is_hints_tutorial()
++            ? _col_conv(_add_formatted_hints_help)
++            : _col_conv(_add_formatted_keyhelp);
++        return split_string("\n", text.tostring(), false, true);
++    }
++
++    vector<string> lines;
++    for (int i = 0; help_files[i].name != nullptr; ++i)
++    {
++        if (help_files[i].hotkey != page)
++            continue;
++        const string fname = canonicalise_file_separator(help_files[i].name);
++        FILE *fp = fopen_u(datafile_path(fname, false).c_str(), "r");
++        if (!fp)
++            break;
++        // read whole lines, as the help screen does, so line numbers agree
++        string line;
++        char buf[200];
++        while (fgets(buf, sizeof buf, fp))
++        {
++            line += buf;
++            if (!line.empty() && line.back() == '\n')
++            {
++                line.pop_back();
++                lines.push_back(line);
++                line.clear();
++            }
++        }
++        if (!line.empty())
++            lines.push_back(line);
++        fclose(fp);
++    }
++    return lines;
++}
++
++struct help_search_group
++{
++    string title;
++    vector<help_search_hit> hits;
++};
++
++static vector<help_search_group> _help_search_collect(const string &needle)
++{
++    vector<help_search_group> groups;
++    vector<help_search_hit> species_names, species_text, desc_names, desc_text;
++    _help_search_db(true, needle, species_names, species_text);
++    _help_search_db(false, needle, desc_names, desc_text);
++
++    // names first: searching "stalker" should show the Stalker background
++    // before every page that happens to mention it
++    vector<help_search_hit> names = species_names;
++    names.insert(names.end(), desc_names.begin(), desc_names.end());
++    groups.push_back({ "Names", names });
++
++    for (int page : { '*', '%', '^', '?', '~', '&', 't' })
++    {
++        help_search_group group { _help_page_name(page), {} };
++        _help_search_page(page, _help_page_lines(page), needle, group.hits);
++        groups.push_back(group);
++    }
++
++    help_search_group faq { "FAQ", {} };
++    _help_search_faq(needle, faq.hits);
++    groups.push_back(faq);
++
++    vector<help_search_hit> text = species_text;
++    text.insert(text.end(), desc_text.begin(), desc_text.end());
++    groups.push_back({ "Descriptions", text });
++
++    // keep the total manageable
++    int left = HELP_SEARCH_MAX_HITS;
++    for (auto &group : groups)
++    {
++        if ((int)group.hits.size() > left)
++            group.hits.resize(max(left, 0));
++        left -= group.hits.size();
++    }
++    return groups;
++}
++
++class help_search_menu : public Menu
++{
++public:
++    help_search_menu()
++        : Menu(MF_SINGLESELECT | MF_ALLOW_FORMATTING | MF_ARROWS_SELECT
++               | MF_INIT_HOVER)
++    {
++        set_tag("help_search");
++    }
++    bool new_search = false;
++
++    bool process_key(int keyin) override
++    {
++        if (_help_search_key(keyin))
++        {
++            new_search = true;
++            return false;
++        }
++        return Menu::process_key(keyin);
++    }
++};
++
++// Show one search result. Returns the key that closed it.
++static int _help_search_open(const help_search_hit &hit, const string &needle)
++{
++    const string highlight = _help_search_highlight(needle);
++    if (hit.kind == help_search_hit::PAGE)
++    {
++#ifdef USE_TILE_LOCAL
++        const int line_height = tiles.get_crt_font()->char_height();
++#else
++        const int line_height = 1;
++#endif
++        help_popup help(hit.page);
++        help.highlight = highlight;
++        help.set_scroll(max(hit.line - 2, 0) * line_height);
++        help.set_more(formatted_string::parse_string(
++            "<lightgrey>[<w>Esc</w>] back to results   "
++            "[<w>=</w>] new search</lightgrey>"));
++        return help.show();
++    }
++
++    formatted_scroller fs(FS_PREWRAPPED_TEXT);
++    fs.set_tag("help");
++    fs.highlight = highlight;
++    string title;
++    if (hit.kind == help_search_hit::FAQ)
++    {
++        string question = getFAQ_Question(hit.key);
++        trim_string(question);
++        title = "FAQ";
++        fs.add_raw_text("Q: " + question + "\n\n" + getFAQ_Answer(hit.key));
++    }
++    else
++    {
++        const bool gamestart = hit.kind == help_search_hit::GAMESTART;
++        title = hit.where;
++        fs.add_raw_text(_help_desc_text(hit.key, gamestart));
++    }
++    fs.set_title(formatted_string::parse_string(
++        "<yellow>" + replace_all(title, "<", "<<") + "</yellow>"));
++    fs.set_more(formatted_string::parse_string(
++        "<lightgrey>[<w>Esc</w>] back to results   "
++        "[<w>=</w>] new search</lightgrey>"));
++    return fs.show();
++}
++
++static void _search_help()
++{
++    while (true)
++    {
++        char buf[80] = "";
++        if (msgwin_get_line_autohist("Search help for: ", buf, sizeof buf)
++            || !*buf)
++        {
++            return;
++        }
++        string typed = trimmed_string(buf);
++        const string needle = lowercase_string(typed);
++        if (needle.size() < 2)
++        {
++            mpr("Type at least two letters to search the help.");
++            continue;
++        }
++
++        vector<help_search_group> groups = _help_search_collect(needle);
++        int total = 0;
++        for (const auto &group : groups)
++            total += group.hits.size();
++        if (!total)
++        {
++            mprf("Nothing in the help mentions \"%s\".", typed.c_str());
++            continue;
++        }
++
++        help_search_menu menu;
++        menu.set_title(new MenuEntry(make_stringf(
++            "Help search: \"%s\" (%d result%s%s)",
++            replace_all(typed, "<", "<<").c_str(), total,
++            total == 1 ? "" : "s",
++            total >= HELP_SEARCH_MAX_HITS ? ", only the first shown" : ""),
++            MEL_TITLE));
++        menu.set_more(formatted_string::parse_string(
++            "<lightgrey>Select a result to open it, then [<w>Esc</w>] to "
++            "come back here.   [<w>=</w>] new search   "
++            "[<w>Esc</w>] close</lightgrey>"));
++
++        int n = 0;
++        for (auto &group : groups)
++        {
++            if (group.hits.empty())
++                continue;
++            menu.add_entry(new MenuEntry(make_stringf("%s (%d)",
++                group.title.c_str(), (int)group.hits.size()), MEL_SUBTITLE));
++            for (auto &hit : group.hits)
++            {
++                const int hotkey = n < 52 ? index_to_letter(n) : 0;
++                ++n;
++                MenuEntry *me = new MenuEntry(
++                    "<lightgrey>" + replace_all(hit.where, "<", "<<")
++                    + "</lightgrey>  <darkgrey>|</darkgrey> " + hit.excerpt,
++                    MEL_ITEM, 1, hotkey);
++                me->data = &hit;
++                menu.add_entry(me);
++            }
++        }
++
++        bool again = false;
++        while (true)
++        {
++            menu.new_search = false;
++            vector<MenuEntry *> sel = menu.show();
++            if (menu.new_search)
++            {
++                again = true;
++                break;
++            }
++            if (sel.empty())
++                return;
++            const auto &hit = *static_cast<help_search_hit *>(sel[0]->data);
++            if (_help_search_key(_help_search_open(hit, needle)))
++            {
++                again = true;
++                break;
++            }
++        }
++        if (!again)
++            return;
++    }
++}
++
+ static bool _show_help_special(int key)
+ {
+     switch (key)
+@@ -1466,6 +2020,10 @@ static bool _show_help_special(int key)
+         case '!':
+             _display_diag();
+             return true;
++        case '=':
++        case CONTROL('F'):
++            _search_help();
++            return true;
+         default:
+             return false;
+     }
+diff --git a/crawl-ref/source/database.cc b/crawl-ref/source/database.cc
+index b36aed8..43446b2 100644
+--- a/crawl-ref/source/database.cc
++++ b/crawl-ref/source/database.cc
+@@ -831,6 +831,31 @@ string getGameStartDescription(const string &key)
+     return _query_database(GameStartDB, key, true, true);
+ }
+ 
++vector<string> help_search_db_keys(const string &needle, bool gamestart)
++{
++    vector<string> matches;
++    DBM *database = (gamestart ? GameStartDB : DescriptionDB).get();
++    if (!database || needle.empty())
++        return matches;
++
++    const string low_needle = lowercase_string(needle);
++    for (datum dbKey = dbm_firstkey(database); dbKey.dptr != nullptr;
++         dbKey = dbm_nextkey(database))
++    {
++        string key((const char *)dbKey.dptr, dbKey.dsize);
++        if (key.find("__") != string::npos)
++            continue;
++        datum dbBody = dbm_fetch(database, dbKey);
++        string body((const char *)dbBody.dptr, dbBody.dsize);
++        if (lowercase_string(key).find(low_needle) != string::npos
++            || lowercase_string(body).find(low_needle) != string::npos)
++        {
++            matches.push_back(key);
++        }
++    }
++    return matches;
++}
++
+ /////////////////////////////////////////////////////////////////////////////
+ // Shout DB specific functions.
+ string getShoutString(const string &monst, const string &suffix)
+diff --git a/crawl-ref/source/database.h b/crawl-ref/source/database.h
+index ef209bb..91ab4ed 100644
+--- a/crawl-ref/source/database.h
++++ b/crawl-ref/source/database.h
+@@ -42,6 +42,11 @@ vector<string> getLongDescBodiesByRegex(const string &regex,
+ 
+ string getGameStartDescription(const string &key);
+ 
++// Help search: keys of the description database, or of the species and
++// backgrounds one (gamestart), whose name or text contains `needle`
++// (case-insensitive, plain text).
++vector<string> help_search_db_keys(const string &needle, bool gamestart);
++
+ string getShoutString(const string &monst, const string &suffix = "");
+ string getSpeakString(const string &key);
+ string getRandMonNameString(const string &montype);

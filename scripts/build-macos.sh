@@ -17,7 +17,8 @@
 #   SDC_JOBS         parallel build jobs (default: all cores)
 #   SDC_MAC_ARCH     arm64 (default, Apple silicon), x86_64, or universal
 #   SDC_DIST         where the .dmg goes (default dist/ in the checkout)
-#   SDC_VERSION      version shown in Finder (default: git describe)
+#   SDC_VERSION      version shown in Finder (default: macos/VERSION, else
+#                    git describe)
 #   SDC_MAC_SIGN_ID  codesign identity, e.g. "Developer ID Application: Name
 #                    (TEAMID)"; default "-" (ad-hoc: runs, but Gatekeeper
 #                    warns on other Macs)
@@ -115,7 +116,11 @@ stage() {
 }
 
 version() {
-  local v="${SDC_VERSION:-$(git -C "$HERE" describe --tags --always 2>/dev/null || echo dev)}"
+  # SDC_VERSION, else the fork's build number in macos/VERSION (raised by
+  # hand for each build handed to players), else git describe
+  local v="${SDC_VERSION:-}"
+  [ -n "$v" ] || [ ! -s "$HERE/macos/VERSION" ] || v="$(tr -d ' \n' < "$HERE/macos/VERSION")"
+  [ -n "$v" ] || v="$(git -C "$HERE" describe --tags --always 2>/dev/null || echo dev)"
   echo "${v#v}"
 }
 

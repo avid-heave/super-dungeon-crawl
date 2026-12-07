@@ -66,7 +66,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     env:
-      SDC_VERSION: dev-${{ github.sha }}
       SDC_CRAWL_REF: ${{ needs.crawl-ref.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -109,6 +108,11 @@ jobs:
           codesign --verify --strict --deep --verbose=2 "$APP"
           codesign -dv "$APP" 2>&1 | grep -E 'Identifier|Signature|Format'
           plutil -p "$APP/Contents/Info.plist"
+          # the build number from macos/VERSION, e.g. 1.7.1 (1.7.1-mac.2)
+          want="$(tr -d ' \n' < macos/VERSION)"
+          got="$(plutil -extract CFBundleVersion raw "$APP/Contents/Info.plist")"
+          [ "$got" = "$want" ] || { echo "::error::build is $got, macos/VERSION says $want"; exit 1; }
+          echo "Version $(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist") ($got)" | tee -a "$GITHUB_STEP_SUMMARY"
           spctl --assess --type execute -vv "$APP" || echo "(Gatekeeper rejects an ad-hoc signature, as expected without a Developer ID)"
 
       - name: Server test without a window (sdc-headless)
@@ -305,7 +309,6 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 120
     env:
-      SDC_VERSION: dev-${{ github.sha }}
       SDC_CRAWL_REF: ${{ needs.crawl-ref.outputs.sha }}
       SDC_MAC_ARCH: universal
     steps:

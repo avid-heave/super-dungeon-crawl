@@ -1,0 +1,19 @@
+diff --git a/crawl-ref/source/travel.cc b/crawl-ref/source/travel.cc
+index bb53c68..f5325c6 100644
+--- a/crawl-ref/source/travel.cc
++++ b/crawl-ref/source/travel.cc
+@@ -2348,6 +2348,14 @@ public:
+         else if (mode_allowed(Mode::waypoints))
+             segs.emplace_back("* - list waypoints");
+ 
++        // one floor up or down from where you are: the stair keys. (A
++        // message-pane prompt reads colour tags, so '<' is doubled there.)
++        if ((prompt_flags & TPF_ALLOW_UPDOWN) && travel_mode == Mode::normal)
++        {
++            segs.emplace_back(make_stringf("%s - floor above, > - floor below",
++                                           in_prompt_mode ? "<<" : "<"));
++        }
++
+         if (has_default_target())
+         {
+             segs.push_back(make_stringf("%s - %s",

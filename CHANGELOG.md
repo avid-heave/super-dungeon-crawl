@@ -15,8 +15,16 @@
 - "Keep HUD sharp with CRT" (Alt+O, Effects): when on, the default, the CRT
   filter's scanlines, vignette and flicker cover the picture and the message
   log but not the HUD panels, the quick-use bar or menus.
+- Search in the help: press `=` (or Ctrl+F) on the help menu or any help
+  page, type a word, and pick from the places it appears (manual, aptitudes,
+  key help, FAQ, species, backgrounds, monsters, spells and other
+  descriptions). The page opens at that spot with the match marked.
 
 ### Changed
+- The `G` (travel) prompt shows `<` - floor above, `>` - floor below. The
+  keys already worked; they were only listed in its help.
+- macOS test builds carry a build number from `macos/VERSION` (for example
+  1.7.1-mac.1) instead of "dev"; Finder shows 1.7.1.
 - The stats panel labels its icons: AC, EV, SH, STR, INT, DEX under each
   value, and NOISE, SPEED or TURN under the meters above them. The six values
   are now evenly spaced.

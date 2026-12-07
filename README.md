@@ -489,6 +489,17 @@ stops the build; `SDC_ALLOW_PATCH_FAIL=1` builds without it instead.
   the settings panel sends (Game, "Pick up gear for empty slots"). `all`
   adds shields/orbs and body armour to crawl's default aux armour. Crawl reads
   the file at game start, so copying it into a running install is enough.
+- `help-search.patch` (`command.cc`, `database.cc/.h`): a search in the
+  help. `=` (or Ctrl+F) in any help screen, or on the help menu, asks for a
+  word and lists every place it appears, grouped: names of species,
+  backgrounds, monsters, spells and other described things first, then the
+  manual, aptitudes, quickstart, key help, macros and options pages, the FAQ,
+  and finally descriptions that mention it. Choosing a result opens the page
+  at that spot with the matching lines marked, or the description; Esc goes
+  back to the results.
+- `travel-updown-hint.patch` (`travel.cc`): the `G` prompt names its existing
+  `<` / `>` keys (travel to the floor above or below). `D` and `U` can't be
+  used for this: they are the Dungeon and Depths branches.
 
 To revert them, `git checkout` those files in `$SDC_BUILD/crawl` and rebuild.
 
