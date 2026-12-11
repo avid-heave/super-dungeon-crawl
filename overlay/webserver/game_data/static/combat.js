@@ -11,6 +11,10 @@
 //   {dir: "out"|"in", result: "hit"|"miss"|"kill", damage: N|null, sev, verb,
 //    target, close}
 // Kills carry the number of the hit sentence for the same target within 1.5 s.
+// Blocks, reflections, hits that do no damage and full resists show a label
+// instead (BLOCK / REFLECT / DEFLECT / NO DMG / RESIST, see classify_deflect)
+// on the defender: steel for a block, grey for no damage, violet for a
+// resist. Unlike a miss, these mean the attack connected.
 // Option combat_text: "numbers" (damage number in the kachunk display font,
 // nothing when the damage is unknown; MISS for misses) or "words" (kachunk words,
 // swoosh words for misses) or "off" (no numbers/words; the blood from
@@ -53,6 +57,10 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit) 
                           choices: [["numbers", "Numbers"],
                                     ["words", "Words"],
                                     ["off", "Off"]] });
+    api.register_option({ key: "wound_words", label: "Health words on hit",
+                          default: true });
+    api.register_option({ key: "log_colours", label: "Combat log colours",
+                          default: true });
 
     var MSG_GRACE = 1500;
     var MAX_WORDS = 10;           // a cleave on a crowd needs several at once
@@ -439,11 +447,14 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit) 
         if (mode === "off") { words--; return; }   // blood still shows
         var numbers = mode !== "words";
         var sev = ev.sev || 0, text, i;
-        var fam = kind === "miss" ? null : ev.fam;
+        var fam = kind === "miss" || kind === "deflect" ? null : ev.fam;
         // numbers mode never shows onomatopoeia: no damage figure, no text
-        if (numbers && kind !== "miss" && !(ev.damage > 0))
+        if (numbers && kind !== "miss" && kind !== "deflect"
+            && !(ev.damage > 0))
         { words--; return; }
-        if (kind === "miss")
+        if (kind === "deflect")
+            text = ev.label;
+        else if (kind === "miss")
             text = numbers ? "MISS" : word_for("miss", 0, "");
         else if (fam && !numbers)
             text = spellfx.words(fam);
@@ -470,14 +481,19 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit) 
             a.x += (slot % 2 ? 1 : -1) * 0.42 * ring_n * a.cw;
             a.y -= 0.18 * ring_n * a.ch;
         }
-        var big = kind !== "miss" && (kind === "kill" || sev >= 2);
-        var fs = Math.max(14, Math.round(a.cw * (kind === "miss" ? 0.45
+        var big = kind !== "miss" && kind !== "deflect"
+                  && (kind === "kill" || sev >= 2);
+        var fs = Math.max(14, Math.round(a.cw * (kind === "miss"
+                 || kind === "deflect" ? 0.45
                  : 0.55 + Math.min(3, sev) * 0.09
                    + (kind === "kill" ? 0.2 : 0))
                  * (numbers && kind !== "miss" ? 1.15 : 1)
                  * (fam ? 1.12 : 1)));
         var cls = "cb-word";
-        if (fam)                    // colours come from cb-sp-<fam>
+        if (kind === "deflect")
+            cls += " cb-defl cb-defl-" + String(ev.label).toLowerCase()
+                   .replace(/[^a-z]/g, "") + (incoming ? " cb-defl-in" : "");
+        else if (fam)                    // colours come from cb-sp-<fam>
             cls += ev.brand ? " cb-brand" : "";
         else if (kind === "miss")
             cls += incoming ? " cb-miss cb-miss-in" : " cb-miss";
@@ -524,6 +540,25 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit) 
                 return;
             }
             var rot = rnd(6, 14) * (Math.random() < 0.5 ? -1 : 1);
+            if (kind === "deflect")
+            {
+                // a dull "clank": punches in, jolts sideways, sinks away
+                var jd = Math.random() < 0.5 ? -1 : 1;
+                fx_anim(el, [
+                    { transform: t2(0, -a.ch * 0.1, "scale(1.6)"), opacity: 0 },
+                    { transform: t2(0, -a.ch * 0.12, "scale(1)"), opacity: 1,
+                      offset: 0.12 },
+                    { transform: t2(jd * a.cw * 0.06, -a.ch * 0.12, "scale(1)"),
+                      opacity: 1, offset: 0.2 },
+                    { transform: t2(-jd * a.cw * 0.04, -a.ch * 0.12,
+                                    "scale(1)"), opacity: 1, offset: 0.28 },
+                    { transform: t2(0, -a.ch * 0.15, "scale(1)"), opacity: 1,
+                      offset: 0.7 },
+                    { transform: t2(0, a.ch * 0.1, "scale(0.95)"),
+                      opacity: 0 }],
+                    { duration: 820, easing: "ease-out" }, done);
+                return;
+            }
             if (kind === "miss")
             {
                 // out: slides away from the player; in: slides the other way
@@ -603,6 +638,118 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit) 
         if (delay > 0) window.setTimeout(go, delay);
         else go();
     }
+
+    // Health word under a monster you just hurt ("HEAVILY WOUNDED"), from
+    // the wound line crawl prints after the hit; coloured from pale yellow
+    // (lightly) to red (almost dead). Option wound_words.
+    function show_wound(w, pos, delay)
+    {
+        if (!api.get("wound_words")) return;
+        var a = anchor_of(pos);
+        if (!a || !document.body.animate) return;
+        var a0 = { x: a.x, y: a.y, cw: a.cw, ch: a.ch };
+        var h = pinned(pos, a0, (delay || 0) + 2200);
+        var fs = Math.max(11, Math.round(a.cw * 0.3));
+        var el = mk("font-size:" + fs + "px;left:" + a.x + "px;top:"
+                    + (a.y + a.ch * 0.52) + "px;visibility:hidden",
+                    "cb-wound cb-wound-" + w.lvl, h);
+        el.textContent = w.word.toUpperCase();
+        el.style.marginLeft = (-el.offsetWidth / 2) + "px";
+        window.setTimeout(function () {
+            if (!el.parentNode) return;
+            el.style.visibility = "";
+            fx_anim(el, reduced()
+                ? [{ opacity: 0 }, { opacity: 1, offset: 0.15 },
+                   { opacity: 1, offset: 0.8 }, { opacity: 0 }]
+                : [{ transform: "translateY(-4px)", opacity: 0 },
+                   { transform: "translateY(0)", opacity: 1, offset: 0.12 },
+                   { transform: "translateY(0)", opacity: 1, offset: 0.8 },
+                   { transform: "translateY(3px)", opacity: 0 }],
+                { duration: 1500 });
+        }, delay || 0);
+    }
+
+    // Combat log colours ------------------------------------------------------
+    //
+    // Each combat sentence in the message log gets one colour by what it
+    // means for you (as Cogmind's log): green your hits and kills and their
+    // misses on you, orange their hits on you, red heavy hits on you (a
+    // quarter of your max HP or more), dim grey the low-value lines (your
+    // misses, attacks that did nothing, wound reports now shown on the map).
+    // Damage numbers ("for 7") are set in bold. Option log_colours.
+
+    function log_class(c)
+    {
+        switch (c.k)
+        {
+        case "hit": case "kill": case "brand":
+        case "mon_miss": case "mon_deflect":
+            return "good";
+        case "mon_hit": case "mon_brand":
+            var mhp = player.hp_max || 0;
+            return (c.damage && mhp && c.damage * 4 >= mhp)
+                   || (!c.damage && c.sev >= 3) ? "vbad" : "bad";
+        case "miss": case "deflect": case "wound":
+            return "dim";
+        }
+        return null;
+    }
+
+    function log_piece(text)
+    {
+        var frag = document.createDocumentFragment();
+        var c = text.trim() ? classify(text.trim().replace(/^[^A-Za-z]+/, ""))
+                            : null;
+        var cls = c ? log_class(c) : null;
+        if (!cls) { frag.appendChild(document.createTextNode(text)); return frag; }
+        var span = document.createElement("span");
+        span.className = "sdc-log sdc-log-" + cls;
+        text.split(/(\bfor \d+)(?!\d| gold)/).forEach(function (part, i) {
+            if (i % 2)
+            {
+                span.appendChild(document.createTextNode("for "));
+                var b = document.createElement("b");
+                b.className = "sdc-log-num";
+                b.textContent = part.slice(4);
+                span.appendChild(b);
+            }
+            else if (part)
+                span.appendChild(document.createTextNode(part));
+        });
+        frag.appendChild(span);
+        return frag;
+    }
+
+    function colour_log(el)
+    {
+        if (!api.get("log_colours")) return;
+        // only plain text nodes not wrapped yet (a line grows as crawl
+        // appends to it; earlier sentences keep their span)
+        var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+        var nodes = [], n;
+        while ((n = walker.nextNode()))
+        {
+            var p = n.parentNode;
+            if (p.closest && (p.closest(".sdc-log") || p.closest(".prefix_glyph")))
+                continue;
+            nodes.push(n);
+        }
+        nodes.forEach(function (node) {
+            var parts = node.nodeValue.split(/(?<=[.!?])(?=\s)/);
+            if (!parts.some(function (t) {
+                var c = classify(t.trim().replace(/^[^A-Za-z]+/, ""));
+                return c && log_class(c);
+            })) return;
+            var frag = document.createDocumentFragment();
+            parts.forEach(function (t) { frag.appendChild(log_piece(t)); });
+            node.parentNode.replaceChild(frag, node);
+        });
+    }
+
+    api.on("message_el", function (el) {
+        try { colour_log(el); }
+        catch (e) { api.warn("combat log colours", e); }
+    });
 
     // Target location ---------------------------------------------------------
     //
@@ -878,10 +1025,71 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit) 
         return null;
     }
 
+    // Hits that land but do nothing, blocks, reflections and full resists:
+    // attack.cc block_event_string ("The orc blocks your attack.", "You
+    // block the dart ...and reflect it back!"); melee-attack.cc 941 / 2753
+    // and ranged-attack.cc 300 / beam.cc 4388 ("... but do(es) no damage");
+    // beam.cc "<monster> completely resists."; attack.cc paragon deflection.
+    // -> {k: "deflect" (your attack, shown on the target) | "mon_deflect"
+    //     (an attack on you, shown on you), label, target, proj}
+    var NODMG_YOU_RE = /^You ([a-z-]+) (?:the |an? )?(.+?) but do no damage\.$/;
+    var NODMG_MON_RE = /^(?:The |An? )?(.+?) ([a-z-]+) you but does no damage\.$/;
+    var NODMG_PROJ_RE = /^The .+ (?:the |an? )(.+?) but do(?:es)? no damage[.!]$/;
+    var NODMG_PROJ_YOU_RE = /^The .+ you but do(?:es)? no damage[.!]$/;
+    var BLOCK_RE = /^(.+?) blocks? (.+?)( \.\.\.and reflects? it back!|\.)$/;
+    var RESIST_RE = /^(?:The |An? )?(.+?) completely resists\.$/;
+
+    function classify_deflect(s)
+    {
+        var m;
+        if ((m = NODMG_YOU_RE.exec(s)))
+            return { k: "deflect", label: "NO DMG", target: m[2], verb: m[1] };
+        if ((m = NODMG_MON_RE.exec(s)))
+            return { k: "mon_deflect", label: "NO DMG", attacker: m[1] };
+        if (NODMG_PROJ_YOU_RE.test(s))
+            return { k: "mon_deflect", label: "NO DMG" };
+        if ((m = NODMG_PROJ_RE.exec(s)))
+            return { k: "deflect", label: "NO DMG", target: m[1], proj: true };
+        if ((m = BLOCK_RE.exec(s)))
+        {
+            var who = m[1].replace(/(?:'s|') divine shield$/i, "");
+            var obj = m[2], label = m[3] !== "." ? "REFLECT" : "BLOCK";
+            if (/^(?:you|your)$/i.test(who))
+                return { k: "mon_deflect", label: label,
+                         attacker: (/^(?:the |an? )?(.+?)(?:'s|') attack$/i
+                                    .exec(obj) || [])[1] || null };
+            // a monster blocking your attack, or a missile or bolt (the
+            // other monsters' blocks of each other are left out)
+            if (obj === "your attack" || /^the [a-z -]+$/.test(obj)
+                && !/attack$/.test(obj))
+                return { k: "deflect", label: label,
+                         target: who.replace(/^(?:the |an? )/i, ""),
+                         proj: obj !== "your attack" };
+            return null;
+        }
+        if (/^Your paragon deflects .+ away from you\.$/.test(s))
+            return { k: "mon_deflect", label: "DEFLECT" };
+        if (/^You completely resist\.?$/.test(s))
+            return { k: "mon_deflect", label: "RESIST" };
+        if ((m = RESIST_RE.exec(s)))
+            return { k: "deflect", label: "RESIST", target: m[1], proj: true };
+        return null;
+    }
+
+    // mon-util.cc print_wounds: "The orc is heavily wounded." (living) or
+    // "... damaged" / "almost destroyed" (undead, constructs, plants)
+    var WOUND_RE = /^(?:The |An? )?(.+?) (?:is|are) (lightly|moderately|heavily|severely|almost) (wounded|damaged|dead|destroyed)\.$/;
+    var WOUND_LVL = { lightly: 1, moderately: 2, heavily: 3, severely: 4,
+                      almost: 5 };
+
     function classify(s)
     {
         var m;
         if ((m = classify_brand(s))) return m;
+        if ((m = classify_deflect(s))) return m;
+        if ((m = WOUND_RE.exec(s)))
+            return { k: "wound", target: m[1], lvl: WOUND_LVL[m[2]],
+                     word: m[2] + " " + m[3] };
         if (/^The /.test(s) && (m = parse_spell(s))) return m;
         if ((m = KILL_RE.exec(s))) return { k: "kill", target: m[1] };
         if ((m = MISS_RE.exec(s)))
@@ -1008,6 +1216,16 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit) 
                 s.aux = s.kind === "melee" && AUX_VERB.test(c.verb || "");
                 out.push(s);
                 break;
+            case "deflect":
+                out.push({ k: "deflect", name: name, label: c.label,
+                           damage: null, sev: 0, verb: c.verb,
+                           kind: c.proj ? "proj" : "melee", brands: [],
+                           kill: false });
+                break;
+            case "wound":
+                s = last_strike(name, function (x) { return x.k === "hit"; });
+                if (s) s.wound = { word: c.word, lvl: c.lvl };
+                break;
             case "kill":
                 s = last_strike(name, function (x) { return !x.kill; });
                 if (s) s.kill = true;
@@ -1036,6 +1254,7 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit) 
                 break;
             case "mon_hit":
             case "mon_miss":
+            case "mon_deflect":
                 inc.push({ c: c, brands: [], order: out.length + inc.length });
                 break;
             case "mon_brand":
@@ -1231,9 +1450,11 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit) 
                             : Math.max(s.sev || 0, bsev),
                        verb: s.verb, target: s.name, close: s.close,
                        fam: s.fam || bfam, spell: s.spell,
-                       brand: !s.fam && !!bfam };
+                       brand: !s.fam && !!bfam, label: s.label };
             show_fx(ev, pos, Math.min(order, 8) * STAGGER, null,
                     { batched: true });
+            if (s.wound && !s.kill)
+                show_wound(s.wound, pos, Math.min(order, 8) * STAGGER + 220);
             order++;
         });
         st.inc.forEach(function (o) {
@@ -1246,7 +1467,9 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit) 
             });
             var dmg = c.damage === undefined ? null : c.damage;
             if (bdmg !== null) dmg = (dmg || 0) + bdmg;
-            var ev = { dir: "in", result: c.k === "mon_hit" ? "hit" : "miss",
+            var ev = { dir: "in", result: c.k === "mon_hit" ? "hit"
+                                  : c.k === "mon_deflect" ? "deflect" : "miss",
+                       label: c.label,
                        damage: dmg, sev: c.sev || 0, verb: c.verb,
                        target: c.attacker, close: c.close,
                        fam: c.fam || bfam, spell: c.spell,

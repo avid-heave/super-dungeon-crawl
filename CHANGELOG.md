@@ -21,6 +21,17 @@
   the match marked; a monster, spell or item opens its full Lookup page.
 - A small badge in the minimap's top-left corner shows where you are, with
   crawl's short branch names: `D:1`, `Lair:3`, `Orc:2`.
+- Combat readability (ideas from Cogmind and Caves of Qud):
+  - Blocks, reflections, hits that do no damage and full resists show a
+    label on the map (BLOCK, REFLECT, NO DMG, RESIST) instead of nothing.
+  - A red "!" marks every hostile monster that has noticed you; it pops
+    in when a monster first spots you. Option: Interface > "Mark monsters
+    that noticed you".
+  - The monster's health word ("HEAVILY WOUNDED") appears under it when
+    you hurt it. Option: Effects > "Health words on hit".
+  - The message log colours combat lines by what they mean for you (green
+    good, orange and red hits on you, grey low-value lines) and sets damage
+    numbers in bold. Option: Interface > "Combat log colours".
 
 ### Changed
 - Lookup (describe a monster, spell, item...) moves from `?/` to `?\`, to

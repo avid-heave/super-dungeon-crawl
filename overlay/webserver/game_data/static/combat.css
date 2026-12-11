@@ -94,3 +94,51 @@
                                 #ffd94a 75%, transparent);
     box-shadow: 0 0 0.2em rgba(255, 190, 40, 0.9);
 }
+
+/* the attack connected but did nothing (combat.js classify_deflect):
+   steel for a block / reflect / deflect, grey for no damage, violet for a
+   full resist. Square, flat letters, no glow: a dull "clank". */
+#sdc_combat .cb-word.cb-defl {
+    color: #dfe9f5;
+    -webkit-text-stroke: 0.12em #1c2a3a;
+    text-shadow: 0 0.06em 0 #1c2a3a;
+    letter-spacing: 0.08em;
+    --cb-sh: 0.015em;
+}
+#sdc_combat .cb-word.cb-defl-nodmg {
+    color: #bdbdbd;
+    -webkit-text-stroke: 0.12em #2a2a2a;
+    text-shadow: 0 0.06em 0 #2a2a2a;
+}
+#sdc_combat .cb-word.cb-defl-resist {
+    color: #d9c2ff;
+    -webkit-text-stroke: 0.12em #2e1a4a;
+    text-shadow: 0 0 0.3em rgba(170, 120, 255, 0.6), 0 0.06em 0 #2e1a4a;
+}
+
+/* health word under a monster you hurt (combat.js show_wound) */
+#sdc_combat .cb-wound {
+    position: absolute;
+    white-space: nowrap;
+    font-family: var(--stat-font, sans-serif);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    line-height: 1;
+    padding: 0.15em 0.35em;
+    background: rgba(0, 0, 0, 0.7);
+    border-radius: 0.2em;
+    color: #f3ec9a;
+    pointer-events: none;
+}
+#sdc_combat .cb-wound-2 { color: #ffd166; }
+#sdc_combat .cb-wound-3 { color: #ff9a3c; }
+#sdc_combat .cb-wound-4 { color: #ff5a3c; }
+#sdc_combat .cb-wound-5 { color: #ff2d55; box-shadow: 0 0 0.4em rgba(255, 45, 85, 0.7); }
+
+/* message log: one colour per combat sentence (combat.js colour_log) */
+.game_message .sdc-log-good { color: #8fd18f; }
+.game_message .sdc-log-bad { color: #ffa15a; }
+.game_message .sdc-log-vbad { color: #ff5a5a; font-weight: bold; }
+.game_message .sdc-log-dim { color: #7d7d7d; }
+.game_message .sdc-log-num { font-weight: bold; color: #fff2c0; }
+.game_message .sdc-log-vbad .sdc-log-num { color: #ffd0d0; }

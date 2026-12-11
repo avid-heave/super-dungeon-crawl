@@ -46,6 +46,10 @@
 //
 // Events on sdc_api (in addition to those listed there):
 //   "message" (text)             same as on_message
+//   "message_el" (el)            a .game_message element whose text changed,
+//                                also for lines already there at game start
+//                                (to restyle the log; changing the element's
+//                                markup without its text is safe)
 //   "status_on" (name, light)    a player status light appeared; name is the
 //   "status_off" (name)          lower-case base light ("haste", "berserk",
 //                                "shield", ...); fired from hud_update, not
@@ -381,6 +385,7 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge) {
         var old = seen_msg.get(el);
         if (old === text) return;
         seen_msg.set(el, text);
+        api.emit("message_el", el);
         if (quiet || in_grace) return;
         var fresh = (old !== undefined && text.indexOf(old) === 0)
                     ? text.slice(old.length) : text;
