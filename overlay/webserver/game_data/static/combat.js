@@ -48,8 +48,9 @@
 // | num_hit | num_heavy | num_miss | spell_<family>[_in] | brand_<family>;
 // also sdc_spell_test_all() and sdc_combat_msg(text)
 define(["jquery", "./sdc_api", "./player", "./dungeon_renderer", "./enums",
-        "./map_knowledge", "./spellfx", "./fxkit"],
-function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit) {
+        "./map_knowledge", "./spellfx", "./fxkit", "comm"],
+function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
+          comm) {
     "use strict";
 
     api.register_option({ key: "combat_text", label: "Combat text",
@@ -513,6 +514,8 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit) 
         var run = function () {
             if (!el.parentNode) { done(); return; }
             el.style.visibility = "";
+            if (ev.res && kind !== "miss" && kind !== "deflect")
+                res_tag(ev.res, a, fs, incoming, h);
             if (reduced())
             {
                 fx_anim(el, [{ opacity: 0 },
@@ -637,6 +640,63 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit) 
         var go = function () { into(h, run); };
         if (delay > 0) window.setTimeout(go, delay);
         else go();
+    }
+
+    // "RESISTED" / "VULNERABLE" under a damage number whose size resistance
+    // or vulnerability changed a lot (the patched binary's "(resisted)")
+    function res_tag(res, a, fs, incoming, h)
+    {
+        var t = mk("font-size:" + Math.max(10, Math.round(fs * 0.38))
+                   + "px;left:" + a.x + "px;top:" + (a.y + fs * 0.45)
+                   + "px;visibility:hidden", "cb-res cb-res-" + res, h);
+        t.textContent = res === "resisted" ? "RESISTED" : "VULNERABLE";
+        t.style.marginLeft = (-t.offsetWidth / 2) + "px";
+        t.style.visibility = "";
+        fx_anim(t, [{ opacity: 0, transform: "translateY(-3px)" },
+                    { opacity: 1, transform: "translateY(0)", offset: 0.15 },
+                    { opacity: 1, offset: 0.75 },
+                    { opacity: 0, transform: "translateY(2px)" }],
+                { duration: 1400 });
+    }
+
+    // Damage the server reports outside the message log (spells that print
+    // no " for N": Freeze, Airstrike, Shatter...; spl-damage.cc
+    // _player_hurt_monster in the patched binary)
+    function on_sdc_dmg(d)
+    {
+        if (!d || !(d.n > 0)) return;
+        if (now() - init_time < MSG_GRACE) return;
+        show_fx({ dir: "out", result: "hit", damage: d.n,
+                  sev: sev_of_dmg(d.n), fam: d.f || null, spell: "" },
+                { x: d.x, y: d.y }, 0, null, { batched: true });
+    }
+    try { comm.register_handlers({ sdc_dmg: on_sdc_dmg }); }
+    catch (e) { api.warn("sdc_dmg handler", e); }
+
+    // HP lost with no attack line to show it (poison, clouds, other
+    // ticking damage): a "-N" on you, green for poison, else from the cause
+    // named in the last lines (fire, cold...), else plain crimson.
+    function tick_number(h, src)
+    {
+        var d = (h.hp_before || 0) - (h.hp_after || 0);
+        if (!(d > 0) || !player.pos) return;
+        var fam = src === "poison" ? "poison" : null;
+        if (!fam)
+        {
+            var t = now();
+            recent_text.filter(function (r) { return t - r.t < 700; })
+                .forEach(function (r) {
+                    if (/\b(?:burn|fire|flame|scald)/i.test(r.s)) fam = "fire";
+                    else if (/\b(?:freez|cold|chill|ice)/i.test(r.s)) fam = "cold";
+                    else if (/\b(?:poison|noxious|toxic)/i.test(r.s)) fam = "poison";
+                    else if (/\b(?:acid|corro)/i.test(r.s)) fam = "acid";
+                    else if (/\b(?:shock|electric|lightning)/i.test(r.s)) fam = "elec";
+                });
+        }
+        show_fx({ dir: "in", result: "hit", damage: d, sev: sev_of_dmg(d),
+                  fam: fam, spell: "" },
+                { x: player.pos.x, y: player.pos.y }, 0, null,
+                { batched: true });
     }
 
     // Health word under a monster you just hurt ("HEAVILY WOUNDED"), from
@@ -887,8 +947,17 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit) 
     var HIT_RE = /^You ([a-z-]+) (?:the |an? )?([^,!.]+?)(?: (?:with|using|in|on|for) [^!.]*?)?(?:, [^!.]*?)?(!+|\.)$/;
     var MON_MISS_RE = /^(?:The |An? )?(.+?)(?: (completely|closely|barely))? misses you\.$/;
     var MON_HIT_RE = /^(?:The |An? )?([A-Za-z' -]+?) ([a-z-]+) you\b[^!.]*?(!+|\.)$/;
+    // the patched binary marks big resist changes after the number:
+    // "... for 4 (resisted)!" / "... for 19 (vulnerable)!"
+    var RES_TAIL = "(?: \\((?:resisted|vulnerable)\\))?";
+    function res_of(s)
+    {
+        var m = /\((resisted|vulnerable)\)[.!]*$/.exec(s);
+        return m ? m[1] : null;
+    }
     var PROJ_HIT_RE = new RegExp("^The (?:[a-z-]+ )*?" + PROJ
-        + "s? (pierces through|[a-z ]+?) (?:the |an? )?([^,!.]+?)(?: for \\d+)?(?: and shatters[^!.]*)?(?: for \\d+)?(!+|\\.)$");
+        + "s? (pierces through|[a-z ]+?) (?:the |an? )?([^,!.]+?)(?: for \\d+)?(?: and shatters[^!.]*)?(?: for \\d+)?"
+        + RES_TAIL + "(!+|\\.)$");
     var PROJ_MISS_RE = new RegExp("^The (?:[a-z-]+ )*?" + PROJ
         + "(?: (completely|closely|barely))? misses (?:the |an? )?([^,!.]+?)\\.$");
     var ATK_VERB = /^(hit|slash|slice|stab|pierc|impal|skewer|bludgeon|whack|smash|hack|chop|cleav|crush|pummel|thump|punch|kick|headbutt|butt|claw|bit|slap|sting|touch|pound|thrash|lash|sever|shred|mangl|batter|hammer|bash|spear|lanc|gor|rip|pulveris|slam|nick|peck|squeez|trampl|whip|tail|clob|rend|tear|scratch|spik|stomp|buffet|knock|lacerat|punctur|jab|prick|carv|flay|dissect|constrict|smit|strik|struck)/;
@@ -923,7 +992,7 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit) 
     // Returns {k: "brand" | "mon_brand", fam, target, damage, sev, own}
     // (own: the line names the attacker's weapon effect outright, so it may
     // show on its own when no hit line precedes it).
-    var B_TAIL = "(?: for (\\d+))?(!+|\\.)$";
+    var B_TAIL = "(?: for (\\d+))?" + RES_TAIL + "(!+|\\.)$";
     var B_NM = "(?:[Tt]he |[Aa]n? )?(.+?)";
     var B_VERB_FAM = [["fire", /^(?:burn|melt)/], ["cold", /^freez/],
                       ["elec", /^shock/], ["poison", /^envenom/],
@@ -1003,7 +1072,7 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit) 
     // word as the verb until the words before it are a known spell beam.
     function parse_spell(s)
     {
-        var m = /^The (.+?)(?: for (\d+))?(!+|\.)$/.exec(s);
+        var m = /^The (.+?)(?: for (\d+))?(?: \((?:resisted|vulnerable)\))?(!+|\.)$/.exec(s);
         if (!m) return null;
         var body = m[1], dmg = m[2] ? parseInt(m[2], 10) : null;
         if (/ but (?:do|does) no damage$/.test(body)) return null;
@@ -1148,6 +1217,7 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit) 
     var STAGGER = 70;
     var batch = null;
     var recent_msg = {};
+    var recent_text = [];         // [{t, s}] last plain lines (tick causes)
 
     // Trace ring (debug): window.sdc_combat_log, newest last
     var LOG_MAX = 80;
@@ -1166,8 +1236,11 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit) 
         parts.forEach(function (raw) {
             var part = raw.replace(/^[^A-Za-z]+/, "").trim();
             if (!part) return;
+            recent_text.push({ t: t, s: part });
+            if (recent_text.length > 12) recent_text.shift();
             var c = classify(part);
             if (!c) return;
+            c.res = res_of(part);
             trace({ ev: "line", text: part, k: c.k, dmg: c.damage });
             if (recent_msg[part] && t - recent_msg[part] < 60)
             { trace({ ev: "dup", text: part }); return; }
@@ -1212,7 +1285,7 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit) 
                       sev: c.sev || 0, verb: c.verb, close: c.close,
                       fam: c.fam || null, spell: c.spell || null,
                       kind: c.fam ? "spell" : c.proj ? "proj" : "melee",
-                      brands: [], kill: false };
+                      brands: [], kill: false, res: c.res || null };
                 s.aux = s.kind === "melee" && AUX_VERB.test(c.verb || "");
                 out.push(s);
                 break;
@@ -1437,11 +1510,12 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit) 
             trace({ ev: "strike", name: s.name, k: s.k, kill: s.kill,
                     dmg: s.damage, cand: !!s.cand, pos: pos });
             if (!pos) return;
-            var bdmg = null, bfam = null, bsev = 0;
+            var bdmg = null, bfam = null, bsev = 0, bres = null;
             s.brands.forEach(function (br) {
                 if (br.damage) bdmg = (bdmg || 0) + br.damage;
                 bfam = br.fam;
                 bsev = Math.max(bsev, br.sev || 0);
+                bres = bres || br.res;
             });
             var dmg = s.damage;
             if (bdmg !== null) dmg = (dmg || 0) + bdmg;
@@ -1450,7 +1524,8 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit) 
                             : Math.max(s.sev || 0, bsev),
                        verb: s.verb, target: s.name, close: s.close,
                        fam: s.fam || bfam, spell: s.spell,
-                       brand: !s.fam && !!bfam, label: s.label };
+                       brand: !s.fam && !!bfam, label: s.label,
+                       res: s.res || bres };
             show_fx(ev, pos, Math.min(order, 8) * STAGGER, null,
                     { batched: true });
             if (s.wound && !s.kill)
@@ -1460,16 +1535,17 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit) 
         st.inc.forEach(function (o) {
             var c = o.c;
             if (!player.pos) return;
-            var bfam = null, bdmg = null;
+            var bfam = null, bdmg = null, bres = null;
             o.brands.forEach(function (br) {
                 bfam = br.fam;
                 if (br.damage) bdmg = (bdmg || 0) + br.damage;
+                bres = bres || br.res;
             });
             var dmg = c.damage === undefined ? null : c.damage;
             if (bdmg !== null) dmg = (dmg || 0) + bdmg;
             var ev = { dir: "in", result: c.k === "mon_hit" ? "hit"
                                   : c.k === "mon_deflect" ? "deflect" : "miss",
-                       label: c.label,
+                       label: c.label, res: c.res || bres,
                        damage: dmg, sev: c.sev || 0, verb: c.verb,
                        target: c.attacker, close: c.close,
                        fam: c.fam || bfam, spell: c.spell,
@@ -1493,6 +1569,9 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit) 
         window.setTimeout(function () {
             var src = h.source;
             if (src === "poison" && last_hit_msg > t0 - 800) src = "hit";
+            // no attack line came with the HP loss: show it as a tick
+            if (last_hit_msg < t0 - 800)
+                tick_number(h, src);
             if (src === "unknown") src = "hit";
             blood(h.ratio, src);
         }, 130);
@@ -1616,6 +1695,8 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit) 
 
     // feed a raw game message through the classifier (debug)
     window.sdc_combat_msg = function (text) { handle_message(text); };
+    // a server damage event (debug): sdc_combat_dmg({x, y, n, f})
+    window.sdc_combat_dmg = on_sdc_dmg;
 
     return {};
 });

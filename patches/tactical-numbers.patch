@@ -1,0 +1,206 @@
+diff --git a/crawl-ref/source/attack.cc b/crawl-ref/source/attack.cc
+index 46427ce..9eb40e8 100644
+--- a/crawl-ref/source/attack.cc
++++ b/crawl-ref/source/attack.cc
+@@ -687,6 +687,24 @@ string attack::debug_damage_number()
+     return make_stringf(" for %d", damage_done);
+ }
+ 
++string attack::sdc_brand_message(const string &msg) const
++{
++    if (special_damage <= 0 || msg.empty())
++        return msg;
++    size_t end = msg.size();
++    while (end > 0 && (msg[end - 1] == '!' || msg[end - 1] == '.'))
++        --end;
++    string note = make_stringf(" for %d", special_damage);
++    if (sdc_brand_base > 0)
++    {
++        if (special_damage * 4 <= sdc_brand_base * 3)
++            note += " (resisted)";
++        else if (special_damage * 4 >= sdc_brand_base * 5)
++            note += " (vulnerable)";
++    }
++    return msg.substr(0, end) + note + msg.substr(end);
++}
++
+ /* Returns standard attack punctuation
+  *
+  * Used in player / monster (both primary and aux) attacks
+@@ -1096,6 +1114,7 @@ bool attack::apply_damage_brand(const char *what)
+     bool ret = false;
+ 
+     special_damage = 0;
++    sdc_brand_base = 0;
+     obvious_effect = false;
+     brand = damage_brand == SPWPN_CHAOS ? random_chaos_brand() : damage_brand;
+ 
+@@ -1364,7 +1383,7 @@ bool attack::apply_damage_brand(const char *what)
+ 
+     if (needs_message && !special_damage_message.empty())
+     {
+-        mpr(special_damage_message);
++        mpr(sdc_brand_message(special_damage_message));
+ 
+         special_damage_message.clear();
+     }
+@@ -1390,8 +1409,8 @@ void attack::calc_elemental_brand_damage(beam_type flavour,
+                                          const char *verb,
+                                          const char *what)
+ {
+-    special_damage = resist_adjust_damage(defender, flavour,
+-                                          random2(damage_done) / 2 + 1);
++    sdc_brand_base = random2(damage_done) / 2 + 1;
++    special_damage = resist_adjust_damage(defender, flavour, sdc_brand_base);
+ 
+     if (needs_message && special_damage > 0 && verb)
+     {
+diff --git a/crawl-ref/source/attack.h b/crawl-ref/source/attack.h
+index a75fce4..28a7c69 100644
+--- a/crawl-ref/source/attack.h
++++ b/crawl-ref/source/attack.h
+@@ -182,6 +182,10 @@ protected:
+ 
+     /* Output */
+     string debug_damage_number();
++    // Super Dungeon Crawl: brand message with " for N" (and "(resisted)" /
++    // "(vulnerable)") before its closing punctuation, for damage numbers
++    string sdc_brand_message(const string &msg) const;
++    int sdc_brand_base = 0;     // brand damage before resists, 0 = unknown
+     string evasion_margin_adverb();
+ 
+     virtual void set_attack_verb(int damage) = 0;
+diff --git a/crawl-ref/source/beam.cc b/crawl-ref/source/beam.cc
+index 659bd1d..09d91c5 100644
+--- a/crawl-ref/source/beam.cc
++++ b/crawl-ref/source/beam.cc
+@@ -91,6 +91,19 @@
+ // Helper functions (some of these should probably be public).
+ static beam_type _chaos_beam_flavour();
+ static string _beam_type_name(beam_type type);
++
++// Super Dungeon Crawl: a note after a beam's damage number when resistance
++// or vulnerability changed it a lot (the client marks the number).
++static const char *sdc_resist_note(int before, int after)
++{
++    if (before <= 0 || after <= 0)
++        return "";
++    if (after * 4 <= before * 3)
++        return " (resisted)";
++    if (after * 4 >= before * 5)
++        return " (vulnerable)";
++    return "";
++}
+ int _ench_pow_to_dur(int pow);
+ 
+ tracer_info::tracer_info()
+@@ -4388,7 +4401,9 @@ void bolt::affect_player()
+              damage.num > 0 && final_dam == 0 ? plural ? " but do no damage"
+                                                        : " but does no damage"
+                                               : "",
+-             final_dam > 0 ? make_stringf(" for %d", final_dam).c_str() : "",
++             final_dam > 0 ? make_stringf(" for %d%s", final_dam,
++                                 sdc_resist_note(pre_res_dam, final_dam)).c_str()
++                           : "",
+              attack_strength_punctuation(final_dam).c_str());
+     }
+ 
+@@ -5773,7 +5788,9 @@ void bolt::affect_monster(monster* mon)
+                 damage.num > 0 && postac == 0 ? plural ? " but do no damage"
+                                                         : " but does no damage"
+                                                : "",
+-                final > 0 ? make_stringf(" for %d", final).c_str() : "",
++                final > 0 ? make_stringf(" for %d%s", final,
++                                         sdc_resist_note(postac, final)).c_str()
++                          : "",
+                 attack_strength_punctuation(final).c_str());
+         }
+ 
+diff --git a/crawl-ref/source/melee-attack.cc b/crawl-ref/source/melee-attack.cc
+index 6985e76..3b580c6 100644
+--- a/crawl-ref/source/melee-attack.cc
++++ b/crawl-ref/source/melee-attack.cc
+@@ -4647,7 +4647,7 @@ void melee_attack::mons_apply_attack_flavour(attack_flavour flavour)
+     }
+ 
+     if (needs_message && !special_damage_message.empty())
+-        mpr(special_damage_message);
++        mpr(sdc_brand_message(special_damage_message));
+ 
+     if (special_damage > 0 && defender->alive())
+     {
+diff --git a/crawl-ref/source/ranged-attack.cc b/crawl-ref/source/ranged-attack.cc
+index 204a5ca..b288c92 100644
+--- a/crawl-ref/source/ranged-attack.cc
++++ b/crawl-ref/source/ranged-attack.cc
+@@ -767,7 +767,7 @@ bool ranged_attack::apply_missile_brand()
+ 
+     if (needs_message && !special_damage_message.empty())
+     {
+-        mpr(special_damage_message);
++        mpr(sdc_brand_message(special_damage_message));
+ 
+         special_damage_message.clear();
+     }
+diff --git a/crawl-ref/source/spl-damage.cc b/crawl-ref/source/spl-damage.cc
+index 17453bd..5ad7bc2 100644
+--- a/crawl-ref/source/spl-damage.cc
++++ b/crawl-ref/source/spl-damage.cc
+@@ -8,6 +8,9 @@
+ 
+ 
+ #include "spl-damage.h"
++#ifdef USE_TILE_WEB
++#include "tileweb.h"
++#endif
+ 
+ #include <cmath>
+ #include <functional>
+@@ -507,6 +510,30 @@ spret cast_chain_spell(spell_type spell_cast, int pow,
+  *                     effects prior to damage that might kill the monster,
+  *                     hence handle conducts on their own.
+ */
++#ifdef USE_TILE_WEB
++// the client's element family for a damage flavour (spellfx.js)
++static const char *_sdc_flavour(beam_type flavour)
++{
++    switch (flavour)
++    {
++    case BEAM_FIRE: case BEAM_DAMNATION: return "fire";
++    case BEAM_COLD: case BEAM_ICE: return "cold";
++    case BEAM_ELECTRICITY: return "elec";
++    case BEAM_POISON: case BEAM_POISON_ARROW: return "poison";
++    case BEAM_NEG: return "necro";
++    case BEAM_HOLY: return "holy";
++    case BEAM_ACID: return "acid";
++    case BEAM_LAVA: return "lava";
++    case BEAM_STEAM: return "steam";
++    case BEAM_WATER: return "water";
++    case BEAM_AIR: return "air";
++    case BEAM_MMISSILE: case BEAM_FRAG: case BEAM_CRYSTALLISING:
++        return "earth";
++    default: return "force";
++    }
++}
++#endif
++
+ static void _player_hurt_monster(monster &mon, int damage, beam_type flavour,
+                                  bool god_conducts = true, bool quiet = false)
+ {
+@@ -521,6 +548,16 @@ static void _player_hurt_monster(monster &mon, int damage, beam_type flavour,
+ 
+     if (damage)
+     {
++#ifdef USE_TILE_WEB
++        // Super Dungeon Crawl: these spells print no " for N"; tell the
++        // client the damage so it can show the number on the monster
++        if (you.see_cell(mon.pos()))
++        {
++            tiles.send_message("{\"msg\":\"sdc_dmg\",\"x\":%d,\"y\":%d,"
++                               "\"n\":%d,\"f\":\"%s\"}", mon.pos().x,
++                               mon.pos().y, damage, _sdc_flavour(flavour));
++        }
++#endif
+         majin_bo_vampirism(mon, min(damage, mon.stat_hp()));
+         mon.hurt(&you, damage, flavour, KILLED_BY_BEAM);
+     }

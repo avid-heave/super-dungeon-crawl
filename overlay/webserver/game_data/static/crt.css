@@ -30,6 +30,7 @@
 @import url("chardump.css");
 @import url("placebadge.css");
 @import url("notice.css");
+@import url("hovercard.css");
 
 /* Super Dungeon Crawl — phosphor look + floating HUD. Classes are set on <body> by crt.js */
 

@@ -1,0 +1,148 @@
+diff --git a/crawl-ref/source/describe.cc b/crawl-ref/source/describe.cc
+index 99cf309..db4e8f6 100644
+--- a/crawl-ref/source/describe.cc
++++ b/crawl-ref/source/describe.cc
+@@ -6462,6 +6462,30 @@ void describe_to_hit(const monster_info &mi, ostringstream &result,
+     describe_hit_chance(acc_pct, result, weapon, verbose, distance_from);
+ }
+ 
++int player_to_hit_pct(const monster_info &mi)
++{
++    const item_def *weapon = you.weapon();
++    if (weapon != nullptr
++        && !(is_weapon(*weapon) || is_throwable(&you, *weapon)))
++    {
++        return -1; // breadwielding
++    }
++
++    const bool melee = weapon == nullptr || !(is_range_weapon(*weapon)
++                                              || is_throwable(&you, *weapon));
++    int distance_from = you.pos().distance_from(mi.pos);
++    if (melee)
++    {
++        // as describe_to_hit: no bigger penalty than the player's reach
++        distance_from = min(distance_from, (int)you.reach_range());
++        melee_attack attk(&you, nullptr);
++        return to_hit_pct(mi, attk, true, false, distance_from);
++    }
++    ranged_attack attk(&you, nullptr, weapon, false);
++    return to_hit_pct(mi, attk, false, is_penetrating_attack(*weapon),
++                      distance_from);
++}
++
+ /**
+  * Describe the given hit chance and write to an string stream
+  */
+@@ -6507,8 +6531,18 @@ static bool _visible_to(const monster_info& mi)
+  */
+ static void _describe_mons_to_hit(const monster_info& mi, ostringstream &result)
+ {
+-    if (crawl_state.game_is_arena() || !crawl_state.need_save)
++    const int hit_chance = monster_to_hit_you_pct(mi);
++    if (hit_chance < 0)
+         return;
++    result << uppercase_first(mi.pronoun(PRONOUN_SUBJECTIVE)) << " "
++           << conjugate_verb("have", mi.pronoun_plurality())
++           << " about " << hit_chance << "% to hit you.\n";
++}
++
++int monster_to_hit_you_pct(const monster_info& mi)
++{
++    if (crawl_state.game_is_arena() || !crawl_state.need_save)
++        return -1;
+ 
+     const item_def* weapon = mi.inv[MSLOT_WEAPON].get();
+     const bool melee = weapon == nullptr || !is_range_weapon(*weapon);
+@@ -6549,10 +6583,7 @@ static void _describe_mons_to_hit(const monster_info& mi, ostringstream &result)
+     // ignore penalty for unseen attacker, as with EV above
+     const int beat_sh_chance = mon_beat_sh_pct(shield_bypass, scaled_sh);
+ 
+-    const int hit_chance = beat_ev_chance * beat_sh_chance / 100;
+-    result << uppercase_first(mi.pronoun(PRONOUN_SUBJECTIVE)) << " "
+-           << conjugate_verb("have", mi.pronoun_plurality())
+-           << " about " << hit_chance << "% to hit you.\n";
++    return beat_ev_chance * beat_sh_chance / 100;
+ }
+ 
+ /**
+diff --git a/crawl-ref/source/describe.h b/crawl-ref/source/describe.h
+index ae30e62..153c318 100644
+--- a/crawl-ref/source/describe.h
++++ b/crawl-ref/source/describe.h
+@@ -115,6 +115,11 @@ void describe_to_hit(const monster_info& mi, ostringstream &result,
+                      const item_def* weapon = nullptr, bool verbose = false,
+                      attack *source = nullptr, int distance = 0);
+ 
++// Hit chances for the webtiles hover card (Super Dungeon Crawl): your main
++// attack against the monster, and the monster's against you; -1 if there
++// is none (not wielding a weapon, arena...).
++int player_to_hit_pct(const monster_info &mi);
++int monster_to_hit_you_pct(const monster_info &mi);
+ void describe_hit_chance(int hit_chance, ostringstream &result,
+                          const item_def *weapon,
+                          bool verbose = false, int distance_from = 0);
+diff --git a/crawl-ref/source/tileweb.cc b/crawl-ref/source/tileweb.cc
+index 7108140..b93bb4d 100644
+--- a/crawl-ref/source/tileweb.cc
++++ b/crawl-ref/source/tileweb.cc
+@@ -54,6 +54,7 @@
+ #include "spl-cast.h"
+ #include "spl-util.h"
+ #include "ability.h"
++#include "act-iter.h"
+ #include "evoke.h"
+ #include "prompt.h"
+ #include "state.h"
+@@ -1326,6 +1327,32 @@ static uint8_t _stats_weapon_colour(const item_def* weapon)
+  * Warning: `force_full` is only ever set to true when sending player info
+  * for spectators, and some details below make use of this semantics.
+  */
++// Super Dungeon Crawl hover card: the hit chances for every monster you can
++// see, as "client_id:yours:theirs;" (percent, -1 = none). Recomputed on
++// every player update and only sent when it changes (a step, a new weapon,
++// a monster moving into reach...).
++static string _sdc_hit_chances()
++{
++    if (!crawl_state.need_save || crawl_state.game_is_arena()
++        || !in_bounds(you.pos()))
++    {
++        return "";
++    }
++    string out;
++    for (monster_near_iterator mi(&you); mi; ++mi)
++    {
++        if (!you.can_see(**mi) || mi->is_firewood())
++            continue;
++        const monster_info inf(*mi);
++        if (!inf.client_id)
++            continue;
++        out += make_stringf("%u:%d:%d;", (unsigned) inf.client_id,
++                            player_to_hit_pct(inf),
++                            monster_to_hit_you_pct(inf));
++    }
++    return out;
++}
++
+ void TilesFramework::_send_player(bool force_full)
+ {
+     player_info& c = m_current_player_info;
+@@ -1360,6 +1387,7 @@ void TilesFramework::_send_player(bool force_full)
+     else if (!you_worship(GOD_NO_GOD))
+         god = god_name(you.religion);
+     _update_string(force_full, c.god, god, "god");
++    _update_string(force_full, c.sdc_hit, _sdc_hit_chances(), "sdc_hit");
+     _update_int(force_full, c.under_penance, (bool) player_under_penance(), "penance");
+     int prank = 0;
+     if (you_worship(GOD_XOM))
+diff --git a/crawl-ref/source/tileweb.h b/crawl-ref/source/tileweb.h
+index ca79181..d13bbc6 100644
+--- a/crawl-ref/source/tileweb.h
++++ b/crawl-ref/source/tileweb.h
+@@ -42,6 +42,7 @@ struct player_info
+     bool _state_ever_synced;
+ 
+     string name;
++    string sdc_hit;     // Super Dungeon Crawl hover card hit chances
+     string job_title;
+     bool wizard;
+     bool explore;

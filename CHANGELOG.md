@@ -32,6 +32,14 @@
   - The message log colours combat lines by what they mean for you (green
     good, orange and red hits on you, grey low-value lines) and sets damage
     numbers in bold. Option: Interface > "Combat log colours".
+  - Hovering a monster shows a card: its threat, health, whether it is
+    hunting you, and both hit chances ("You hit 55% · It hits you 64%").
+    Option: Interface > "Monster hover card".
+  - More damage numbers: weapon brands (flaming, freezing...), spells that
+    printed none (Freeze, Airstrike, Shatter...), and damage you take with
+    no attack line (poison, clouds).
+  - A number cut by resistance says RESISTED under it; one raised by a
+    vulnerability says VULNERABLE. The log line says "(resisted)" too.
 
 ### Changed
 - Lookup (describe a monster, spell, item...) moves from `?/` to `?\`, to

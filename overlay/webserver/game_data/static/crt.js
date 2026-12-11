@@ -15,7 +15,7 @@ define(["jquery", "./player", "./util", "./enums", "./dungeon_renderer",
         "./statusfx", "./statusauras", "./summonfx", "./terrainfx", "./wandfx",
         "./beamfx", "./rangedfx", "./barfx", "./itemfx", "./godfx_support", "./godfx_dark",
         "./godfx_martial", "./godfx_odd",
-        "./alive", "./depth", "./fogedge", "./mobile", "./dpad", "./mobilemenus", "./orbmenu", "./explore", "./offscreen", "./chardump", "./placebadge", "./notice", "require"],
+        "./alive", "./depth", "./fogedge", "./mobile", "./dpad", "./mobilemenus", "./orbmenu", "./explore", "./offscreen", "./chardump", "./placebadge", "./notice", "./hovercard", "require"],
 function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
     "use strict";
 
@@ -220,7 +220,7 @@ function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
                      "ranged_feel", "splash", "light_amount",
                      "fogedge_amount"]],
         ["Interface", ["hud_side", "turn_counter", "offscreen_arrows",
-                       "notice_marker", "log_colours", "#Mobile",
+                       "notice_marker", "hover_card", "log_colours", "#Mobile",
                        "mobile", "mobile_menus", "msg_fade"]],
         ["Other", []]
     ];

@@ -483,6 +483,10 @@ stops the build; `SDC_ALLOW_PATCH_FAIL=1` builds without it instead.
   `spells` (memorised spells with letter, MP, fail %), `talents` (every
   ability) and `evokables` (evocable inventory items), for the mobile orb
   menu. Without it the orb menu falls back to the stock `z` / `a` / `V` menus.
+- `webtiles-tohit.patch` (`describe.cc/.h`, `tileweb.cc/.h`): the `player`
+  message also gets `sdc_hit`, your hit chance and each monster's hit chance
+  against you for every monster in view (the describe screen's numbers), for
+  the monster hover card. Must sort after the other `webtiles-` patches.
 - `autopickup-slots.patch` (`dat/defaults/autopickup_exceptions.txt`, data
   only, no rebuild): the default "pick up armour for empty slots" autopickup
   function reads the `sdc_slot_pickup` option (`off` / `aux` / `all`), which
@@ -501,6 +505,14 @@ stops the build; `SDC_ALLOW_PATCH_FAIL=1` builds without it instead.
   Lookup ("describe a monster, spell...") moves from `?/` to `?\`, and the
   game menu, the dungeon overview's hints, the manual, the options guide and
   the FAQ say so.
+- `tactical-numbers.patch` (`attack.cc/.h`, `melee-attack.cc`,
+  `ranged-attack.cc`, `beam.cc`, `spl-damage.cc`): more damage numbers.
+  Weapon brand lines get " for N" ("You burn the orc for 3!"); a beam or
+  brand whose damage resistance cut to three quarters or less, or
+  vulnerability raised by a quarter or more, adds "(resisted)" or
+  "(vulnerable)" after the number; spells that print no number (Freeze,
+  Airstrike, Shatter...) send the client a `sdc_dmg` message with the
+  target, damage and element.
 - `travel-updown-hint.patch` (`travel.cc`): the `G` prompt names its existing
   `<` / `>` keys (travel to the floor above or below). `D` and `U` can't be
   used for this: they are the Dungeon and Depths branches.

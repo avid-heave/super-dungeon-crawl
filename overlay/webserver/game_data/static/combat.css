@@ -142,3 +142,19 @@
 .game_message .sdc-log-dim { color: #7d7d7d; }
 .game_message .sdc-log-num { font-weight: bold; color: #fff2c0; }
 .game_message .sdc-log-vbad .sdc-log-num { color: #ffd0d0; }
+
+/* resisted / vulnerable note under a damage number (combat.js res_tag) */
+#sdc_combat .cb-res {
+    position: absolute;
+    white-space: nowrap;
+    font-family: var(--stat-font, sans-serif);
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    line-height: 1;
+    padding: 0.1em 0.3em;
+    border-radius: 0.2em;
+    background: rgba(0, 0, 0, 0.7);
+    pointer-events: none;
+}
+#sdc_combat .cb-res-resisted { color: #a9c7e8; }
+#sdc_combat .cb-res-vulnerable { color: #ffb347; box-shadow: 0 0 0.35em rgba(255, 160, 40, 0.6); }

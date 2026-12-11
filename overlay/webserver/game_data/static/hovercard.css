@@ -1,0 +1,20 @@
+/* hovercard.js: monster card in the stock #tooltip */
+#tooltip .sdc-hc { min-width: 13em; line-height: 1.35; }
+#tooltip .sdc-hc-head { display: flex; justify-content: space-between; gap: 1em; }
+#tooltip .sdc-hc-name { color: #fff; font-weight: bold; }
+#tooltip .sdc-hc-threat { font-size: 0.85em; padding: 0 0.4em; border-radius: 0.2em; }
+#tooltip .sdc-hc-t0 { color: #9a9a9a; }
+#tooltip .sdc-hc-t1 { color: #d6d6d6; }
+#tooltip .sdc-hc-t2 { color: #ffd166; }
+#tooltip .sdc-hc-t3 { color: #ff5a5a; font-weight: bold; }
+#tooltip .sdc-hc-row { font-size: 0.92em; }
+#tooltip .sdc-hc-h0 { color: #8fd18f; }
+#tooltip .sdc-hc-h1 { color: #f3ec9a; }
+#tooltip .sdc-hc-h2 { color: #ffd166; }
+#tooltip .sdc-hc-h3 { color: #ff9a3c; }
+#tooltip .sdc-hc-h4 { color: #ff5a3c; }
+#tooltip .sdc-hc-h5 { color: #ff2d55; font-weight: bold; }
+#tooltip .sdc-hc-hunt { color: #ff6a5a; }
+#tooltip .sdc-hc-aw { color: #a9c7e8; }
+#tooltip .sdc-hc-odds b { color: #fff2c0; }
+#tooltip .sdc-hc-foot { margin-top: 0.35em; font-size: 0.85em; color: #8a8a8a; }
