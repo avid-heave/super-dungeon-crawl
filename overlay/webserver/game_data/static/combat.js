@@ -11,10 +11,10 @@
 //   {dir: "out"|"in", result: "hit"|"miss"|"kill", damage: N|null, sev, verb,
 //    target, close}
 // Kills carry the number of the hit sentence for the same target within 1.5 s.
-// Blocks, reflections, hits that do no damage and full resists show a label
-// instead (BLOCK / REFLECT / DEFLECT / NO DMG / RESIST, see classify_deflect)
-// on the defender: steel for a block, grey for no damage, violet for a
-// resist. Unlike a miss, these mean the attack connected.
+// Blocks, reflections, hits that do no damage and full resists show a small
+// picture and word instead (see show_deflect): a shield with "blocked", an
+// armour plate with "absorbed", an element-coloured ring with "resisted".
+// Unlike a miss, these mean the attack connected.
 // Option combat_text: "numbers" (damage number in the kachunk display font,
 // nothing when the damage is unknown; MISS for misses) or "words" (kachunk words,
 // swoosh words for misses) or "off" (no numbers/words; the blood from
@@ -448,14 +448,16 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
         if (mode === "off") { words--; return; }   // blood still shows
         var numbers = mode !== "words";
         var sev = ev.sev || 0, text, i;
-        var fam = kind === "miss" || kind === "deflect" ? null : ev.fam;
-        // numbers mode never shows onomatopoeia: no damage figure, no text
-        if (numbers && kind !== "miss" && kind !== "deflect"
-            && !(ev.damage > 0))
-        { words--; return; }
         if (kind === "deflect")
-            text = ev.label;
-        else if (kind === "miss")
+        {
+            show_deflect(ev, pos, a, a0, delay, incoming);
+            return;
+        }
+        var fam = kind === "miss" ? null : ev.fam;
+        // numbers mode never shows onomatopoeia: no damage figure, no text
+        if (numbers && kind !== "miss" && !(ev.damage > 0))
+        { words--; return; }
+        if (kind === "miss")
             text = numbers ? "MISS" : word_for("miss", 0, "");
         else if (fam && !numbers)
             text = spellfx.words(fam);
@@ -482,19 +484,14 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
             a.x += (slot % 2 ? 1 : -1) * 0.42 * ring_n * a.cw;
             a.y -= 0.18 * ring_n * a.ch;
         }
-        var big = kind !== "miss" && kind !== "deflect"
-                  && (kind === "kill" || sev >= 2);
-        var fs = Math.max(14, Math.round(a.cw * (kind === "miss"
-                 || kind === "deflect" ? 0.45
+        var big = kind !== "miss" && (kind === "kill" || sev >= 2);
+        var fs = Math.max(14, Math.round(a.cw * (kind === "miss" ? 0.45
                  : 0.55 + Math.min(3, sev) * 0.09
                    + (kind === "kill" ? 0.2 : 0))
                  * (numbers && kind !== "miss" ? 1.15 : 1)
                  * (fam ? 1.12 : 1)));
         var cls = "cb-word";
-        if (kind === "deflect")
-            cls += " cb-defl cb-defl-" + String(ev.label).toLowerCase()
-                   .replace(/[^a-z]/g, "") + (incoming ? " cb-defl-in" : "");
-        else if (fam)                    // colours come from cb-sp-<fam>
+        if (fam)                    // colours come from cb-sp-<fam>
             cls += ev.brand ? " cb-brand" : "";
         else if (kind === "miss")
             cls += incoming ? " cb-miss cb-miss-in" : " cb-miss";
@@ -514,7 +511,7 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
         var run = function () {
             if (!el.parentNode) { done(); return; }
             el.style.visibility = "";
-            if (ev.res && kind !== "miss" && kind !== "deflect")
+            if (ev.res && kind !== "miss")
                 res_tag(ev.res, a, fs, incoming, h);
             if (reduced())
             {
@@ -543,25 +540,6 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
                 return;
             }
             var rot = rnd(6, 14) * (Math.random() < 0.5 ? -1 : 1);
-            if (kind === "deflect")
-            {
-                // a dull "clank": punches in, jolts sideways, sinks away
-                var jd = Math.random() < 0.5 ? -1 : 1;
-                fx_anim(el, [
-                    { transform: t2(0, -a.ch * 0.1, "scale(1.6)"), opacity: 0 },
-                    { transform: t2(0, -a.ch * 0.12, "scale(1)"), opacity: 1,
-                      offset: 0.12 },
-                    { transform: t2(jd * a.cw * 0.06, -a.ch * 0.12, "scale(1)"),
-                      opacity: 1, offset: 0.2 },
-                    { transform: t2(-jd * a.cw * 0.04, -a.ch * 0.12,
-                                    "scale(1)"), opacity: 1, offset: 0.28 },
-                    { transform: t2(0, -a.ch * 0.15, "scale(1)"), opacity: 1,
-                      offset: 0.7 },
-                    { transform: t2(0, a.ch * 0.1, "scale(0.95)"),
-                      opacity: 0 }],
-                    { duration: 820, easing: "ease-out" }, done);
-                return;
-            }
             if (kind === "miss")
             {
                 // out: slides away from the player; in: slides the other way
@@ -640,6 +618,143 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
         var go = function () { into(h, run); };
         if (delay > 0) window.setTimeout(go, delay);
         else go();
+    }
+
+    // Attacks that connected but did nothing (classify_deflect), each drawn
+    // for what happened, small and to the side away from you so it never
+    // covers your character:
+    //   blocked / reflected / deflected: a steel shield that flashes, with
+    //     a sideways jolt (a shield or parry stopped it)
+    //   absorbed: a scratched armour plate that glints (it hit, armour or
+    //     toughness took it all; crawl: "but do(es) no damage")
+    //   resisted: a ring in the element's colour pulses round the monster
+    //     ("<element> resisted" when the cause is named in the last lines)
+    var SHIELD_SVG = '<svg viewBox="0 0 40 46" class="cb-defl-ico">'
+        + '<path d="M20 2 L37 8 V22 C37 33 29 41 20 44 C11 41 3 33 3 22 V8 Z"'
+        + ' fill="#a9bcd1" stroke="#1c2a3a" stroke-width="3"/>'
+        + '<path d="M20 2 L37 8 V22 C37 33 29 41 20 44 Z" fill="#6b7f97"/>'
+        + '<path d="M20 2 L37 8 V22 C37 33 29 41 20 44 C11 41 3 33 3 22 V8 Z"'
+        + ' fill="none" stroke="#1c2a3a" stroke-width="3"/></svg>';
+    var PLATE_SVG = '<svg viewBox="0 0 40 40" class="cb-defl-ico">'
+        + '<path d="M6 10 Q20 2 34 10 L32 30 Q20 38 8 30 Z" fill="#8c8c8c"'
+        + ' stroke="#262626" stroke-width="3"/>'
+        + '<path d="M12 14 L27 25" stroke="#f4f4f4" stroke-width="2.5"'
+        + ' stroke-linecap="round"/>'
+        + '<path d="M15 12 L22 17" stroke="#f4f4f4" stroke-width="1.5"'
+        + ' stroke-linecap="round" opacity=".7"/></svg>';
+    var DEFL = {
+        block:   { word: "blocked", ico: SHIELD_SVG, cls: "block" },
+        reflect: { word: "reflected", ico: SHIELD_SVG, cls: "block" },
+        deflect: { word: "deflected", ico: SHIELD_SVG, cls: "block" },
+        nodmg:   { word: "absorbed", ico: PLATE_SVG, cls: "absorb" },
+        resist:  { word: "resisted", ico: "", cls: "resist" },
+    };
+    var RES_ELEM = [[/\b(?:fire|flam|burn|scorch|ignit|magma|lava)/i, "fire"],
+                    [/\b(?:cold|ice|icy|freez|frost|chill)/i, "cold"],
+                    [/\b(?:lightning|electric|shock|spark)/i, "elec"],
+                    [/\b(?:poison|venom|toxic|noxious)/i, "poison"],
+                    [/\b(?:negative|necro|drain|pain|vampir)/i, "necro"],
+                    [/\b(?:holy|smite|divine)/i, "holy"],
+                    [/\b(?:acid|corro)/i, "acid"]];
+    var ELEM_NAME = { fire: "fire", cold: "cold", elec: "shock",
+                      poison: "poison", necro: "negative energy",
+                      holy: "holy", acid: "acid" };
+
+    function resist_element()
+    {
+        var t = now(), found = null;
+        recent_text.forEach(function (r) {
+            if (t - r.t > 1500) return;
+            RES_ELEM.forEach(function (e) { if (e[0].test(r.s)) found = e[1]; });
+        });
+        return found;
+    }
+
+    function show_deflect(ev, pos, a, a0, delay, incoming)
+    {
+        var key = String(ev.label).toLowerCase().replace(/[^a-z]/g, "");
+        var d = DEFL[key] || DEFL.block;
+        var elem = d.cls === "resist" ? resist_element() : null;
+        var h = pinned(pos, a0, (delay || 0) + HOST_MS);
+        // above the defender, or below it when you stand above it
+        var sp = player.pos, below = !incoming && sp && pos.y > sp.y;
+        var fs = Math.max(11, Math.round(a.cw * 0.27));
+        // (clear of the resist ring, which reaches 0.55 of a tile out)
+        var gap = d.cls === "resist" ? 0.1 : 0;
+        var y = below ? a.y + a.ch * (0.62 + gap) : a.y - a.ch * (0.78 + gap);
+        var el = mk("font-size:" + fs + "px;left:" + a.x + "px;top:" + y
+                    + "px;visibility:hidden;z-index:1",
+                    "cb-defl cb-defl-" + d.cls
+                    + (elem ? " cb-defl-" + elem : ""), h);
+        el.innerHTML = d.ico + "<span>"
+            + (elem ? ELEM_NAME[elem] + " " : "") + d.word + "</span>";
+        el.style.marginLeft = (-el.offsetWidth / 2) + "px";
+        var ring = null;
+        if (d.cls === "resist")
+            ring = mk("left:" + (a.x - a.cw * 0.55) + "px;top:"
+                      + (a.y - a.ch * 0.55) + "px;width:" + (a.cw * 1.1)
+                      + "px;height:" + (a.ch * 1.1) + "px;visibility:hidden",
+                      "cb-defl-ring" + (elem ? " cb-defl-" + elem : ""), h);
+        var done = function () { words--; };
+        window.setTimeout(function () {
+            if (!el.parentNode) { done(); return; }
+            el.style.visibility = "";
+            if (ring) ring.style.visibility = "";
+            if (reduced())
+            {
+                fx_anim(el, [{ opacity: 0 }, { opacity: 1, offset: 0.2 },
+                             { opacity: 1, offset: 0.75 }, { opacity: 0 }],
+                        { duration: 900 }, done);
+                return;
+            }
+            var ico = el.querySelector(".cb-defl-ico");
+            if (d.cls === "block")
+            {
+                // the shield slams up with a flash and a sideways jolt
+                var j = (sp && pos.x < sp.x) ? 1 : -1;
+                fx_anim(el, [
+                    { transform: "translateY(4px) scale(1.5)", opacity: 0 },
+                    { transform: "translate(0,0) scale(1)", opacity: 1,
+                      offset: 0.12 },
+                    { transform: "translateX(" + (j * 3) + "px)", offset: 0.2 },
+                    { transform: "translateX(" + (-j * 2) + "px)", offset: 0.28 },
+                    { transform: "translateX(0)", opacity: 1, offset: 0.75 },
+                    { transform: "translateY(-3px)", opacity: 0 }],
+                    { duration: 1100, easing: "ease-out" }, done);
+                if (ico) fx_anim(ico, [{ filter: "brightness(3)" },
+                                       { filter: "brightness(1)" }],
+                                 { duration: 260 });
+            }
+            else if (d.cls === "absorb")
+            {
+                // settles in, the plate glints, then sinks away
+                fx_anim(el, [
+                    { transform: "translateY(-4px)", opacity: 0 },
+                    { transform: "translateY(0)", opacity: 1, offset: 0.15 },
+                    { transform: "translateY(0)", opacity: 1, offset: 0.75 },
+                    { transform: "translateY(3px)", opacity: 0 }],
+                    { duration: 1100 }, done);
+                if (ico) fx_anim(ico, [{ filter: "brightness(1)" },
+                                       { filter: "brightness(1.7)",
+                                         offset: 0.5 },
+                                       { filter: "brightness(1)" }],
+                                 { duration: 420, delay: 120 });
+            }
+            else
+            {
+                fx_anim(el, [
+                    { opacity: 0 }, { opacity: 1, offset: 0.15 },
+                    { opacity: 1, offset: 0.75 }, { opacity: 0 }],
+                    { duration: 1100 }, done);
+                if (ring)
+                    fx_anim(ring, [
+                        { transform: "scale(0.7)", opacity: 0 },
+                        { transform: "scale(1.05)", opacity: 1, offset: 0.3 },
+                        { transform: "scale(1)", opacity: 0.8, offset: 0.6 },
+                        { transform: "scale(1.15)", opacity: 0 }],
+                        { duration: 1000, easing: "ease-out" });
+            }
+        }, delay || 0);
     }
 
     // "RESISTED" / "VULNERABLE" under a damage number whose size resistance

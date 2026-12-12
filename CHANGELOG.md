@@ -23,7 +23,10 @@
   crawl's short branch names: `D:1`, `Lair:3`, `Orc:2`.
 - Combat readability (ideas from Cogmind and Caves of Qud):
   - Blocks, reflections, hits that do no damage and full resists show a
-    label on the map (BLOCK, REFLECT, NO DMG, RESIST) instead of nothing.
+    small picture and word on the map instead of nothing: a flashing shield
+    with "blocked", a glinting armour plate with "absorbed", and a ring in
+    the element's colour with "resisted" ("fire resisted" when the element
+    is known). Placed on the far side of the monster from you.
   - A red "!" marks every hostile monster that has noticed you; it pops
     in when a monster first spots you. Option: Interface > "Mark monsters
     that noticed you".
