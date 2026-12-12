@@ -1,0 +1,63 @@
+/* identcard.js: the "Identified" card over the map, and pulsing badges */
+.sdc-ic {
+    position: absolute;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: min(340px, 80vw);
+    padding: 9px 13px 8px;
+    background: rgba(12, 14, 20, 0.93);
+    border: 1px solid rgba(214, 180, 90, 0.85);
+    border-radius: 6px;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 6px 22px rgba(0, 0, 0, 0.55),
+                0 0 16px rgba(214, 180, 90, 0.18);
+    font: 13px/1.4 "DejaVu Sans Mono", Menlo, Consolas, monospace;
+    color: #d9d9d0;
+    pointer-events: auto;
+    cursor: pointer;
+    animation: sdc-ic-in 0.28s ease-out;
+}
+.sdc-ic.sdc-ic-pinned { border-color: #ffe08a; }
+.sdc-ic.sdc-ic-out { opacity: 0; transition: opacity 0.45s ease-in; }
+@keyframes sdc-ic-in {
+    0% { opacity: 0; transform: translateX(-50%) translateY(-8px) scale(0.96); }
+    100% { opacity: 1; transform: translateX(-50%); }
+}
+.sdc-ic-head { display: flex; align-items: center; gap: 7px; margin-bottom: 3px; }
+.sdc-ic-glyph {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 18px; height: 18px; border-radius: 3px;
+    font-weight: bold; font-size: 13px;
+    background: rgba(214, 180, 90, 0.18); color: #ffd866;
+}
+.sdc-ic-scroll { color: #e8e2c8; background: rgba(232, 226, 200, 0.14); }
+.sdc-ic-wand { color: #9fd0ff; background: rgba(159, 208, 255, 0.14); }
+.sdc-ic-kicker {
+    font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase;
+    color: #d6b45a;
+}
+.sdc-ic-name { font-size: 14px; }
+.sdc-ic-name b { color: #fff; }
+.sdc-ic-from { color: #9a9a92; }
+.sdc-ic-arrow { color: #d6b45a; }
+.sdc-ic-fx { margin-top: 5px; color: #b8f0b0; }
+.sdc-ic-st { margin-top: 5px; display: flex; flex-wrap: wrap; gap: 5px; }
+.sdc-ic-st span {
+    font-size: 11px; padding: 1px 7px; border-radius: 3px;
+    background: rgba(120, 220, 120, 0.16); color: #9ff09a;
+    border: 1px solid rgba(120, 220, 120, 0.35);
+}
+.sdc-ic-desc { margin-top: 5px; font-size: 12px; color: #9aa0a6; }
+.sdc-ic-also { margin-top: 4px; font-size: 12px; color: #c8b98a; }
+.sdc-ic-foot { margin-top: 5px; font-size: 10px; color: #6f747a; text-align: right; }
+
+/* a status badge that just switched on */
+#sdc_statuses .sdc-status.sdc-status-pulse {
+    animation: sdc-st-pulse 0.65s ease-in-out 4;
+    border-radius: 3px;
+}
+@keyframes sdc-st-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(255, 230, 120, 0); filter: none; }
+    50% { box-shadow: 0 0 0 2px rgba(255, 230, 120, 0.85),
+                      0 0 10px rgba(255, 230, 120, 0.7);
+          filter: brightness(1.5); }
+}

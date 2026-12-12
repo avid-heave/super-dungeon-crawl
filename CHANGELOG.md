@@ -59,6 +59,24 @@
   Abilities: Fool's Gold (greedy foes stop to scramble for coins), Bribe
   (pay a foe to fight for you for a while) and, from level 4, Rainbow Leap.
 - Large pixel-art portraits of the two beside the new-game menu.
+- Busy turns are easier to follow (Alt+O, Effects, "Busy turns"):
+  - A turn with three or more attacks replays them in the order they
+    happened, about a quarter-second apart, with their numbers and labels.
+    Any key skips to the end; the game itself never waits.
+  - Attack lines: a short streak from attacker to target, gold for you,
+    teal for allies, red for enemies; dashed for a miss, ending in a bar
+    for a block. Fights between your allies and monsters get them too.
+  - Numbers on fights between monsters ("-6", "miss", "blocked", "†" for
+    a kill).
+- Hovering a line in the message log outlines the monsters it is about on
+  the map (dashed where one was last seen) (Alt+O, Interface).
+- The HP bar shows the damage taken this turn in a small "-N" badge, and
+  the lost cells stay lit until the replay of the turn ends.
+- A card appears when using an item tells you what it was: "Bubbling potion
+  → Potion of haste", the effect line ("You feel yourself speed up."), any
+  status it gave, and a line of its description. Click to keep it.
+- A status badge that just switched on pulses for a moment.
+- Picking up gold floats "+N gold" and the new total up from your character.
 
 ### Changed
 - Lookup (describe a monster, spell, item...) moves from `?/` to `?\`, to
@@ -73,6 +91,9 @@
   are now evenly spaced.
 
 ### Fixed
+- Damage numbers for spells whose log lines carry none (Freeze, Airstrike,
+  Shatter...) appear on the monster: they were sent with raw map positions,
+  which the page numbers differently, so they landed off target.
 - The page no longer freezes when a popup opens over another one (for
   example a description opened from Lookup) or when a guarded click lands
   outside a popup: the click-outside guard in `mobile.js` called itself

@@ -157,6 +157,43 @@ define(["jquery", "./sdc_api"], function ($, api) {
     var GHOST_MS = 650;          // how long a lost cell stays lit
     var ghost_timer = {};
 
+    // Damage this turn (option hp_turn_loss): HP lost within LOSS_JOIN ms
+    // adds up into one "-N" badge above the right end of the HP cells, shown for
+    // LOSS_MS; while a turn replays (turnplay.js) the lost cells stay lit
+    // until it ends.
+    api.register_option({ key: "hp_turn_loss",
+                          label: "Damage this turn on the HP bar",
+                          default: true });
+    var LOSS_JOIN = 1500, LOSS_MS = 2600;
+    var loss = { sum: 0, t: 0, timer: 0 };
+    var replay_until = 0;
+    api.on("replay", function (r) { replay_until = r && r.until || 0; });
+    function now_ms()
+    {
+        return window.performance ? window.performance.now() : Date.now();
+    }
+    function ghost_ms()
+    {
+        if (!api.get("hp_turn_loss")) return GHOST_MS;
+        return Math.max(GHOST_MS + 500, replay_until - now_ms() + 400);
+    }
+    function show_loss($bar, n)
+    {
+        var t = now_ms();
+        loss.sum = t - loss.t < LOSS_JOIN ? loss.sum + n : n;
+        loss.t = t;
+        var el = $bar.find(".sdc-loss")[0];
+        if (!el) return;
+        el.textContent = "-" + loss.sum;
+        el.classList.remove("sdc-loss-on");
+        void el.offsetWidth;            // restart the pop
+        el.classList.add("sdc-loss-on");
+        clearTimeout(loss.timer);
+        loss.timer = setTimeout(function () {
+            el.classList.remove("sdc-loss-on");
+        }, Math.max(LOSS_MS, replay_until - t + 1200));
+    }
+
     function bar(key, label)
     {
         var cells = "";
@@ -164,7 +201,8 @@ define(["jquery", "./sdc_api"], function ($, api) {
             cells += '<span class="sdc-c sdc-off">' + SHADE + '</span>';
         return '<div class="sdc-bar sdc-' + key + '">'
             + '<span class="sdc-lbl">' + label + '</span>'
-            + '<span class="sdc-track">' + cells + '</span>'
+            + '<span class="sdc-track">' + cells
+            + (key === "hp" ? '<span class="sdc-loss"></span>' : '') + '</span>'
             + '<span class="sdc-val"><span class="sdc-cur"></span>'
             + '<span class="sdc-sep">/</span><span class="sdc-max"></span>'
             + '<span class="sdc-real"></span></span>'
@@ -275,6 +313,9 @@ define(["jquery", "./sdc_api"], function ($, api) {
             return out;
         }
         paint($cells, kinds(n_ghost));
+        if (key === "hp" && prev && value < prev.value
+            && api.get("hp_turn_loss"))
+            show_loss($bar, prev.value - value);
         clearTimeout(ghost_timer[key]);
         ghost_timer[key] = null;
         if (n_ghost > n_val)
@@ -282,7 +323,7 @@ define(["jquery", "./sdc_api"], function ($, api) {
                 ghost_timer[key] = null;
                 if (state[key]) state[key].n_ghost = n_val;
                 paint($cells, kinds(n_val));
-            }, GHOST_MS);
+            }, ghost_ms());
 
         $bar.find(".sdc-cur").text(value);
         $bar.find(".sdc-max").text(max);

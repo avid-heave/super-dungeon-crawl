@@ -1,0 +1,265 @@
+diff --git a/crawl-ref/source/attack.cc b/crawl-ref/source/attack.cc
+index 9eb40e8..d868426 100644
+--- a/crawl-ref/source/attack.cc
++++ b/crawl-ref/source/attack.cc
+@@ -47,6 +47,9 @@
+ #include "status.h"  // debuffed_target
+ #include "stepdown.h"
+ #include "stringutil.h"
++#ifdef USE_TILE_WEB
++#include "tileweb.h"
++#endif
+ #include "tag-version.h"
+ #include "transform.h"
+ #include "xom.h"
+@@ -75,6 +78,76 @@ attack::attack(actor *attk, actor *defn, actor *blame)
+     // No effective code should execute, we'll call init_attack again from
+     // the child class, since initializing an attack will vary based the within
+     // type of attack actually being made (melee, ranged, etc.)
++    sdc_ai = sdc_di = 0;
++    sdc_af = sdc_df = 'n';
++    sdc_blocked = false;
++    if (attk)
++        sdc_apos = attk->pos();
++    if (defn)
++        sdc_dpos = defn->pos();
++}
++
++static char _sdc_faction(const actor *a)
++{
++    if (!a || a->is_player())
++        return 'p';
++    const monster *m = a->as_monster();
++    if (m->friendly())
++        return 'a';
++    if (m->neutral())
++        return 'n';
++    return 'e';
++}
++
++// Names and client ids, taken at the first phase (the constructor runs for
++// simulated attacks too, e.g. the hover card's hit chances, so no names there)
++void attack::sdc_capture()
++{
++#ifdef USE_TILE_WEB
++    if (simu || !attacker || !defender)
++        return;
++    sdc_apos = attacker->pos();
++    sdc_dpos = defender->pos();
++    sdc_af = _sdc_faction(attacker);
++    sdc_df = _sdc_faction(defender);
++    sdc_ai = attacker->is_monster() ? attacker->as_monster()->client_id : 0;
++    sdc_di = defender->is_monster() ? defender->as_monster()->client_id : 0;
++    sdc_an = attacker->is_player() ? "you" : attacker->name(DESC_THE);
++    sdc_dn = defender->is_player() ? "you" : defender->name(DESC_THE);
++#endif
++}
++
++void attack::sdc_report()
++{
++#ifdef USE_TILE_WEB
++    if (simu || cancel_attack || !attacker || !defender || attacker == defender
++        || sdc_an.empty()
++        || !(you.see_cell(sdc_apos) || you.see_cell(sdc_dpos)))
++    {
++        return;
++    }
++    const coord_def a = tiles.sdc_client_pos(sdc_apos);
++    const coord_def d = tiles.sdc_client_pos(sdc_dpos);
++    tiles.json_open_object();
++    tiles.json_write_string("msg", "sdc_atk");
++    tiles.json_write_int("ax", a.x);
++    tiles.json_write_int("ay", a.y);
++    tiles.json_write_int("dx", d.x);
++    tiles.json_write_int("dy", d.y);
++    tiles.json_write_int("ai", sdc_ai);
++    tiles.json_write_int("di", sdc_di);
++    tiles.json_write_string("af", string(1, sdc_af));
++    tiles.json_write_string("df", string(1, sdc_df));
++    tiles.json_write_string("an", sdc_an);
++    tiles.json_write_string("dn", sdc_dn);
++    tiles.json_write_string("r", sdc_blocked ? "block"
++                                 : did_hit ? "hit" : "miss");
++    tiles.json_write_int("n", sdc_blocked ? 0
++                              : max(0, damage_done) + max(0, special_damage));
++    tiles.json_write_bool("k", !defender->alive());
++    tiles.json_close_object();
++    tiles.finish_message();
++#endif
+ }
+ 
+ bool attack::handle_phase_attempted()
+@@ -85,6 +158,7 @@ bool attack::handle_phase_attempted()
+ void attack::handle_phase_blocked()
+ {
+     damage_done = 0;
++    sdc_blocked = true;
+ 
+     if (attacker->is_player())
+         behaviour_event(defender->as_monster(), ME_WHACK, attacker);
+@@ -147,6 +221,7 @@ void attack::handle_phase_killed()
+ 
+ void attack::handle_phase_end()
+ {
++    sdc_report();
+     maybe_trigger_fugue_wail(defender->pos());
+     alert_defender();
+ }
+diff --git a/crawl-ref/source/attack.h b/crawl-ref/source/attack.h
+index 28a7c69..5162e64 100644
+--- a/crawl-ref/source/attack.h
++++ b/crawl-ref/source/attack.h
+@@ -53,6 +53,17 @@ public:
+     // and aux attacks).
+     int       total_damage_done;
+ 
++    // Super Dungeon Crawl: who attacked whom, captured when the attack is
++    // made (a killed defender is wiped before the attack ends), and sent to
++    // the web client as an "sdc_atk" message for attack lines and replay.
++    coord_def sdc_apos, sdc_dpos;
++    string    sdc_an, sdc_dn;
++    uint32_t  sdc_ai, sdc_di;
++    char      sdc_af, sdc_df;
++    bool      sdc_blocked;
++    void      sdc_capture();
++    void      sdc_report();
++
+     beam_type special_damage_flavour;
+ 
+     bool    stab_attempt;
+diff --git a/crawl-ref/source/item-name.cc b/crawl-ref/source/item-name.cc
+index 58f00cf..3c426cf 100644
+--- a/crawl-ref/source/item-name.cc
++++ b/crawl-ref/source/item-name.cc
+@@ -50,6 +50,10 @@
+ #include "spl-book.h"
+ #include "spl-goditem.h"
+ #include "state.h"
++#include "database.h"
++#ifdef USE_TILE_WEB
++#include "tileweb.h"
++#endif
+ #include "stringutil.h"
+ #include "syscalls.h"
+ #include "tag-version.h"
+@@ -2093,7 +2097,58 @@ bool identify_item_type(object_class_type basetype, int subtype)
+     if (you.type_ids[basetype][subtype])
+         return false;
+ 
++#ifdef USE_TILE_WEB
++    // Super Dungeon Crawl: tell the web client what the item turned out to
++    // be, for its "identified" card (name before and after, and the first
++    // sentence of the item's description)
++    string sdc_before;
++    const bool sdc_send = crawl_state.game_started && !you.pending_revival
++                          && !crawl_state.updating_scores;
++    item_def sdc_item;
++    if (sdc_send)
++    {
++        sdc_item.base_type = basetype;
++        sdc_item.sub_type = subtype;
++        sdc_item.quantity = 1;
++        // the unidentified look lives on each item (makeitem.cc
++        // item_set_appearance; set here without its random rolls)
++        const item_description_type idesc =
++            basetype == OBJ_WANDS ? IDESC_WANDS
++            : basetype == OBJ_POTIONS ? IDESC_POTIONS
++            : basetype == OBJ_JEWELLERY ? IDESC_RINGS
++            : basetype == OBJ_SCROLLS ? IDESC_SCROLLS
++            : basetype == OBJ_STAVES ? IDESC_STAVES
++            : NUM_IDESC;
++        if (idesc != NUM_IDESC)
++            sdc_item.subtype_rnd = you.item_description[idesc][subtype];
++        sdc_before = sdc_item.name(DESC_PLAIN, false, false, false);
++    }
++#endif
++
+     you.type_ids[basetype][subtype] = true;
++
++#ifdef USE_TILE_WEB
++    if (sdc_send)
++    {
++        const string after = sdc_item.name(DESC_PLAIN, false, false, false);
++        string desc = getLongDescription(after);
++        const size_t stop = desc.find_first_of(".\n");
++        if (stop != string::npos)
++            desc = desc.substr(0, stop + (desc[stop] == '.' ? 1 : 0));
++        tiles.json_open_object();
++        tiles.json_write_string("msg", "sdc_ident");
++        tiles.json_write_string("from", sdc_before);
++        tiles.json_write_string("to", after);
++        tiles.json_write_string("cls", basetype == OBJ_POTIONS ? "potion"
++                                       : basetype == OBJ_SCROLLS ? "scroll"
++                                       : basetype == OBJ_WANDS ? "wand"
++                                       : basetype == OBJ_JEWELLERY ? "jewellery"
++                                       : "item");
++        tiles.json_write_string("desc", desc);
++        tiles.json_close_object();
++        tiles.finish_message();
++    }
++#endif
+     maybe_mark_set_known(basetype, subtype);
+     request_autoinscribe();
+ 
+diff --git a/crawl-ref/source/melee-attack.cc b/crawl-ref/source/melee-attack.cc
+index 2c0dc58..54be6f8 100644
+--- a/crawl-ref/source/melee-attack.cc
++++ b/crawl-ref/source/melee-attack.cc
+@@ -1823,6 +1823,7 @@ bool melee_attack::did_attack_hostiles() const
+  */
+ bool melee_attack::attack()
+ {
++    sdc_capture();
+     cleave_setup();
+ 
+     if (!is_involuntary && bad_attempt())
+diff --git a/crawl-ref/source/ranged-attack.cc b/crawl-ref/source/ranged-attack.cc
+index b288c92..5f06527 100644
+--- a/crawl-ref/source/ranged-attack.cc
++++ b/crawl-ref/source/ranged-attack.cc
+@@ -101,6 +101,7 @@ int ranged_attack::post_roll_to_hit_modifiers(int mhit, bool random)
+ 
+ bool ranged_attack::attack()
+ {
++    sdc_capture();
+     if (!handle_phase_attempted())
+         return false;
+ 
+diff --git a/crawl-ref/source/spl-damage.cc b/crawl-ref/source/spl-damage.cc
+index 5ad7bc2..e74fd5a 100644
+--- a/crawl-ref/source/spl-damage.cc
++++ b/crawl-ref/source/spl-damage.cc
+@@ -551,11 +551,13 @@ static void _player_hurt_monster(monster &mon, int damage, beam_type flavour,
+ #ifdef USE_TILE_WEB
+         // Super Dungeon Crawl: these spells print no " for N"; tell the
+         // client the damage so it can show the number on the monster
++        // (in the client's numbering of map positions, see sdc_client_pos)
+         if (you.see_cell(mon.pos()))
+         {
++            const coord_def cp = tiles.sdc_client_pos(mon.pos());
+             tiles.send_message("{\"msg\":\"sdc_dmg\",\"x\":%d,\"y\":%d,"
+-                               "\"n\":%d,\"f\":\"%s\"}", mon.pos().x,
+-                               mon.pos().y, damage, _sdc_flavour(flavour));
++                               "\"n\":%d,\"f\":\"%s\"}", cp.x,
++                               cp.y, damage, _sdc_flavour(flavour));
+         }
+ #endif
+         majin_bo_vampirism(mon, min(damage, mon.stat_hp()));
+diff --git a/crawl-ref/source/tileweb.h b/crawl-ref/source/tileweb.h
+index d13bbc6..c409095 100644
+--- a/crawl-ref/source/tileweb.h
++++ b/crawl-ref/source/tileweb.h
+@@ -214,6 +214,13 @@ public:
+     void json_write_null(const string& name);
+     void json_write_string(const string& value);
+     void json_write_string(const string& name, const string& value);
++
++    // Super Dungeon Crawl: a map position as the web client numbers it
++    // (relative to m_origin, like every position in the map messages)
++    coord_def sdc_client_pos(const coord_def &gc) const
++    {
++        return gc - m_origin;
++    }
+     void json_write_icons(const set<tileidx_t> &icons);
+     /* Causes the current object/array to be erased if it is closed
+        with erase_if_empty without writing any other content after

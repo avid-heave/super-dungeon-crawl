@@ -15,7 +15,7 @@ define(["jquery", "./player", "./util", "./enums", "./dungeon_renderer",
         "./statusfx", "./statusauras", "./summonfx", "./terrainfx", "./wandfx",
         "./beamfx", "./rangedfx", "./barfx", "./itemfx", "./godfx_support", "./godfx_dark",
         "./godfx_martial", "./godfx_odd",
-        "./alive", "./depth", "./fogedge", "./mobile", "./dpad", "./mobilemenus", "./orbmenu", "./explore", "./offscreen", "./chardump", "./placebadge", "./notice", "./hovercard", "./portraits", "require"],
+        "./alive", "./depth", "./fogedge", "./mobile", "./dpad", "./mobilemenus", "./orbmenu", "./explore", "./offscreen", "./chardump", "./placebadge", "./notice", "./hovercard", "./portraits", "./turnplay", "./identcard", "./goldpop", "require"],
 function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
     "use strict";
 
@@ -217,10 +217,12 @@ function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
         ["Effects", ["#CRT", "filter", "curve_amount", "bleed_amount",
                      "hud_crt", "scan_sweep", "#2.5D", "depth", "depth_rot_lock",
                      "depth_height", "#Visual effects", "alive", "combat_text", "wound_words",
+                     "gold_popup", "#Busy turns", "turn_replay", "attack_lines", "fight_numbers",
                      "ranged_feel", "splash", "light_amount",
                      "fogedge_amount"]],
         ["Interface", ["hud_side", "turn_counter", "offscreen_arrows",
-                       "notice_marker", "hover_card", "log_colours", "#Mobile",
+                       "notice_marker", "hover_card", "log_colours", "log_hover",
+                       "hp_turn_loss", "ident_card", "status_pulse", "#Mobile",
                        "mobile", "mobile_menus", "msg_fade"]],
         ["Other", []]
     ];

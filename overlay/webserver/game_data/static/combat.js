@@ -48,9 +48,9 @@
 // | num_hit | num_heavy | num_miss | spell_<family>[_in] | brand_<family>;
 // also sdc_spell_test_all() and sdc_combat_msg(text)
 define(["jquery", "./sdc_api", "./player", "./dungeon_renderer", "./enums",
-        "./map_knowledge", "./spellfx", "./fxkit", "comm"],
+        "./map_knowledge", "./spellfx", "./fxkit", "comm", "./turnplay"],
 function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
-          comm) {
+          comm, turnplay) {
     "use strict";
 
     api.register_option({ key: "combat_text", label: "Combat text",
@@ -1641,10 +1641,13 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
                        fam: s.fam || bfam, spell: s.spell,
                        brand: !s.fam && !!bfam, label: s.label,
                        res: s.res || bres };
-            show_fx(ev, pos, Math.min(order, 8) * STAGGER, null,
-                    { batched: true });
+            // a replayed turn (turnplay.js) sets the time of each number
+            var dl = turnplay.slot("out", s.cand ? { x: s.cand.px, y: s.cand.py }
+                                                 : pos, s.name);
+            if (dl === null) dl = Math.min(order, 8) * STAGGER;
+            show_fx(ev, pos, dl, null, { batched: true });
             if (s.wound && !s.kill)
-                show_wound(s.wound, pos, Math.min(order, 8) * STAGGER + 220);
+                show_wound(s.wound, pos, dl + 220);
             order++;
         });
         st.inc.forEach(function (o) {
@@ -1665,8 +1668,10 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
                        target: c.attacker, close: c.close,
                        fam: c.fam || bfam, spell: c.spell,
                        brand: !c.fam && !!bfam };
-            show_fx(ev, { x: player.pos.x, y: player.pos.y },
-                    Math.min(order, 8) * STAGGER, null, { batched: true });
+            var dl = turnplay.slot("in", null, c.attacker);
+            if (dl === null) dl = Math.min(order, 8) * STAGGER;
+            show_fx(ev, { x: player.pos.x, y: player.pos.y }, dl, null,
+                    { batched: true });
             order++;
         });
     }

@@ -32,6 +32,8 @@
 @import url("portraits.css");
 @import url("notice.css");
 @import url("hovercard.css");
+@import url("turnplay.css");
+@import url("identcard.css");
 
 /* Super Dungeon Crawl — phosphor look + floating HUD. Classes are set on <body> by crt.js */
 

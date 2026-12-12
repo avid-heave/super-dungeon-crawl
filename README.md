@@ -524,6 +524,16 @@ stops the build; `SDC_ALLOW_PATCH_FAIL=1` builds without it instead.
   `melee-attack.cc` after the patches above, so it must sort last. The tiles
   are drawn by `tools/sdc_art.py` (which also draws the new-game portraits in
   `overlay/webserver/game_data/static/`).
+- `zzz-busy-turns.patch` (`attack.cc/.h`, `melee-attack.cc`,
+  `ranged-attack.cc`, `item-name.cc`, `tileweb.h`, `spl-damage.cc`): sends
+  an `sdc_atk` message for every melee or ranged attack you can see
+  (positions, factions, names, result, damage, kill), for the page's turn
+  replay, attack lines and log hover (`turnplay.js`), and an `sdc_ident`
+  message when an item type becomes known (`identcard.js`). Adds
+  `sdc_client_pos()` to `tileweb.h`: positions in messages to the page are
+  counted from the level's origin, like the map's; `spl-damage.cc`'s
+  `sdc_dmg` now uses it too. Applied after `zz-clown-leprechaun.patch`
+  (both change `melee-attack.cc`).
 
 To revert them, `git checkout` those files in `$SDC_BUILD/crawl` and rebuild.
 

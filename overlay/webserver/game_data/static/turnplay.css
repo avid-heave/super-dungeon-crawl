@@ -1,0 +1,11 @@
+/* turnplay.js: a log line whose monsters are outlined on the map */
+.game_message.sdc-tp-hov {
+    background: rgba(255, 224, 102, 0.12);
+    box-shadow: inset 2px 0 0 #ffe066;
+    cursor: default;
+}
+.sdc-tp-mark { animation: sdc-tp-mark 0.9s ease-in-out infinite alternate; }
+@keyframes sdc-tp-mark {
+    0% { opacity: 0.8; }
+    100% { opacity: 1; }
+}
