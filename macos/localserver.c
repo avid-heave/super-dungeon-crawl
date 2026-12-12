@@ -432,6 +432,7 @@ typedef struct save_info
 struct sdc_server
 {
     char *web_dir, *host_exe, *crawl_exe, *work_dir;
+    char *version;             /* shown in the lobby's corner, or NULL */
     char **envp;               /* ours, with a UTF-8 LANG for crawl */
     char token[49];
     int listen_fd, port, debug;
@@ -593,6 +594,11 @@ sdc_server *sdc_server_new(const char *web_dir, const char *host_exe,
 }
 
 void sdc_server_set_debug(sdc_server *s, int debug) { s->debug = debug; }
+void sdc_server_set_version(sdc_server *s, const char *version)
+{
+    free(s->version);
+    s->version = version && *version ? strdup(version) : NULL;
+}
 const char *sdc_server_token(sdc_server *s) { return s->token; }
 int sdc_server_port(sdc_server *s) { return s->port; }
 
@@ -1058,6 +1064,11 @@ static void send_lobby(sdc_server *s, const char *error)
         sb_add(&data, ",\"rc\":false}");
     }
     sb_addc(&data, ']');
+    if (s->version)
+    {
+        sb_add(&data, ",\"version\":");
+        sb_json(&data, s->version);
+    }
     if (error)
     {
         sb_add(&data, ",\"error\":");

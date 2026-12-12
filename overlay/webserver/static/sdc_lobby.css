@@ -191,6 +191,16 @@ body.sdc-local #lobby_body { display: none; }
     -webkit-tap-highlight-color: transparent;
 }
 #lobby a.sdc-game-play:active { background: var(--sdc-accent-deep); }
+/* the card chosen with the keyboard (sdc_lobby.js): a tint and a marker */
+#lobby a.sdc-game-play:focus {
+    outline: none;
+    background: linear-gradient(90deg, rgba(58, 200, 188, 0.16), transparent 70%);
+    box-shadow: inset 3px 0 0 var(--sdc-accent);
+}
+#lobby .sdc-game-continue a.sdc-game-play:focus {
+    background: linear-gradient(90deg, rgba(242, 232, 58, 0.13), transparent 70%);
+    box-shadow: inset 3px 0 0 var(--sdc-gold);
+}
 
 .sdc-game-head {
     display: flex;
@@ -277,6 +287,21 @@ body.sdc-local #lobby_body { display: none; }
 .sdc-rc-links { margin-top: 12px; font-size: 13px; }
 #lobby .sdc-rc-links a { color: var(--sdc-muted); margin-right: 16px; }
 #lobby .sdc-rc-links a:hover { color: var(--sdc-accent); }
+
+/* Build number in the corner (the Mac app sends it) ---------------------- */
+
+.sdc-version {
+    position: fixed;
+    right: max(10px, env(safe-area-inset-right));
+    bottom: max(8px, env(safe-area-inset-bottom));
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: var(--sdc-muted);
+    opacity: 0.7;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
 
 /* Running games ---------------------------------------------------------- */
 

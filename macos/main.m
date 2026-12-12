@@ -211,6 +211,13 @@ static BOOL prepare_work_dir(NSString *gameDir, NSString *workDir, NSError **err
     _server = sdc_server_new(web.fileSystemRepresentation, host.fileSystemRepresentation,
                              crawl.fileSystemRepresentation, work.fileSystemRepresentation);
     sdc_server_set_debug(_server, self.debug);
+    /* the build number in the lobby's corner, as in the About box */
+    NSDictionary *info = NSBundle.mainBundle.infoDictionary;
+    NSString *label = info[@"CFBundleVersion"] ?: @"";
+    NSString *crawlVersion = info[@"SDCStoneSoupVersion"];
+    if (crawlVersion.length)
+        label = [label stringByAppendingFormat:@" \u00b7 Stone Soup %@", crawlVersion];
+    sdc_server_set_version(_server, label.UTF8String);
     int port = sdc_server_start(_server, self.port);
     if (port < 0)
     {

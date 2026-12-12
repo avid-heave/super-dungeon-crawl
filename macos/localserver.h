@@ -24,6 +24,8 @@ typedef struct sdc_server sdc_server;
 sdc_server *sdc_server_new(const char *web_dir, const char *host_exe,
                            const char *crawl_exe, const char *work_dir);
 void sdc_server_set_debug(sdc_server *s, int debug);
+/* A label such as "1.7.1-mac.4 \u00b7 Stone Soup 0.35.0" for the lobby's corner. */
+void sdc_server_set_version(sdc_server *s, const char *version);
 
 /* Listen on 127.0.0.1:wanted (any free port if taken). Returns the port, or
  * -1 with errno set. */

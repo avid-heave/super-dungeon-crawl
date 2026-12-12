@@ -138,6 +138,9 @@ build_app() {
   # CFBundleShortVersionString wants numbers: 1.7.1-3-gabc -> 1.7.1
   short="$(sed -E 's/^([0-9]+(\.[0-9]+){0,2}).*/\1/' <<<"$v")"
   [[ "$short" =~ ^[0-9] ]] || short=0.0
+  # the Stone Soup version, for the lobby's corner ("0.35.0" for a release)
+  local crawl_v
+  crawl_v="$(git -C "$SRC" describe --tags 2>/dev/null || true)"
 
   rm -rf "$APP"
   mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/game"
@@ -146,6 +149,7 @@ build_app() {
     "$HERE/macos/main.m" "$HERE/macos/localserver.c" \
     -framework Cocoa -framework WebKit
   sed -e "s/@VERSION@/$short/g" -e "s/@BUILD@/$v/g" -e "s/@MIN_MACOS@/$MIN_MACOS/g" \
+      -e "s/@CRAWL@/$crawl_v/g" \
     "$HERE/macos/Info.plist" > "$APP/Contents/Info.plist"
   plutil -lint "$APP/Contents/Info.plist" >/dev/null
   cp "$HERE/macos/AppIcon.icns" "$APP/Contents/Resources/"

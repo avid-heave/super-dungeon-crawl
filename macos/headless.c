@@ -6,7 +6,8 @@
  *
  * GAME_ROOT holds bin/crawl, bin/crawlhost, crawl/ (crawl's -dir) and web/
  * (the staged client), the layout of the app's Resources/game. Prints the
- * page URL; Ctrl+C saves the game and exits.
+ * page URL; Ctrl+C saves the game and exits. SDC_VERSION_LABEL, if set, is
+ * shown in the lobby's corner, as the app shows its build number there.
  */
 #include "localserver.h"
 
@@ -45,6 +46,7 @@ int main(int argc, char **argv)
 
     sdc_server *s = sdc_server_new(web, host, crawl, work);
     sdc_server_set_debug(s, getenv("SDC_DEBUG") != NULL);
+    sdc_server_set_version(s, getenv("SDC_VERSION_LABEL")); /* lobby corner */
     int port = sdc_server_start(s, argc > 2 ? atoi(argv[2]) : 47268);
     if (port < 0)
     {

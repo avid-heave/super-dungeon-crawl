@@ -10,8 +10,15 @@
 //     "chars": [{"name", "mode", "game", "desc", "playing"}],
 //     "modes": [{"game", "mode", "label", "rc"}],
 //     "error": "optional message",
-//     "local": true for the Windows / Android apps (no accounts)
+//     "local": true for the Windows / Android apps (no accounts),
+//     "version": optional label for the bottom-right corner (the Mac app
+//                sends its build number, e.g. "1.7.1-mac.4 · Stone Soup 0.35.0")
 //   }
+//
+// Keyboard: the arrow keys move between the cards, Enter or Space opens one,
+// Escape closes a new-game name box. The first card has focus when the lobby
+// appears. (WebKit, as in the Mac app, does not Tab to links by default, so
+// Tab and Shift+Tab also step through the cards.)
 //
 // A character plays as "#play-<game>~<name>"; the server splits it. "mode" is
 // crawl's game type (normal, seeded, tutorial, hints, sprint, descent).
@@ -138,6 +145,14 @@
             input.focus();
             input.select();
         });
+        input.addEventListener("keydown", function (ev) {
+            if (ev.key !== "Escape")
+                return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            form.hidden = true;
+            a.focus();
+        });
         form.addEventListener("submit", function (ev) {
             ev.preventDefault();
             var name = input.value.trim();
@@ -236,7 +251,135 @@
             });
             root.appendChild(links);
         }
+
+        if (data.version)
+            root.appendChild(el("div", "sdc-version", data.version));
+
+        focus_first(root);
     }
+
+    // ---- keyboard ----------------------------------------------------------
+
+    function cards()
+    {
+        var root = document.getElementById("play_now");
+        if (!root || !root.offsetParent)      // lobby hidden (in a game)
+            return [];
+        return Array.prototype.slice.call(
+            root.querySelectorAll(".sdc-game-play"));
+    }
+
+    // a visible text field has focus (the stock page focuses the login box,
+    // which the local apps then hide: that one doesn't count)
+    function typing(t)
+    {
+        return !!t && !!t.offsetParent
+            && (t.isContentEditable
+                || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+    }
+
+    function dialog_open()
+    {
+        // the account / RC dialogs and the stock prompts
+        var open = false;
+        document.querySelectorAll(".floating_dialog, #prompt").forEach(
+            function (d) { if (d.offsetParent) open = true; });
+        return open;
+    }
+
+    // The lobby is often rendered while still hidden (client.js shows it
+    // afterwards), and a hidden element can't take focus: retry for a while.
+    var focus_timer = null;
+    function focus_first(root)
+    {
+        clearTimeout(focus_timer);
+        var tries = 0;
+        (function attempt() {
+            // not while the player is typing (a login box on the web server)
+            // or has already picked a card
+            var act = document.activeElement;
+            if (typing(act) || dialog_open()
+                || (act && act.classList.contains("sdc-game-play")))
+                return;
+            var first = root.querySelector(".sdc-game-play");
+            if (!first || !first.isConnected)
+                return;
+            first.focus({ preventScroll: true });
+            if (document.activeElement !== first && ++tries < 50)
+                focus_timer = setTimeout(attempt, 100);
+        })();
+    }
+
+    // The nearest card in a direction, by the cards' positions on screen, so
+    // it follows the grid however many columns the window fits.
+    function neighbour(from, list, dir)
+    {
+        var r = from.getBoundingClientRect();
+        var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        var best = null, best_d = Infinity;
+        list.forEach(function (c) {
+            if (c === from)
+                return;
+            var q = c.getBoundingClientRect();
+            var x = q.left + q.width / 2, y = q.top + q.height / 2;
+            var dx = x - cx, dy = y - cy;
+            var along, across;
+            if (dir === "left")       { along = -dx; across = dy; }
+            else if (dir === "right") { along = dx;  across = dy; }
+            else if (dir === "up")    { along = -dy; across = dx; }
+            else                      { along = dy;  across = dx; }
+            if (along < 4)
+                return;
+            // stay in the same row / column where possible
+            var d = along + Math.abs(across) * 3;
+            if (d < best_d)
+            {
+                best_d = d;
+                best = c;
+            }
+        });
+        return best;
+    }
+
+    var DIRS = { ArrowLeft: "left", ArrowRight: "right",
+                 ArrowUp: "up", ArrowDown: "down" };
+
+    document.addEventListener("keydown", function (ev) {
+        if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.defaultPrevented)
+            return;
+        var list = cards();
+        if (!list.length || typing(ev.target) || dialog_open())
+            return;
+        var cur = list.indexOf(document.activeElement);
+        var next = null;
+        if (DIRS[ev.key])
+        {
+            next = cur < 0 ? list[0] : neighbour(list[cur], list, DIRS[ev.key]);
+            if (!next && cur >= 0)
+                next = list[cur];             // at an edge: stay
+        }
+        else if (ev.key === "Tab")
+        {
+            var step = ev.shiftKey ? -1 : 1;
+            next = cur < 0 ? list[ev.shiftKey ? list.length - 1 : 0]
+                           : list[(cur + step + list.length) % list.length];
+        }
+        else if ((ev.key === " " || ev.key === "Enter") && cur >= 0)
+        {
+            // Enter already follows a link; Space doesn't
+            ev.preventDefault();
+            list[cur].click();
+            return;
+        }
+        else if (ev.key === "Enter" && cur < 0)
+        {
+            next = list[0];
+        }
+        if (!next)
+            return;
+        ev.preventDefault();
+        next.focus();
+    });
 
     window.sdc_lobby = { render: render };
 
