@@ -4,9 +4,13 @@
 //     ({from, to, cls, desc}) when an item type becomes known
 //     (item-name.cc identify_item_type): "bubbling potion" -> "potion of
 //     haste", plus the first sentence of its description. The card waits
-//     GATHER ms, then shows near the top of the map: the item, the log lines
-//     that came with it (the effect: "You feel yourself speed up."), any
-//     status that switched on (Haste), the description line. Types worked
+//     GATHER ms, then shows a banner near the top of the map (layout C, the
+//     owner's choice of three): "POTION OF" small, "HASTE" large in gold,
+//     then the effect line that came with it ("You feel yourself speed
+//     up.", or "Now: Haste" when only a status switched on). The old look
+//     ("was: bubbling potion"), further lines and the description show on
+//     hover. Layouts A (centred card) and B (icon + name) stay in reserve,
+//     picked with the unlisted setting ident_layout. Types worked
 //     out by elimination in the same moment are listed under "Also worked
 //     out". It fades after SHOW_MS; hovering holds it, a click keeps it
 //     until the next click.
@@ -101,33 +105,64 @@ function ($, api, kit, comm) {
         return { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
     }
 
+    // "potion of brilliance" -> {kind: "Potion of", key: "Brilliance"}: the
+    // word that tells this item apart is what the eye should land on
+    function split_name(name)
+    {
+        var m = /^(potions?|scrolls?|wands?|rings?|amulets?|staff|staves) of (.+)$/i
+                .exec(String(name || ""));
+        if (!m) return { kind: "", key: cap(name) };
+        return { kind: cap(m[1].replace(/s$/i, "")) + " of", key: cap(m[2]) };
+    }
+
     function render(ids, fx, st)
     {
         close_card();
         var d = ids[0];
         var r = view_box();
-        var html = '<div class="sdc-ic-head"><span class="sdc-ic-glyph sdc-ic-'
-            + esc(d.cls) + '">' + esc(GLYPH[d.cls] || "*") + '</span>'
-            + '<span class="sdc-ic-kicker">Identified</span></div>'
-            + '<div class="sdc-ic-name"><span class="sdc-ic-from">'
-            + esc(cap(d.from)) + '</span> <span class="sdc-ic-arrow">→</span> '
-            + '<b>' + esc(cap(d.to)) + '</b></div>';
-        if (fx.length)
-            html += '<div class="sdc-ic-fx">' + fx.map(function (s) {
-                return '<div>' + esc(s) + '</div>'; }).join("") + '</div>';
-        if (st.length)
-            html += '<div class="sdc-ic-st">' + st.map(function (s) {
-                return '<span>' + esc(kit.strip(s)) + '</span>'; }).join("")
-                + '</div>';
-        if (d.desc)
-            html += '<div class="sdc-ic-desc">' + esc(d.desc) + '</div>';
-        if (ids.length > 1)
-            html += '<div class="sdc-ic-also">Also worked out: '
-                + ids.slice(1).map(function (o) { return esc(o.to); }).join(", ")
-                + '</div>';
-        html += '<div class="sdc-ic-foot">Click to keep</div>';
+        var nm = split_name(d.to);
+        var lay = api.get("ident_layout") || "C";
+        var glyph = '<span class="sdc-ic-glyph sdc-ic-' + esc(d.cls) + '">'
+            + esc(GLYPH[d.cls] || "*") + '</span>';
+        var chips = st.map(function (s) {
+            return '<span class="sdc-ic-chip">' + esc(kit.strip(s)) + '</span>';
+        }).join("");
+        var effect = fx.length || st.length
+            ? '<div class="sdc-ic-fx">' + esc(fx[0] || "") + chips + '</div>' : "";
+        // details: shown while hovered or kept
+        var more = '<div class="sdc-ic-more">'
+            + (fx.length > 1 ? '<div class="sdc-ic-fx2">' + fx.slice(1).map(esc)
+                                   .join("<br>") + '</div>' : "")
+            + (d.desc ? '<div class="sdc-ic-desc">' + esc(d.desc) + '</div>' : "")
+            + '<div class="sdc-ic-foot">Click to keep</div></div>';
+        var also = ids.length > 1
+            ? '<div class="sdc-ic-also">Also worked out: ' + ids.slice(1)
+                .map(function (o) { return esc(o.to); }).join(", ") + '</div>' : "";
+        var was = '<div class="sdc-ic-was">was: ' + esc(d.from) + '</div>';
+        var html;
+        if (lay === "B")
+            html = '<div class="sdc-ic-row">' + glyph
+                + '<div><div class="sdc-ic-kind">' + esc(nm.kind) + '</div>'
+                + '<div class="sdc-ic-key">' + esc(nm.key) + '</div></div></div>'
+                + effect + was + also + more;
+        else if (lay === "C")
+        {
+            // no status chip: the badge itself pulses in the status bar
+            // (owner's call); a status only shows here when no line came
+            var line = fx[0] || (st.length ? "Now: " + st.map(function (x) {
+                return kit.strip(x); }).join(", ") : "");
+            html = '<div class="sdc-ic-kind">' + esc(nm.kind || "Identified")
+                + '</div><div class="sdc-ic-key">' + esc(nm.key) + '</div>'
+                + (line ? '<div class="sdc-ic-fx">' + esc(line) + '</div>' : "")
+                + also + more.replace('<div class="sdc-ic-foot">',
+                                               was + '<div class="sdc-ic-foot">');
+        }
+        else
+            html = '<div class="sdc-ic-kind">' + glyph + esc(nm.kind) + '</div>'
+                + '<div class="sdc-ic-key">' + esc(nm.key) + '</div>'
+                + effect + was + also + more;
         card = document.createElement("div");
-        card.className = "sdc-ic";
+        card.className = "sdc-ic sdc-ic-lay" + lay;
         card.innerHTML = html;
         card.style.left = (r.left + r.width / 2) + "px";
         card.style.top = (r.top + Math.max(12, r.height * 0.06)) + "px";
@@ -212,8 +247,7 @@ function ($, api, kit, comm) {
     window.sdc_ident_test = function ()
     {
         render([{ from: "bubbling potion", to: "potion of haste", cls: "potion",
-                  desc: "A potion which temporarily increases the speed at which the drinker moves and acts." },
-                { to: "potion of might", cls: "potion" }],
+                  desc: "A potion which temporarily increases the speed at which the drinker moves and acts." }],
                ["You feel yourself speed up."], ["Haste"]);
     };
 

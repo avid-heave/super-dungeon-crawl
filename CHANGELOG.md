@@ -72,9 +72,10 @@
   the map (dashed where one was last seen) (Alt+O, Interface).
 - The HP bar shows the damage taken this turn in a small "-N" badge, and
   the lost cells stay lit until the replay of the turn ends.
-- A card appears when using an item tells you what it was: "Bubbling potion
-  → Potion of haste", the effect line ("You feel yourself speed up."), any
-  status it gave, and a line of its description. Click to keep it.
+- When using an item tells you what it was, a banner across the top of the
+  map names it: "POTION OF" small, "HASTE" large in gold, and the effect
+  line ("You feel yourself speed up.") under it. Hover it for the old look
+  ("was: bubbling potion") and the item's description; click to keep it.
 - A status badge that just switched on pulses for a moment.
 - Picking up gold floats "+N gold" and the new total up from your character.
 
