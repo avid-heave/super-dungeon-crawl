@@ -51,7 +51,7 @@
 - The `G` (travel) prompt shows `<` - floor above, `>` - floor below. The
   keys already worked; they were only listed in its help.
 - macOS test builds carry a build number from `macos/VERSION` (for example
-  1.7.1-mac.2) instead of "dev"; Finder shows 1.7.1.
+  1.7.1-mac.3) instead of "dev"; Finder shows 1.7.1.
 - The stats panel labels its icons: AC, EV, SH, STR, INT, DEX under each
   value, and NOISE, SPEED or TURN under the meters above them. The six values
   are now evenly spaced.
