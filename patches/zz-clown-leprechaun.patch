@@ -1476,10 +1476,10 @@ HcmV?d00001
 
 diff --git a/crawl-ref/source/sdc-funhouse.cc b/crawl-ref/source/sdc-funhouse.cc
 new file mode 100644
-index 0000000..2b1d9bd
+index 0000000..0000000
 --- /dev/null
 +++ b/crawl-ref/source/sdc-funhouse.cc
-@@ -0,0 +1,702 @@
+@@ -0,0 +1,709 @@
 +/**
 + * @file
 + * @brief Super Dungeon Crawl: the Clown background and the Leprechaun
@@ -2076,6 +2076,13 @@ index 0000000..2b1d9bd
 +    return stealth;
 +}
 +
++static string sdc_heal_desc(int hp, int mp)
++{
++    if (hp > 0 && mp > 0)
++        return make_stringf("+%d HP, +%d MP", hp, mp);
++    return hp > 0 ? make_stringf("+%d HP", hp) : make_stringf("+%d MP", mp);
++}
++
 +void sdc_gold_picked_up(int quant)
 +{
 +    if (!you.has_mutation(MUT_POT_OF_GOLD) || quant <= 0)
@@ -2089,7 +2096,7 @@ index 0000000..2b1d9bd
 +            inc_hp(hp);
 +        if (mp > 0)
 +            inc_mp(mp);
-+        mpr("The touch of gold restores you!");
++        mprf("The touch of gold restores you! (%s)", sdc_heal_desc(hp, mp).c_str());
 +    }
 +}
 +
