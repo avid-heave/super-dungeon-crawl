@@ -44,6 +44,22 @@
   - A number cut by resistance says RESISTED under it; one raised by a
     vulnerability says VULNERABLE. The log line says "(resisted)" too.
 
+- A new background, the **Clown**: starts with the Rubber Chicken (a
+  squeaking club that confuses) and a polka-dot Clown Suit, and fights with
+  slapstick tricks from the ability menu, powered by Evocations: Honk Nose
+  (knockback), Throw Pie (blinds), Squirting Flower (knockback), Banana Peel
+  (a trap that leaves whoever slips helpless), then Juggle and the Cotton
+  Candy Gun (cocoons a foe in a web) at level 3, the Whoopee Cushion (scares
+  foes away) at 5 and the Clown Car at 7 (a troupe of clowns piles out to
+  fight for you; with no enemies around you drive it, moving faster). Big
+  shoes cost a pip of stealth, and every trick is loud.
+- A new species, the **Leprechaun**: tiny, lucky and greedy. Gold heals them
+  and they smell every level's gold on arrival; Fey Luck makes attacks miss
+  them outright (5% / 10% / 15%); a heavy purse makes them less stealthy.
+  Abilities: Fool's Gold (greedy foes stop to scramble for coins), Bribe
+  (pay a foe to fight for you for a while) and, from level 4, Rainbow Leap.
+- Large pixel-art portraits of the two beside the new-game menu.
+
 ### Changed
 - Lookup (describe a monster, spell, item...) moves from `?/` to `?\`, to
   make room for the search; the manual, FAQ, game menu and mobile tools
