@@ -1,0 +1,31 @@
+/* New-game menu portraits (portraits.js): beside the menu box on wide
+   windows, under it on narrow ones. */
+.newgame-choice { position: relative; }
+.newgame-choice .sdc-portrait {
+    position: absolute;
+    left: calc(100% + 40px);
+    top: 0;
+    width: 224px;
+    height: 224px;
+    border: 2px solid #3ac8bc;
+    box-shadow: 0 0 0 2px #0b2a2a, 0 0 18px rgba(58, 200, 188, 0.35);
+    background: #000 center / 100% 100% no-repeat;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    pointer-events: none;
+}
+.newgame-choice .sdc-portrait[hidden] { display: none; }
+.newgame-choice .sdc-portrait[data-who="clown"] {
+    background-image: url("sdc_portrait_clown.png");
+}
+.newgame-choice .sdc-portrait[data-who="leprechaun"] {
+    background-image: url("sdc_portrait_leprechaun.png");
+}
+/* not enough room beside the box: sit in the flow, under the menu */
+.newgame-choice .sdc-portrait[data-place="below"] {
+    position: static;
+    display: block;
+    width: 128px;
+    height: 128px;
+    margin: 8px auto 0;
+}

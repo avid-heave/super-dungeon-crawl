@@ -1,0 +1,2371 @@
+diff --git a/crawl-ref/source/Makefile.obj b/crawl-ref/source/Makefile.obj
+index 3ff0cae..7767d2d 100644
+--- a/crawl-ref/source/Makefile.obj
++++ b/crawl-ref/source/Makefile.obj
+@@ -249,6 +249,7 @@ throw.o \
+ timed-effects.o \
+ transform.o \
+ traps.o \
++sdc-funhouse.o \
+ travel.o \
+ tutorial.o \
+ ui.o \
+diff --git a/crawl-ref/source/ability-type.h b/crawl-ref/source/ability-type.h
+index 593ae9c..058f9a6 100644
+--- a/crawl-ref/source/ability-type.h
++++ b/crawl-ref/source/ability-type.h
+@@ -371,6 +371,19 @@ enum ability_type
+ 
+     ABIL_XOM_CHAOS_EISEGESIS,
+ 
++    // Super Dungeon Crawl: Clown background and Leprechaun species.
++    ABIL_CLOWN_HONK = 2000,
++    ABIL_CLOWN_PIE,
++    ABIL_CLOWN_FLOWER,
++    ABIL_CLOWN_BANANA,
++    ABIL_CLOWN_JUGGLE,
++    ABIL_CLOWN_COTTON_CANDY,
++    ABIL_CLOWN_WHOOPEE,
++    ABIL_CLOWN_CAR,
++    ABIL_LEPRECHAUN_FOOLS_GOLD = 2050,
++    ABIL_LEPRECHAUN_BRIBE,
++    ABIL_LEPRECHAUN_RAINBOW,
++
+ #ifdef WIZARD
+     ABIL_WIZ_BUILD_TERRAIN = 10000,
+     ABIL_FIRST_WIZ = ABIL_WIZ_BUILD_TERRAIN,
+diff --git a/crawl-ref/source/ability.cc b/crawl-ref/source/ability.cc
+index a8718b9..8805602 100644
+--- a/crawl-ref/source/ability.cc
++++ b/crawl-ref/source/ability.cc
+@@ -6,6 +6,7 @@
+ #include "AppHdr.h"
+ 
+ #include "ability.h"
++#include "sdc-funhouse.h"
+ 
+ #include <cctype>
+ #include <cmath>
+@@ -408,6 +409,35 @@ static vector<ability_def> &_get_ability_list()
+         { ABIL_CACOPHONY, "Cacophony",
+             4, 0, 0, -1, {}, abflag::none },
+ 
++        // Super Dungeon Crawl: Clown
++        { ABIL_CLOWN_HONK, "Honk Nose",
++            0, 0, 0, -1, {}, abflag::none },
++        { ABIL_CLOWN_PIE, "Throw Pie",
++            1, 0, 0, 6, {fail_basis::evo, 15, 4},
++            abflag::dir_or_target | abflag::not_self },
++        { ABIL_CLOWN_FLOWER, "Squirting Flower",
++            1, 0, 0, 3, {fail_basis::evo, 15, 4},
++            abflag::dir_or_target | abflag::not_self },
++        { ABIL_CLOWN_BANANA, "Banana Peel",
++            1, 0, 0, -1, {fail_basis::evo, 20, 4}, abflag::none },
++        { ABIL_CLOWN_JUGGLE, "Juggle",
++            2, 0, 0, -1, {fail_basis::evo, 30, 4}, abflag::none },
++        { ABIL_CLOWN_COTTON_CANDY, "Cotton Candy Gun",
++            2, 0, 0, 7, {fail_basis::evo, 35, 4},
++            abflag::dir_or_target | abflag::not_self },
++        { ABIL_CLOWN_WHOOPEE, "Whoopee Cushion",
++            2, 0, 0, -1, {fail_basis::evo, 35, 4}, abflag::none },
++        { ABIL_CLOWN_CAR, "Clown Car",
++            4, 0, 0, -1, {fail_basis::evo, 50, 4}, abflag::none },
++        // Super Dungeon Crawl: Leprechaun
++        { ABIL_LEPRECHAUN_FOOLS_GOLD, "Fool's Gold",
++            0, 0, 0, -1, {fail_basis::xl, 20, 2}, abflag::gold },
++        { ABIL_LEPRECHAUN_BRIBE, "Bribe",
++            0, 0, 0, LOS_MAX_RANGE, {}, abflag::gold | abflag::target
++                                         | abflag::not_self },
++        { ABIL_LEPRECHAUN_RAINBOW, "Rainbow Leap",
++            3, 0, 0, -1, {fail_basis::xl, 30, 2}, abflag::none },
++
+         { ABIL_BAT_SWARM, "Bat Swarm",
+             6, 0, 0, -1, {}, abflag::instant },
+ 
+@@ -948,6 +978,8 @@ int get_gold_cost(ability_type ability)
+         return GOZAG_PURCHASE_BLESSING_COST;
+     case ABIL_GOZAG_BRIBE_BRANCH:
+         return GOZAG_BRIBE_AMOUNT;
++    case ABIL_LEPRECHAUN_FOOLS_GOLD:
++        return sdc_fools_gold_cost();
+     default:
+         return 0;
+     }
+@@ -1053,6 +1085,8 @@ const string make_cost_description(ability_type ability)
+         const int amount = get_gold_cost(ability);
+         if (amount)
+             ret += make_stringf(", %d Gold", amount);
++        else if (ability == ABIL_LEPRECHAUN_BRIBE)
++            ret += ", Gold";
+     }
+ 
+     if (abil.flags & abflag::sacrifice)
+@@ -1980,6 +2014,9 @@ static bool _check_ability_possible(const ability_def& abil, bool quiet = false)
+     if (hpcost > 0 && !enough_hp(hpcost, quiet, !quiet))
+         return false;
+ 
++    if (sdc_is_funhouse_ability(abil.ability))
++        return sdc_ability_possible(abil.ability, quiet);
++
+     switch (abil.ability)
+     {
+     case ABIL_ZIN_RECITE:
+@@ -3443,6 +3480,19 @@ static spret _do_ability(const ability_def& abil, bool fail, dist *target,
+     case ABIL_SIPHON_ESSENCE:
+         return _siphon_essence(fail);
+ 
++    case ABIL_CLOWN_HONK:
++    case ABIL_CLOWN_PIE:
++    case ABIL_CLOWN_FLOWER:
++    case ABIL_CLOWN_BANANA:
++    case ABIL_CLOWN_JUGGLE:
++    case ABIL_CLOWN_COTTON_CANDY:
++    case ABIL_CLOWN_WHOOPEE:
++    case ABIL_CLOWN_CAR:
++    case ABIL_LEPRECHAUN_FOOLS_GOLD:
++    case ABIL_LEPRECHAUN_BRIBE:
++    case ABIL_LEPRECHAUN_RAINBOW:
++        return sdc_do_ability(abil.ability, fail, target);
++
+     case ABIL_SPIT_POISON:      // Naga poison spit
+     {
+         int power = 10 + you.experience_level;
+@@ -4522,6 +4572,18 @@ bool player_has_ability(ability_type abil, bool include_unusable)
+                && (!form_changes_anatomy() || include_unusable);
+     case ABIL_HOP:
+         return you.get_mutation_level(MUT_FROG_LEGS);
++    case ABIL_CLOWN_HONK:
++    case ABIL_CLOWN_PIE:
++    case ABIL_CLOWN_FLOWER:
++    case ABIL_CLOWN_BANANA:
++    case ABIL_CLOWN_JUGGLE:
++    case ABIL_CLOWN_COTTON_CANDY:
++    case ABIL_CLOWN_WHOOPEE:
++    case ABIL_CLOWN_CAR:
++    case ABIL_LEPRECHAUN_FOOLS_GOLD:
++    case ABIL_LEPRECHAUN_BRIBE:
++    case ABIL_LEPRECHAUN_RAINBOW:
++        return sdc_has_ability(abil);
+     case ABIL_BREATHE_POISON:
+         return you.get_mutation_level(MUT_SPIT_POISON) >= 2;
+     case ABIL_SPIT_POISON:
+@@ -4643,6 +4705,17 @@ vector<talent> your_talents(bool include_unusable, bool ignore_piety)
+             ABIL_IMPRINT_WEAPON,
+             ABIL_END_TRANSFORMATION,
+             ABIL_XOM_CHAOS_EISEGESIS,
++            ABIL_CLOWN_HONK,
++            ABIL_CLOWN_PIE,
++            ABIL_CLOWN_FLOWER,
++            ABIL_CLOWN_BANANA,
++            ABIL_CLOWN_JUGGLE,
++            ABIL_CLOWN_COTTON_CANDY,
++            ABIL_CLOWN_WHOOPEE,
++            ABIL_CLOWN_CAR,
++            ABIL_LEPRECHAUN_FOOLS_GOLD,
++            ABIL_LEPRECHAUN_BRIBE,
++            ABIL_LEPRECHAUN_RAINBOW,
+             ABIL_RENOUNCE_RELIGION,
+             ABIL_CONVERT_TO_BEOGH,
+             ABIL_EVOKE_BLINK,
+diff --git a/crawl-ref/source/art-data.txt b/crawl-ref/source/art-data.txt
+index f46ea13..962cb90 100644
+--- a/crawl-ref/source/art-data.txt
++++ b/crawl-ref/source/art-data.txt
+@@ -2145,6 +2145,33 @@ BOOL:    rampage
+ DESCRIP: SecondWind: When you are badly injured, it rapidly regenerates a
+  percentage of your health.
+ 
++# Super Dungeon Crawl: the Clown's starting gear.
++ENUM:    RUBBER_CHICKEN
++NAME:    Rubber Chicken
++OBJ:     OBJ_WEAPONS/WPN_CLUB
++PLUS:    +3
++COLOUR:  YELLOW
++TILE:    urand_rubber_chicken
++TILE_EQ: RUBBER_CHICKEN
++INSCRIP: Squeak
++BOOL:    nogen, noises
++DESCRIP: Squeak: Every blow lets out a loud SQUEAK. One time in three, a
++ wounded foe is left utterly bewildered (confused).
++
++ENUM:    CLOWN_SUIT
++NAME:    Clown Suit
++OBJ:     OBJ_ARMOUR/ARM_ROBE
++PLUS:    +2
++COLOUR:  ETC_RANDOM
++TILE:    urand_clown_suit
++TILE_EQ: CLOWN_SUIT
++EV:      +3
++FIRE:    1
++STEALTH: -1
++BOOL:    nogen
++DESCRIP: Baggy, polka-dotted and fire-retardant. Hard to hit, impossible to
++ sneak in.
++
+ # This entry must always be last.
+ ENUM:   DUMMY2
+ NAME:   DUMMY UNRANDART 2
+diff --git a/crawl-ref/source/art-func.h b/crawl-ref/source/art-func.h
+index da10fd5..c51fe8c 100644
+--- a/crawl-ref/source/art-func.h
++++ b/crawl-ref/source/art-func.h
+@@ -43,6 +43,7 @@
+ #include "nearby-danger.h" // For Zhor
+ #include "output.h"
+ #include "player.h"
++#include "sdc-funhouse.h"
+ #include "player-reacts.h" // For the consecrated labrys
+ #include "player-stats.h"
+ #include "showsymb.h"      // For Cigotuvi's Embrace
+@@ -1931,3 +1932,13 @@ static void _BOREAL_BULWARK_unequip(item_def */*item*/, bool */*show_msgs*/)
+ {
+     you.duration[DUR_BOREAL_BULWARK_COOLDOWN] = 0;
+ }
++
++///////////////////////////////////////////////////
++// Super Dungeon Crawl: the Clown's rubber chicken
++
++static void _RUBBER_CHICKEN_melee_effects(item_def* /*weapon*/, actor* attacker,
++                                          actor* defender, int dam,
++                                          melee_attack* /*atk*/)
++{
++    sdc_rubber_chicken_hit(attacker, defender, dam);
++}
+diff --git a/crawl-ref/source/beam.cc b/crawl-ref/source/beam.cc
+index 09d91c5..35c5831 100644
+--- a/crawl-ref/source/beam.cc
++++ b/crawl-ref/source/beam.cc
+@@ -6,6 +6,7 @@
+ #include "AppHdr.h"
+ 
+ #include "beam.h"
++#include "sdc-funhouse.h"
+ 
+ #include <algorithm>
+ #include <cmath>
+@@ -3656,8 +3657,13 @@ bool bolt::misses_player()
+     const int repel = you.missile_repulsion();
+     dodge += repel;
+ 
+-    const int hit_margin = you.duration[DUR_AUTODODGE] ? -1000
++    int hit_margin = you.duration[DUR_AUTODODGE] ? -1000
+                             : _test_beam_hit(real_tohit, dodge, r);
++    if (hit_margin >= 0 && !self_targeted()
++        && sdc_fey_luck_dodge(agent(), ("the " + name).c_str()))
++    {
++        return true;
++    }
+     if (hit_margin < 0)
+     {
+         if (hit_margin > -repel)
+diff --git a/crawl-ref/source/dat/database/wpnnoise.txt b/crawl-ref/source/dat/database/wpnnoise.txt
+index 66ef41a..14a6a0f 100644
+--- a/crawl-ref/source/dat/database/wpnnoise.txt
++++ b/crawl-ref/source/dat/database/wpnnoise.txt
+@@ -2104,3 +2104,15 @@ ice dragon arcanist scales farewell
+ You almost hear a draconic scoff of disaproval growl through your mind.
+ 
+ The scales rattle violently with cold frustration.
++%%%%
++rubber chicken
++
++@Your_weapon@ lets out a [hopeful|mournful|tiny|indignant|long] squeak.
++
++w:20
++@Your_weapon@ goes "bawk?"
++
++@The_weapon@ stares at you with its glassy rubber eyes.
++
++You hear a distant, rubbery "bawk bawk".
++%%%%
+diff --git a/crawl-ref/source/dat/descript/ability.txt b/crawl-ref/source/dat/descript/ability.txt
+index 0930266..b843d84 100644
+--- a/crawl-ref/source/dat/descript/ability.txt
++++ b/crawl-ref/source/dat/descript/ability.txt
+@@ -1128,3 +1128,63 @@ Chaos Eisegesis ability
+ 
+ Harnesses raw chaos (and tempts fate) to cast the following spell without risk
+ of failure:
++%%%%
++Honk Nose ability
++
++Squeezes your red nose with a deafening HONK. Adjacent enemies that fail a
++willpower check jump out of their skin and are knocked back. Very loud.
++%%%%
++Throw Pie ability
++
++Throws a cream pie at a target. It does a little damage and blinds the
++target for several turns, unless it cannot be blinded.
++%%%%
++Squirting Flower ability
++
++Squirts a jet of water from the flower on your lapel at a nearby target,
++doing a little damage and knocking it back two squares.
++%%%%
++Banana Peel ability
++
++Drops a banana peel on the plain floor where you stand. The next enemy to step
++there slips, takes some damage and lies helpless for a few turns. Allies and
++you step neatly around your peels.
++%%%%
++Juggle ability
++
++Juggles three pins and flings them at up to three enemies in view.
++%%%%
++Cotton Candy Gun ability
++
++Fires a glob of cotton candy that does a little damage and wraps the target
++in a sticky cocoon, holding it in place until it struggles free.
++%%%%
++Whoopee Cushion ability
++
++Lets loose a long, rude noise. Enemies in view that can feel fear and fail a
++willpower check flee in embarrassment for several turns. Extremely loud: it
++will wake much of the level.
++%%%%
++Clown Car ability
++
++Honks for your tiny clown car. If enemies are in view, it screeches up and a
++troupe of clowns piles out to fight for you for a while; their slapstick
++blows confuse. With no enemies around, you drive it yourself instead, moving
++much faster for a while.
++%%%%
++Fool's Gold ability
++
++Flings a shower of glittering coins. Intelligent enemies in view that fail a
++willpower check stop to scramble after it, helpless for a few turns. The cost
++in gold grows with your experience level.
++%%%%
++Bribe ability
++
++Offers an intelligent enemy a purse of gold to fight for you for a while. The
++price grows quickly with the target's power, and unique monsters charge
++triple. Animals and mindless creatures don't understand money.
++%%%%
++Rainbow Leap ability
++
++Rides a rainbow to a visible spot of your choice.
++%%%%
+diff --git a/crawl-ref/source/dat/descript/backgrounds.txt b/crawl-ref/source/dat/descript/backgrounds.txt
+index 8cf277a..46ba3aa 100644
+--- a/crawl-ref/source/dat/descript/backgrounds.txt
++++ b/crawl-ref/source/dat/descript/backgrounds.txt
+@@ -140,3 +140,13 @@ Warper
+ Warpers start with a weapon of their choice, a scroll of blinking, darts of
+ disjunction, and some Translocation spells in their library.
+ %%%%
++Clown
++
++Clowns start with the Rubber Chicken, a squeaking club that leaves foes
++bewildered, and a baggy, fire-retardant Clown Suit. Their real weapon is a
++bag of slapstick tricks, used from the ability menu and powered by
++Evocations: Honk Nose, Throw Pie, Squirting Flower and Banana Peel from the
++start, then Juggle and the Cotton Candy Gun (level 3), the Whoopee Cushion
++(level 5) and the Clown Car (level 7). Their enormous shoes make sneaking
++hard, and every trick is loud.
++%%%%
+diff --git a/crawl-ref/source/dat/descript/features.txt b/crawl-ref/source/dat/descript/features.txt
+index 40894d7..faf7f42 100644
+--- a/crawl-ref/source/dat/descript/features.txt
++++ b/crawl-ref/source/dat/descript/features.txt
+@@ -1598,3 +1598,9 @@ demonic tree burning
+ 
+ It is susceptible to bolts of lightning and to sufficiently intense sources of
+ fire. Burning this tree releases a cloud of pure chaos instead of flames.
++%%%%
++banana peel
++
++A slippery banana peel, left here by a clown. Whoever steps on it next is in
++for a pratfall.
++%%%%
+diff --git a/crawl-ref/source/dat/descript/monsters.txt b/crawl-ref/source/dat/descript/monsters.txt
+index 9ee30d0..0c8a4b9 100644
+--- a/crawl-ref/source/dat/descript/monsters.txt
++++ b/crawl-ref/source/dat/descript/monsters.txt
+@@ -4174,3 +4174,18 @@ You hear the echoes of planets behind the deafening roar of stars as it
+ approaches. It is the jaws of the abyss. It brings forth crawling chaos from
+ within. It is the last sight you will ever see.
+ %%%%
++clown
++
++A painted, red-nosed brawler in floppy shoes, honking and swinging a rubber
++chicken. Its slapstick blows leave victims dizzy and confused.
++%%%%
++clown car
++
++An impossibly small car. It cannot possibly hold that many clowns, and yet
++here they come.
++%%%%
++leprechaun
++
++A tiny, ginger-bearded fey in a green coat and a buckled hat, forever
++counting its gold.
++%%%%
+diff --git a/crawl-ref/source/dat/descript/mutations.txt b/crawl-ref/source/dat/descript/mutations.txt
+index 78ae174..0cae6f3 100644
+--- a/crawl-ref/source/dat/descript/mutations.txt
++++ b/crawl-ref/source/dat/descript/mutations.txt
+@@ -1658,3 +1658,18 @@ than 14, will additionally be slow. At higher XL, multiple reapers may appear at
+ once.
+ 
+ When this bane is lifted, all reapers summoned this way will immediately vanish.
++%%%%
++pot of gold mutation
++
++Gold heals you as you pick it up, and when you arrive on a level you can smell
++where its gold lies.
++%%%%
++fey luck mutation
++
++Fey luck sometimes turns an attack or a bolt that would have hit you into a
++miss.
++%%%%
++jingling pockets mutation
++
++The more gold you carry, the more it jingles, and the less stealthy you are.
++%%%%
+diff --git a/crawl-ref/source/dat/descript/species.txt b/crawl-ref/source/dat/descript/species.txt
+index 2d246c4..af4eb6d 100644
+--- a/crawl-ref/source/dat/descript/species.txt
++++ b/crawl-ref/source/dat/descript/species.txt
+@@ -133,3 +133,12 @@ Vine Stalker
+ Frail symbionts, Vine Stalkers cannot regain health from potions. Their magical
+ reserves absorb damage, and they pack a magic-restoring bite.
+ %%%%
++Leprechaun
++
++Tiny, lucky and incurably greedy, Leprechauns skip through the dungeon with
++their pockets jingling. Gold heals them, and they can smell it on every level.
++Fey luck makes attacks miss them outright, and they can buy their way out of
++trouble: showering foes with fool's gold, bribing them to switch sides, and
++later riding rainbows across the room. All that gold makes noise, though, and
++they are too small for heavy armour or big weapons.
++%%%%
+diff --git a/crawl-ref/source/dat/descript/unrand.txt b/crawl-ref/source/dat/descript/unrand.txt
+index cdde90d..4424836 100644
+--- a/crawl-ref/source/dat/descript/unrand.txt
++++ b/crawl-ref/source/dat/descript/unrand.txt
+@@ -961,3 +961,14 @@ A towering wall of ancient tamarack and patterned steel, said to have been
+ quenched in the sweat of the North Wind itself. Despite its weight, those who
+ carry it find their steps bolstered by bracing gusts and given the strength to
+ endure even the toughest hardships.
++%%%%
++Rubber Chicken
++
++A yellow rubber chicken with a startled expression, weighted just enough to
++hurt. Every clown's first and best friend.
++%%%%
++Clown Suit
++
++A baggy suit of motley and polka dots with enormous buttons. It flaps
++distractingly when you dodge.
++%%%%
+diff --git a/crawl-ref/source/dat/jobs/clown.yaml b/crawl-ref/source/dat/jobs/clown.yaml
+new file mode 100644
+index 0000000..2f89ecc
+--- /dev/null
++++ b/crawl-ref/source/dat/jobs/clown.yaml
+@@ -0,0 +1,24 @@
++enum: JOB_CLOWN
++name: "Clown"
++short_name: Cl
++category: Adventurer
++category_priority: 60
++str: 3
++int: 4
++dex: 5
++equipment:
++  - "club"
++  - "robe"
++  - "scroll of blinking q:2"
++recommended_species:
++  - leprechaun
++  - spriggan
++  - kobold
++  - human
++  - oni
++skills:
++  fighting: 2
++  maces and flails: 2
++  dodging: 2
++  throwing: 1
++  evocations: 3
+diff --git a/crawl-ref/source/dat/species/leprechaun.yaml b/crawl-ref/source/dat/species/leprechaun.yaml
+new file mode 100644
+index 0000000..81f6479
+--- /dev/null
++++ b/crawl-ref/source/dat/species/leprechaun.yaml
+@@ -0,0 +1,77 @@
++enum: SP_LEPRECHAUN
++short_name: Lp
++monster: MONS_LEPRECHAUN
++name: Leprechaun
++difficulty: Intermediate
++difficulty_priority: 45
++aptitudes:
++  xp: 0
++  hp: -2
++  mp_mod: 1
++  wl: 5
++  fighting: -1
++  short_blades: 2
++  long_blades: -2
++  axes: -2
++  maces_and_flails: 0
++  polearms: -3
++  staves: -2
++  ranged weapons: 1
++  throwing: 2
++  armour: -3
++  dodging: 3
++  stealth: 4
++  shields: -3
++  unarmed_combat: 0
++  spellcasting: 1
++  conjurations: -1
++  hexes: 3
++  summoning: -1
++  forgecraft: 1
++  necromancy: -2
++  translocations: 3
++  shapeshifting: 0
++  fire_magic: -1
++  ice_magic: -1
++  air_magic: 1
++  earth_magic: 0
++  alchemy: 1
++  evocations: 3
++  invocations: 0
++size: little
++str: 5
++int: 8
++dex: 11
++levelup_stat_frequency: 4
++levelup_stats:
++  - dex
++  - int
++mutations:
++  1:
++    MUT_POT_OF_GOLD: 1
++    MUT_FEY_LUCK: 1
++    MUT_JINGLING_POCKETS: 1
++    MUT_LUCKY: 1
++  9:
++    MUT_FEY_LUCK: 1
++  14:
++    MUT_LUCKY: 1
++  18:
++    MUT_FEY_LUCK: 1
++recommended_jobs:
++  - clown
++  - brigand
++  - warper
++  - enchanter
++  - hexslinger
++  - artificer
++  - alchemist
++recommended_weapons:
++  - short blades
++  - maces and flails
++
++orc_name: Leprechorc
++walking_verb: Skip
++fake_mutations:
++  - long: You can shower foes with fool's gold and bribe them to your side.
++    short: fool's gold, bribe
+diff --git a/crawl-ref/source/dungeon-feature-type.h b/crawl-ref/source/dungeon-feature-type.h
+index cdc322b..c392bc9 100644
+--- a/crawl-ref/source/dungeon-feature-type.h
++++ b/crawl-ref/source/dungeon-feature-type.h
+@@ -428,6 +428,9 @@ enum dungeon_feature_type
+     DNGN_EXIT_XOM_ARENA,
+ #endif
+ 
++    // Super Dungeon Crawl (appended, for save compatibility)
++    DNGN_TRAP_BANANA_PEEL,
++
+     NUM_FEATURES
+ };
+ COMPILE_CHECK(NUM_FEATURES <= 256);
+diff --git a/crawl-ref/source/feature-data.h b/crawl-ref/source/feature-data.h
+index 1509e8e..4569b6c 100644
+--- a/crawl-ref/source/feature-data.h
++++ b/crawl-ref/source/feature-data.h
+@@ -398,6 +398,7 @@ TRAP(DNGN_TRAP_SHADOW_DORMANT, "dormant shadow trap", "trap_shadow_dormant", BLU
+ TRAP(DNGN_TRAP_TYRANT, "tyrant's trap", "trap_tyrant", WHITE),
+ TRAP(DNGN_TRAP_ARCHMAGE, "archmage's trap", "trap_archmage", BLUE),
+ TRAP(DNGN_TRAP_HARLEQUIN, "harlequin's trap", "trap_harlequin", YELLOW),
++TRAP(DNGN_TRAP_BANANA_PEEL, "banana peel", "trap_banana_peel", YELLOW),
+ TRAP(DNGN_TRAP_DEVOURER, "devourer's trap", "trap_devourer", LIGHTGREEN),
+ TRAP(DNGN_TRAP_ALARM, "alarm trap", "trap_alarm", LIGHTRED),
+ TRAP(DNGN_TRAP_ZOT, "Zot trap", "trap_zot", LIGHTMAGENTA),
+diff --git a/crawl-ref/source/files.cc b/crawl-ref/source/files.cc
+index 0422f68..2b970b6 100644
+--- a/crawl-ref/source/files.cc
++++ b/crawl-ref/source/files.cc
+@@ -13,6 +13,7 @@
+ #include "AppHdr.h"
+ 
+ #include "files.h"
++#include "sdc-funhouse.h"
+ 
+ #include "json.h"
+ #include "json-wrapper.h"
+@@ -2442,6 +2443,7 @@ bool load_level(dungeon_feature_type stair_taken, load_mode_type load_mode,
+     {
+         you.attribute[ATTR_ABYSS_ENTOURAGE] = 0;
+         gozag_count_level_gold();
++        sdc_level_entered();
+         if (branches[you.where_are_you].branch_flags & brflag::fully_map)
+         {
+             magic_mapping(GDM, 100, true, false, false, true, false, coord_def(), true);
+diff --git a/crawl-ref/source/items.cc b/crawl-ref/source/items.cc
+index f054724..5d79bb7 100644
+--- a/crawl-ref/source/items.cc
++++ b/crawl-ref/source/items.cc
+@@ -6,6 +6,7 @@
+ #include "AppHdr.h"
+ 
+ #include "items.h"
++#include "sdc-funhouse.h"
+ 
+ #include <algorithm>
+ #include <cctype>
+@@ -1726,6 +1727,7 @@ void get_gold(const item_def& item, int quant, bool quiet)
+     if (quant <= 0)
+         return;
+     you.add_gold(quant);
++    sdc_gold_picked_up(quant);
+ 
+     if (!quiet)
+     {
+diff --git a/crawl-ref/source/melee-attack.cc b/crawl-ref/source/melee-attack.cc
+index 3b580c6..2c0dc58 100644
+--- a/crawl-ref/source/melee-attack.cc
++++ b/crawl-ref/source/melee-attack.cc
+@@ -6,6 +6,7 @@
+ #include "AppHdr.h"
+ 
+ #include "melee-attack.h"
++#include "sdc-funhouse.h"
+ 
+ #include <algorithm>
+ #include <cstdio>
+@@ -1999,6 +2000,11 @@ bool melee_attack::attack()
+         ev += PHASE_SHIFT_EV_BONUS;
+     }
+     ev_margin = test_hit(to_hit, ev, !attacker->is_player());
++    if (ev_margin >= 0 && defender->is_player() && attacker != defender
++        && sdc_fey_luck_dodge(attacker, nullptr))
++    {
++        ev_margin = -1;
++    }
+     bool shield_blocked = attack_shield_blocked();
+ 
+     // Stuff for god conduct, this has to remain here for scope reasons.
+diff --git a/crawl-ref/source/monster-type.h b/crawl-ref/source/monster-type.h
+index 7928c5b..c855ff1 100644
+--- a/crawl-ref/source/monster-type.h
++++ b/crawl-ref/source/monster-type.h
+@@ -1461,6 +1461,11 @@ enum monster_type                      // env.mons[].type
+     MONS_BOREAS,
+ #endif
+ 
++    // Super Dungeon Crawl (appended, for save compatibility)
++    MONS_CLOWN,
++    MONS_CLOWN_CAR,
++    MONS_LEPRECHAUN,
++
+     NUM_MONSTERS,               // used for polymorph
+ 
+     // MONS_NO_MONSTER can get put in savefiles, so it shouldn't change
+diff --git a/crawl-ref/source/mutation-data.h b/crawl-ref/source/mutation-data.h
+index 72b02bb..583d435 100644
+--- a/crawl-ref/source/mutation-data.h
++++ b/crawl-ref/source/mutation-data.h
+@@ -412,6 +412,39 @@ static const mutation_def mut_data[] =
+   TILEG_MUT_ACUTE_VISION,
+ },
+ 
++// Super Dungeon Crawl: Leprechaun
++{ MUT_POT_OF_GOLD, 0, 1, mutflag::good,
++  "pot of gold",
++
++  {"Gold heals you, and you can smell it on every level you enter.", "", ""},
++  {"You feel a craving for gold.", "", ""},
++  {"You no longer crave gold.", "", ""},
++
++  TILEG_MUT_LUCKY,
++},
++
++{ MUT_FEY_LUCK, 0, 3, mutflag::good,
++  "fey luck",
++
++  {"Attacks sometimes miss you by sheer luck. (5%)",
++   "Attacks often miss you by sheer luck. (10%)",
++   "Attacks frequently miss you by sheer luck. (15%)"},
++  {"You feel lucky.", "You feel luckier.", "You feel extraordinarily lucky."},
++  {"Your luck fades.", "Your luck fades a little.", "Your luck fades a little."},
++
++  TILEG_MUT_LUCKY,
++},
++
++{ MUT_JINGLING_POCKETS, 0, 1, mutflag::bad,
++  "jingling pockets",
++
++  {"Your gold jingles: carrying lots of it makes you less stealthy.", "", ""},
++  {"Your pockets start to jingle.", "", ""},
++  {"Your pockets fall silent.", "", ""},
++
++  TILEG_MUT_LUCKY,
++},
++
+ { MUT_DEFORMED, 8, 1, mutflag::bad | mutflag::anatomy,
+   "deformed body",
+ 
+diff --git a/crawl-ref/source/mutation-type.h b/crawl-ref/source/mutation-type.h
+index a92e0de..43df9ad 100644
+--- a/crawl-ref/source/mutation-type.h
++++ b/crawl-ref/source/mutation-type.h
+@@ -351,6 +351,10 @@ enum mutation_type
+     MUT_SOUTH_WIND,
+     MUT_EAST_WIND,
+     MUT_SPARK_SWARM,
++    // Super Dungeon Crawl: Leprechaun
++    MUT_POT_OF_GOLD,
++    MUT_FEY_LUCK,
++    MUT_JINGLING_POCKETS,
+     NUM_MUTATIONS,
+     CATEGORY_MUTATIONS,
+     RANDOM_MUTATION = CATEGORY_MUTATIONS,
+diff --git a/crawl-ref/source/ng-setup.cc b/crawl-ref/source/ng-setup.cc
+index ced1c0a..bc9ebc1 100644
+--- a/crawl-ref/source/ng-setup.cc
++++ b/crawl-ref/source/ng-setup.cc
+@@ -1,6 +1,7 @@
+ #include "AppHdr.h"
+ 
+ #include "ng-setup.h"
++#include "sdc-funhouse.h"
+ 
+ #include "adjust.h"
+ #include "dungeon.h"
+@@ -585,6 +586,7 @@ static void _setup_generic(const newgame_def& ng,
+ 
+     // This function depends on stats and mutations being finalised.
+     give_items_skills(ng);
++    sdc_newgame_setup();
+ 
+     roll_demonspawn_mutations();
+     if (you.has_mutation(MUT_MULTILIVED))
+diff --git a/crawl-ref/source/player.cc b/crawl-ref/source/player.cc
+index 9ff2c8c..e17e147 100644
+--- a/crawl-ref/source/player.cc
++++ b/crawl-ref/source/player.cc
+@@ -6,6 +6,7 @@
+ #include "AppHdr.h"
+ 
+ #include "player.h"
++#include "sdc-funhouse.h"
+ 
+ #include <algorithm>
+ #include <cctype>
+@@ -3697,6 +3698,8 @@ int player_stealth()
+     if (you.duration[DUR_STAMPEDE] && you.has_mutation(MUT_SOUTH_WIND))
+         stealth = stealth * 3 / 2;
+ 
++    stealth = sdc_stealth_modifier(stealth); // clown shoes, jingling gold
++
+     // Cap minimum stealth during Nightfall at 100. (0, otherwise.)
+     stealth = max(you.duration[DUR_PRIMORDIAL_NIGHTFALL] ? 100 : 0, stealth);
+ 
+diff --git a/crawl-ref/source/rltiles/dc-abilities.txt b/crawl-ref/source/rltiles/dc-abilities.txt
+index dca7601..233024f 100644
+--- a/crawl-ref/source/rltiles/dc-abilities.txt
++++ b/crawl-ref/source/rltiles/dc-abilities.txt
+@@ -37,6 +37,19 @@ watery_grave ABILITY_WATERY_GRAVE
+ bestial_takedown ABILITY_BESTIAL_TAKEDOWN
+ breathe_rust ABILITY_BREATHE_RUST
+ 
++# Super Dungeon Crawl
++clown_honk ABILITY_CLOWN_HONK
++clown_pie ABILITY_CLOWN_PIE
++clown_flower ABILITY_CLOWN_FLOWER
++clown_banana ABILITY_CLOWN_BANANA
++clown_juggle ABILITY_CLOWN_JUGGLE
++clown_cotton_candy ABILITY_CLOWN_COTTON_CANDY
++clown_whoopee ABILITY_CLOWN_WHOOPEE
++clown_car ABILITY_CLOWN_CAR
++leprechaun_fools_gold ABILITY_LEPRECHAUN_FOOLS_GOLD
++leprechaun_bribe ABILITY_LEPRECHAUN_BRIBE
++leprechaun_rainbow ABILITY_LEPRECHAUN_RAINBOW
++
+ wiz_build_terrain ABILITY_WIZ_BUILD_TERRAIN
+ wiz_set_terrain ABILITY_WIZ_SET_TERRAIN
+ wiz_clear_terrain ABILITY_WIZ_CLEAR_TERRAIN
+diff --git a/crawl-ref/source/rltiles/dc-feat.txt b/crawl-ref/source/rltiles/dc-feat.txt
+index 81c45c3..f316eb6 100644
+--- a/crawl-ref/source/rltiles/dc-feat.txt
++++ b/crawl-ref/source/rltiles/dc-feat.txt
+@@ -546,6 +546,7 @@ harlequin2
+ harlequin3
+ harlequin4
+ devourer DNGN_TRAP_DEVOURER
++banana_peel DNGN_TRAP_BANANA_PEEL
+ dispersal DNGN_TRAP_DISPERSAL
+ dispersal_inactive DNGN_TRAP_DISPERSAL_INACTIVE
+ teleport DNGN_TRAP_TELEPORT
+diff --git a/crawl-ref/source/rltiles/dc-gui.txt b/crawl-ref/source/rltiles/dc-gui.txt
+index 5c9f3c7..4e0c5b7 100644
+--- a/crawl-ref/source/rltiles/dc-gui.txt
++++ b/crawl-ref/source/rltiles/dc-gui.txt
+@@ -194,6 +194,7 @@ Al JOB_RECOMMENDED_ALCHEMIST
+ Fw JOB_RECOMMENDED_FORGEWRIGHT
+ My JOB_RECOMMENDED_MYSTIC
+ St JOB_RECOMMENDED_STALKER
++Cl JOB_RECOMMENDED_CLOWN
+ %syn LAST_RECOMMENDED_JOB
+ 
+ %texture disabled-fg
+@@ -225,6 +226,7 @@ Al JOB_ALCHEMIST
+ Fw JOB_FORGEWRIGHT
+ My JOB_MYSTIC
+ St JOB_STALKER
++Cl JOB_CLOWN
+ %syn LAST_JOB
+ 
+ %sdir player
+@@ -343,6 +345,12 @@ base/octopode1 SP_RECOMMENDED_OCTOPODE
+ %compose base/coglin
+ %compose hair/short_brown
+ %finish SP_RECOMMENDED_COGLIN
++%start
++%compose base/leprechaun_m
++%compose body/leprechaun_coat
++%compose beard/leprechaun
++%compose hair/leprechaun_hat
++%finish SP_RECOMMENDED_LEPRECHAUN
+ %syn LAST_RECOMMENDED_SPECIES
+ 
+ %sdir gui/backgrounds
+@@ -375,4 +383,5 @@ enum:SP_RECOMMENDED_VINE_STALKER SP_VINE_STALKER
+ enum:SP_RECOMMENDED_DJINNI SP_DJINNI
+ enum:SP_RECOMMENDED_METEORAN SP_METEORAN
+ enum:SP_RECOMMENDED_COGLIN SP_COGLIN
++enum:SP_RECOMMENDED_LEPRECHAUN SP_LEPRECHAUN
+ %syn LAST_SPECIES
+diff --git a/crawl-ref/source/rltiles/dc-mon.txt b/crawl-ref/source/rltiles/dc-mon.txt
+index bf690eb..2d924e0 100644
+--- a/crawl-ref/source/rltiles/dc-mon.txt
++++ b/crawl-ref/source/rltiles/dc-mon.txt
+@@ -1622,6 +1622,13 @@ hypnogecko_form_octopode_tailless TRAN_HYPNOGECKO_OCTOPODE_TAILLESS
+ mistmane_form_felid TRAN_MISTMANE_FELID
+ mistmane_form_octopode TRAN_MISTMANE_OCTOPODE
+ 
++# Super Dungeon Crawl (must stay before MCACHE_START)
++%sdir mon/sdc
++%rim 0
++clown MONS_CLOWN
++clown_car MONS_CLOWN_CAR
++leprechaun MONS_LEPRECHAUN
++
+ %rim 1
+ 
+ %sdir misc
+@@ -1660,3 +1667,4 @@ disguise_statue_imp MONS_DISGUISE_STATUE_IMP
+ disguise_statue_mermaid MONS_DISGUISE_STATUE_MERMAID
+ disguise_statue_sigmund MONS_DISGUISE_STATUE_SIGMUND
+ disguise_statue_triangle MONS_DISGUISE_STATUE_TRIANGLE
++
+diff --git a/crawl-ref/source/rltiles/dc-player.txt b/crawl-ref/source/rltiles/dc-player.txt
+index 2903ee2..774f761 100644
+--- a/crawl-ref/source/rltiles/dc-player.txt
++++ b/crawl-ref/source/rltiles/dc-player.txt
+@@ -113,6 +113,8 @@ djinni_gold_m
+ djinni_purple_f
+ djinni_purple_m
+ coglin COGLIN
++leprechaun_m LEPRECHAUN
++leprechaun_f
+ gale_centaur_m GALE_CENTAUR
+ gale_centaur_f
+ gale_centaur_cloud_m
+@@ -323,6 +325,8 @@ barding2 BARDING_EGO
+ barding3 BARDING_RANDART
+ lightning_scales LIGHTNING_SCALES
+ black_knight BLACK_KNIGHT
++%sdir player/boots
++clown_shoes CLOWN_SHOES
+ %end_ctg
+ 
+ ### Body armour
+@@ -597,6 +601,8 @@ hive_form HIVE_FORM
+ vision_form_humanoid VISION_FORM_HUMANOID
+ vision_form_octopode VISION_FORM_OCTOPODE
+ 
++%sdir player/body
++clown_suit CLOWN_SUIT
+ %end_ctg
+ 
+ ### Arms
+@@ -735,6 +741,7 @@ coolibah COOLIBAH
+ five_virtues FIVE_VIRTUES
+ stagehand STAGEHAND
+ hana HANA
++rubber_chicken RUBBER_CHICKEN
+ 
+ %sdir player/hand1
+ # blades
+@@ -1286,6 +1293,9 @@ chopsticks CHOPSTICKS
+ troll TROLL
+ djinn1 DJINN1
+ djinn2 DJINN2
++%sdir player/hair
++leprechaun_hat LEPRECHAUN_HAT
++clown_wig CLOWN_WIG
+ %end_ctg
+ 
+ ###Beard
+@@ -1328,6 +1338,8 @@ pj PJ
+ wizard WIZARD
+ %sdir player/transform
+ blade_form_octopode BLADE_FORM_OCTOPODE
++%sdir player/beard
++leprechaun LEPRECHAUN
+ %end_ctg
+ 
+ ###Helms
+diff --git a/crawl-ref/source/rltiles/dngn/traps/banana_peel.png b/crawl-ref/source/rltiles/dngn/traps/banana_peel.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..1f85669cf0adfcf1a5d6266b5109723fe933d6ef
+GIT binary patch
+literal 385
+zcmV-{0e=38P)<h;3K|Lk000e1NJLTq001BW001Be1^@s6b9#F80003<Nkl<ZcwS>*
+z7zLwX6pVsVFc<+3m%x8oxC@)POz0MY6x9VtfoWnKLaZ8Oa|wD5r1<|0D=^0A5Rjag
+zo(N8d!t^4Wg>E@U2%v+{Z!R!=KBomY4CZ4H{rTktuyPQMEDp06qz|MYA7I2K3AW&z
+z7FKCqqibMG(E+b`0obwF07%c5Zyzx1!|4DJfcXlmq0(uX_B@@1=_sRXU@>f#g8&P@
+z;DKr4HM$0lJ6yiQ<zsvn!vNk8z?MT$9Dy7PNWRAv+}Hp~4!{;Ir?%e!i<^0BfGsA*
+z*T{fm2fzSwB854^x%wZ@xW)wtW<zWMR}R_R%0yJbgbc`X02s(EgPQ~LISi2M2$CHD
+z_x+<NoWV*8AlU)v0G8s(4F!@MfUk5!2e1l_l+YjuKo01N(t?-u=rtj%4j{HBB?}N!
+f{f>fBKnef=ha{k2fkS(b00000NkvXXu0mjf<Xe~_
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/gui/abilities/clown_banana.png b/crawl-ref/source/rltiles/gui/abilities/clown_banana.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..4d751e5c42fad113a925e665f9778cec39c54ec2
+GIT binary patch
+literal 486
+zcmV<C0U7>@P)<h;3K|Lk000e1NJLTq001BW001Be1^@s6b9#F800054Nkl<ZcwWVq
+zu};G<5Qg2VQ&psHNX!hVBLkDg!o<eRQ?Mg3Ah9qp_bJ$zx@BTutoi~S*pP}CDY{e6
+zIy)Ep+}h=nBBzOc|L;Feni%uX3}X6C(`-xlv(`p+L_oYX04Da@ViOUa(Ew|0i2yhq
+zy<w<OQ5@)8QqMqTal$j<3>-+jV*(8vSllz=5~#4?RCE?0F&R%)1@`SH8i1k?Hz(M}
+z1mN7|=_uKU*9#d*)BOJVGLNsuY(8dq`sjR#EgaWE#(52CeD5XTKoQt@BCx;te8Fze
+zk|6b=F)8rL1b2b72vMX>fdh$<xOe>cuD5?rdIMDgA(AOfLNJ>`TmuBSrt7~;an0IE
+zCIBY55yyJ&PcHZk;xsl!Gy#s7#(Hkv-&WY|;`$6*&8#`e1VR&H8pfaz?W}h;AVD(+
+z7EeR<laa_upa$6n!e;}-es%xryyd2lZ9qegi7W%s?CDnHDddo4AP4$4Rg-!JpNyy5
+z=i3>!w1uzh{2c5jUgt%kgA_$mqIBLNeHRq@8j9d)N^2nhGfGeT!=$B#39)AEE+}cD
+cWUaFN0Z>r(DE4I62><{907*qoM6N<$g3j#P^8f$<
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/gui/abilities/clown_car.png b/crawl-ref/source/rltiles/gui/abilities/clown_car.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..fcc0f49ba2caaa3600409075e9555a9a90a2444e
+GIT binary patch
+literal 474
+zcmV<00VV#4P)<h;3K|Lk000e1NJLTq001BW001Be1^@s6b9#F80004@Nkl<ZcwWVq
+zu};G<5QYO{LI~JcI#xnR@CF|G00^=1R*Ve10UJU*K!&^lNC>H8mTm<hR?wN+ob5Z`
+zId#)dikhUk`~RNLuG2JIW+$iLb=^-5f5w=s4he{_41kHXj@%C+ow)#GOpO9y620A6
+zVT0m8GNgfl4U0Ph6W+i`;)w}sU}W*Y#Gbp-G~B`dvDlPf-%Ifsj5i<w;`7NwdaRlD
+zO_7OY7Eox#0WhhlltZil7QcDy#0orI8*4&a2~`C!?en?6Y|oDV&(Zx7iVe&zUu}L6
+zUz}ce6YhQ~><~!fID7kO+V>ax$$@ilvx79CZMvLzJY%??NDSn}p}~g2HD=HQ+Fw2t
+zYKj&&;ZRPV4$08b3@olbw`+hyTnVRr?_)Lp1wctmFa$7HaWFoQ6LaKZ;JbJ|NGkAW
+zg3WJ}aFvL~9qvB07?DjFKX`k0A2@=9)Pad(xRucFQejtwHzm2Hm`hd|W3}ULa<E~f
+z5^~}WWsKL2hafN%i%H^uA|}w_UYV-Ak`c%+CM!5&>p<qrEyXoW)XY_vUnsrHP+3r#
+QasU7T07*qoM6N<$f)fnTo&W#<
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/gui/abilities/clown_cotton_candy.png b/crawl-ref/source/rltiles/gui/abilities/clown_cotton_candy.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..7128e9dab69b65170ecf072b803d5780437c3fc8
+GIT binary patch
+literal 423
+zcmV;Y0a*TtP)<h;3K|Lk000e1NJLTq001BW001Be1^@s6b9#F80004QNkl<ZcwX(7
+zL2iRE5JjCTt0<K?MlO&|<U4fJN;zVsWRp8s-Sh%k<_MKqu}$?UM#eLq83;68^hqcP
+z2>;<3z&Lkj7E*o);W~w%_g>6lL3k?w39_tL6<N6BuuZxU)-3+Pd(X<PSC#vGc_sTE
+z4}14je@KHy@*eV|$A$w)K~8{_v?p*&cx0$VCvbE4^JbJpBcO$=#PAUk-3XK#4)mHX
+z3F$bVe^%pfi=iB}33J$RNy0gIdVe#QgWLrv<aR4uY0lGjr&cW@3b16uOyEXGV7Pz;
+z(~KHsfwZm-1DbJ?5$M%by3(vf+T&Rq0X)}n0)nv_wQ!)8K$R$92{#FVq67nit>Iv)
+zb!mi?NMFgZRLbj^N1Aw)CK=d{Ny)XoGz-?HV+;HA9+(@o3Fqct;BSlo=ItSbxyzl?
+z%#hO=(eRIl@pM^v34TMOm%;VGoD$^RQkdzxFn)*_9>HvuBmhhj2DF^}@eS_K%9Fb>
+RTDAZH002ovPDHLkV1m(ky1W1Y
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/gui/abilities/clown_flower.png b/crawl-ref/source/rltiles/gui/abilities/clown_flower.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..6977d125ef1c68ceafd276a0f312bc80d6751c4f
+GIT binary patch
+literal 493
+zcmV<J0TTX+P)<h;3K|Lk000e1NJLTq001BW001Be1^@s6b9#F80005BNkl<ZcwWVq
+zy-ve05XTK-Dn%-9z}ATY!G<LyRwf>WospeKVPI!68;A|58*e}*KGvc;a^`$FyRo^z
+zPjVHjP5%G;N)zY)nT?Wu2w`R6&wF3gQ33JJ0GRmIDg~lCqZ7RM775_=^fsl!h~hx6
+zq=|vC#HW)Pt`5DgENjktW;&UzPM(*z;Fx`fY{ADEk+X=A$D=*>{<-882Q%M2Vb$#v
+zos3#Uo@4<tunry#L?QRYfT;5`pPO}X&(Zd9Zbj6?GXN32eY_^Fwf)ZaZv2f>>zEnQ
+z14!>a&<b3f#QE64@!`V@E?J^D1sYoPZgKqc)A@ZohO9sqs6RlAI-k%olg+?dae$j~
+z4o&a~Nswno!>j~^CaBe(FgE~{1SP5gxB%~Lgw<TzQxDXVy%CX#WbCAgj#lw(6aFQ|
+z9?(j$e|v_@BKkoYAQO;g-WRm5X}IPw1Q988vAD#g-Q8*!^lvCRKR9*Q^Q-ESYtDe=
+z=IPEvJoW%Qw}%jFGG_rk4aF&FdU<FkKAy`ltbc>4C(+0WW?#vu>l??fr<XGTWKA@p
+jYL)JUC3Ce{Udxs*5-mzBE-Nl-00000NkvXXu0mjf>T%)=
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/gui/abilities/clown_honk.png b/crawl-ref/source/rltiles/gui/abilities/clown_honk.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..4197f417cf4746807d9a9bee751e995002da8799
+GIT binary patch
+literal 469
+zcmV;`0V@89P)<h;3K|Lk000e1NJLTq001BW001Be1^@s6b9#F80004;Nkl<ZcwW_)
+zu};G<5QYO{s*2Q&rDG=s21ewOx8M<Y9v*?WV9d<GfEXCNupxn1i!RBfm-BzNuQ(t+
+zDQcC(_y4{-TTavbF-Ix=wrzJc{DlybIuH^c43LQ*U8#vcXFMQ;P$L17NbguHXz}G@
+zb&v^TTvXDD0VMwMc<weq;)!v%uVl@ai`7_j`oDX*n%qnE1bSb_6Jz&iaV=;BFpW4S
+z(4)KEJ8LT=1#y}a)M1}r@6GAubN7ot4Tj#$#UY>p0tIB@*Y!H`wb}N!^f+r0Ok{vX
+z^gz0ggc*KDMpEYWv&k~#<)fESPFzApbcw9EQ3<$aGL>5V?D}HVdwY0-JwhgACQw`^
+z+6n1pt8Sh6-TgRNn#p0sjSNU&>ThpyS{<kqh@^qvz-2(!-0A@j=00FiLsa6*z#JqE
+zQ0H#8!xra+##yWB|73tSBySc<XHOLMfTt85aiVw?^d|P3jE1vRQg?{w2u=qLeI0Og
+z@6gBODjy;RjJmo9{9iDBCK{*-=QNT3Fd3M`1dN$lhBZypj8&I!w#iFyXX&6800000
+LNkvXXu0mjfN)gj!
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/gui/abilities/clown_juggle.png b/crawl-ref/source/rltiles/gui/abilities/clown_juggle.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..c6073243fba7f15e9c08cf74911050a0839e4ff6
+GIT binary patch
+literal 550
+zcmV+>0@?kEP)<h;3K|Lk000e1NJLTq001BW001Be1^@s6b9#F80005)Nkl<ZcwWVq
+zF-yZh6vr>csTA5xkPd<cC&3SpPvB5G>nJ!lNp}~8j>ScXqTu4<)X7hf4<I-R3JyhZ
+z5LysNEAQHO-d$eay_kglAx(O{y#MdLyj&BdR;-BgPm*L_245V<tPd$LUjhI`p^Zy~
+zB*PQpI4+|Awo-nnfjs7oddmd=`kqQ*9Z%<r)Etd3-uH~@$;N{|7J?XGb09HC<Kfjv
+z)q3Mp#y{hp>K`9TLA1C2keY)r2+a?hcj{(#;D7)G2tWkYhztPNaF98eV|I4wec`3R
+z`2mQi7U~?^T#%6|KfnTn-KdmU0LmO7FiR?XgoM2m0(-z&Y#Q~}d~|!S_tZiJ<JZ%D
+zvvKp7I1BkJUdSAQU><JVYRSY?YoQ+CB<%@Kq9!b&P!ncWpgTBI-F91hcP8Q$&Jmbz
+zoxka^%TGFuR0ZIqm!&ZZzK1gLWt*b_#*gCw*yiicPfpA{5VrYazv;yBAu@a5V|%B_
+zr8n9g&e%A?CahWx0Nhrc$%OQTap`Rb^IlIk$v7}>$4OOyg2-czq9A;85P2IeApR1N
+zX70;}pyFh%1OGLpAULhO3608n1n2&gyx+9^r{YpxL<BOv{w2u&29sZo2h{^rLZo76
+oHDMJHWXvo8sy~XTiiFD1FUKuKyeAo?WdHyG07*qoM6N<$f~qq3k^lez
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/gui/abilities/clown_pie.png b/crawl-ref/source/rltiles/gui/abilities/clown_pie.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..495c61387e5ced80d9b3391d5b93705ceb685c7f
+GIT binary patch
+literal 514
+zcmV+d0{#7oP)<h;3K|Lk000e1NJLTq001BW001Be1^@s6b9#F80005WNkl<ZcwWVq
+zze)r#5XN&Ni02)gC>+Rvjg^S_04c4kd;}3IpTgdE@Bysk>MK)OiP{J@R|<lH|4L=X
+zo%NDTGTB@fe-IWWJKvX?$tA1QKhufn8)Lpp_|sZPbyz^WG5{v#8nK12&gccLb%_Mb
+z;^{583c2FF?jXgiS5nKsJmO178`&n1oSOH#0~~9o+xTqQE65^=!?Q`vA?1&w(QlNA
+zQd=nnumR0ZU4m3`5GL{A{%#!-%p~@Kh1Y~3NcipJ1qbjnxwWRl|7l(-SON(MN}>`p
+zufMXY-alWZ>2d}_;=_kKE4ceNWkVvG0cqu~s0)~oG7;<n6o0;v79avKV$I1Ku*AQn
+zqDYYH-Ixi_0K4)W6V5v!6G^)Op@7Sq@r*Py>luKp(_h~U*T10v0WrC4$(G>$;!sV;
+zXZf{vfLIWdYsTm=VF?pb49@_hY3KM#U5>ADoSz)vdgz$~%%%Ah2V!z1z#9r2#j}SI
+zqzY12l7NA~({L8bLMcM42a-?2wg?(1m4(>q>kPoX-5Ar>B12&Rxz}Xx)|zw6ar=p(
+z*5$qnihK=4ur#?I;7pZ5{xGR%!vq^Mwhc>~C>g6PKR&MRN^gp<>i_@%07*qoM6N<$
+Ef)wNG{Qv*}
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/gui/abilities/clown_whoopee.png b/crawl-ref/source/rltiles/gui/abilities/clown_whoopee.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..31388aa8e8ca1ee525160608266e8f4e6566c87d
+GIT binary patch
+literal 490
+zcmV<G0Tup<P)<h;3K|Lk000e1NJLTq001BW001Be1^@s6b9#F800058Nkl<ZcwWVq
+zF-`+95JeY66$L3Z6(tv-K|TQu4M+%a2E<ViH6;ZSX=pe>M8gGAQc*_=q7C|H?bzd)
+zaW*>(PqHFyHvTWR$LnpHe`ZI^pUq|~3qR+an!|$dRsa&cn)XLnv+x7woW%g76nVQe
+zVZd-uOlc-CaCjh-hys5UUPyR>p~A<biMEFPNW>AaUT_G%`#h~l{9;vZp<KtK$?9Qo
+z<v-JFOgY;Ngisnzg|dpU8Ug8_3*qZ(un^$Fx#3SoCazEm0fdpxi#cZ`n?0>gC|X&4
+zeJ^~I2vu==@S5FM6-Yyu7f)iq{_|!0juXK(8V*zeglD1WN20*8S<692lAsh1qd*pp
+zU?tp>+yiMkUDEWi0!4TiTG1eZzR(^IZ&-<93W{Ox0VH1D-_#zei*Orip()}Th)n0*
+z9H#T;?D)jDO{fb1NYq4_dp40MrU2!GGGc4KCP7H|1}s7jb_9Y%AHrS`cF60Gdv<S#
+zr&K%-=%HlWijX!Ug3qSM<l@w7wH0&WoB$BthNRsLXb&POToO<vdQyKeY3cqhSBLFW
+g+XpNqEc>$M2kyIHV+4n^n*aa+07*qoM6N<$g3vq70ssI2
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/gui/abilities/leprechaun_bribe.png b/crawl-ref/source/rltiles/gui/abilities/leprechaun_bribe.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..4647e4d8b8865e62416d8973f54969a15966ea2c
+GIT binary patch
+literal 459
+zcmV;+0W|)JP)<h;3K|Lk000e1NJLTq001BW001Be1^@s6b9#F80004!Nkl<ZcwWVq
+zJx;?w5QR4pMTAmV6d+Miaf)pz5!}OfpvWC^k044~pMok?q@+L;5iMu}<E(e**Kv|h
+zN)tJLZ)To1;}FiwNYZbb=4S|hF-B2`1jPRhfQf@XQX!->{6UOyhz6t-dgEN-h~hvo
+z(vE>6iz6Kqt$`DX7bbQy=_5Y9tcrYWzrTv_6h;?#fhTYv{_=cV+<UeNZWBcaH8^nq
+zOi`VYXggp5ZoYn>gb+U2%j<d)ZXPOgC)^zv8dnE^`TWY@VP&}H4|4~k+2?q&U^3tl
+zN314P1F87^-L<*3)~7<uKwkOBa?>$T*ZZe|%La5pIv>m-gzC{iDvaQFwvg^&N1#=Y
+zyuEJKu}FDPGmw*3Pl;3Ak#HMGd3>6x)oUDNz%vF8w*e|-X(t8?A^f+`7W$ED83Wvh
+z+ZD`@VG34hIR`Y_EfuyRYANY+45tXy@3iwZnS2rHYeEwT@(_~m3D!J#Do40iCbkm*
+zwGSc~Tqbmd9%ld`O#sr~Cv3)~mSjLQ;Y8CpAHOsqtl6D1A~pa3002ovPDHLkV1h3?
+By#fFL
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/gui/abilities/leprechaun_fools_gold.png b/crawl-ref/source/rltiles/gui/abilities/leprechaun_fools_gold.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..62f50edac20330c9903e89cb52cbd52a9caad426
+GIT binary patch
+literal 569
+zcmV-90>=G`P)<h;3K|Lk000e1NJLTq001BW001Be1^@s6b9#F800062Nkl<ZcwWVq
+zK~4iP3`GlKfvO^PR}R4uX3KqglrDP&?!b1q0e7gn0~IQEQ~h*)<nh>vrxfv|2$3rJ
+zwqrY)+3cUWDe1Ru+g-!HrfG^gCJ^rpfDykMB}YulxS(m8$pKi*mwC<C@k6g4>5V38
+z;t()4PT;rw>wOkoJ^xgVxRoYa;@DJ<!+taHl2Cm9w8?WYMn<G(kXJbZp1Af1=m=Qi
+z$M<z85-9>DaqUqFic0YUDH8bzWWs5W0%6Sr#WRB(&_q4Lks#qLoJ5Qn06dRmVlpqZ
+z5jAmeXIXvrXjoE&BE#f7*FM(~nXF#<x<_Dz72*&+?6xT{m>Za5$zdG_fw)(`W(1@M
+zh=fEYB*6dPG0A-%R%^3?nGw+Kl%bSiw{RLyJ|2sa0i|&L1tSCCtrsq<Dxy{5;Z_0A
+zN5RVQL|Jy@OUb{$+$!KEGQ%TGxRerZ5<=Lz2jHdEaAberx=0H*lTeCVMzBZF7+v?#
+z7VbtsCYyKOR>P5a>olRu$Rlze5bs_v%P?}YrGBy7j*`@C;odXOj6iJ@iUWBcuxzay
+zsbW3B7xQHv@@bCw@3+UU`+P}%IWS*(!mHmC`c)kI5YdgMcFt^SxDop<n{}=4f{ToZ
+zJU;q2!9de80ECSoUXm&5A0~p35fd<-E%gB}I+t+Gy{^j%v5cZb@w|cY00000NkvXX
+Hu0mjf*-QYa
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/gui/abilities/leprechaun_rainbow.png b/crawl-ref/source/rltiles/gui/abilities/leprechaun_rainbow.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..2815c3ce246cbe8c6a40f81fd79b3d386407e96a
+GIT binary patch
+literal 698
+zcmV;r0!96aP)<h;3K|Lk000e1NJLTq001BW001Be1^@s6b9#F80007kNkl<ZcwWVq
+z&ubGw6vtns2Z;%-r-+0SXlX$Tg2%d7MT+zfsK@r?sTYq*(OW?X6vRV<C(nWh5xl0?
+zBD9D?TS^US3yKRHmmY+b@7v5Wv-2YxGpSz)Av?S8`+47)$?g*UXHB^L+wFGZgD(gI
+zr;kxE?*jm0q>rl+Bbm4$2m&7g$kP0-<Q>Ln4rx=W0F2pONP)-zF3DVjV1P?DS0J(k
+z#<1WDX|m8+Ih9M(*2{WvXdN?YC;(x6P^(!@<~r$6QIJ9adE@H3y~~4U3Re_lAOOro
+z$C>fUj5UEOo$#0p;!48_Ak61F9f~%~B#bL}zEGpPtU+wt{6Nv}Ej|vA%4Uz@k%kSz
+z3LwnUbwsJTFm80~wB3580W`XgsYR55M4U#*Y1kl)07~b5^VW^JV*KcxJ`3BFLJ5$y
+z6(V|n!U@`va87}U9p;F4_Qi2#{Cu~r5j>+~J_eA(r*)$4GD9GV^QL2W%D3HeX*xNZ
+zUrds%T9SNS;@{11HM#vVOtylMf8%4iMT;?<hx2hAj-d|fp>FQl!Mgy94fBo2(Y0$u
+zi!q#sG>`<QgU-@qOj7QK^1>5~&WEsgQ4b3mYeD`e)t(1r4b#0WB!Lu=8q$kSUsL?^
+zh~m3{w0<;z>bE_jC*O${c6>BXpVvQfozh~1zbkKkD0MRc#1j4fr3|i3y&V}M-rwLF
+z;v0gGm<E1E!!CGm|DguJ#MiF#chQ@RESQ{sx~er%S~}&ry*Qk3t^uKcF&EI)dlw1-
+z%#A_{yk{lZ_WQ7p>6W^z{9`gs9=UUqa&<Fb(|duJw;_iVPtzJOLHW|)7n8om0b#7^
+g+66u#eAe=-zv@77hCKdDBLDyZ07*qoM6N<$f*butNB{r;
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/gui/backgrounds/Cl.png b/crawl-ref/source/rltiles/gui/backgrounds/Cl.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..c27a6a468845963b1c3de3d2181ce59872f5873e
+GIT binary patch
+literal 296
+zcmV+@0oVSCP)<h;3K|Lk000e1NJLTq001BW001Be1^@s6b9#F80002*Nkl<ZcwX(5
+zNe%=d2t~`j|DEkn2^9;OzS!xFZ|lGVQLn2=@4Z*H_*52i@QOr9U<b<rGV9eUED2b_
+zRwQ77C`dFefdzI031qX&&Lf(Z(YQft?KLN}xwl4+O#)f~UgU`p+PJshRDqT3q6%7Y
+zQcw^40!V<YsY>2EK*)3UcnKg2D~xf%Tfk^?NK;z-r~)G#By%0DIhs5J^#JqNzhE~@
+z71&8yAZob#RU4jd>zE{=fYm_Ln=bwgtLr7<Eg)nzRxorf5mrE!RtsX?4o~!{5YkZD
+ubJe6RQWeOaCpzyIMJg~7{qu*zA<GwdVxSKz*z`*P0000<MNUMnLSTZ65O;V0
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/item/armour/artefact/urand_clown_suit.png b/crawl-ref/source/rltiles/item/armour/artefact/urand_clown_suit.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..2c046c69681ac705454ec5d7ecff93e1e4a6e2c6
+GIT binary patch
+literal 1531
+zcmV<X1qAwuP)<h;3K|Lk000e1NJLTq001BW001Be1^@s6b9#F8000HTNkl<ZcwX(7
+zYiyHM7{`Ba*Il}{yD&DS+t`*(XMk`A35E{?q7for6eEP-Eep{g1SLkq8;LMU3@Va<
+z7l<0oG@|hmf)FkdLZY}ZP;SO8Y=dnu*rn^%-P*q9Ij3*8Lc0yW_{ArAbNaUDod5s%
+zKbLa~|FIeW65kwV-5u>|y8{9OsvgrcG5vM&;kMD5GunOaqnM~R6EJ$}!BIfLICsot
+z^>ybW^NiF&SvR5@BTX>PwMW6@0*@1#x+&PcK!KlLu$LJ}pT@oBj|dsx&MB0=-%M$C
+z0)O2I^4anT(YQFng}^l5J_QrAG<eqlX`Am?U}M}V3S3436_ZiO2xxD>R3sMd_OkV`
+z-wI1ii$}mT*B;Zr&D}7k9Q=XE25r7xT*-DdS|sGXp`uiQZhkOTk;r!G?N#`6{@iBq
+z6_}NyCpUJ%fe#?ZL1+0P+I@Wrtg9~&Az{7ydIrc%w^4DVhx+!AS}viG_jopZ6*Tzt
+zy6yoz&d63E7WmLnh%MahRnp(|hv*AHZEG+tuw^5b;l!Vp>A4+!U>nRO0Y8;d$Wce0
+z&Vil*7M3I`>6^SJ<J<;z8}yIBAr=ACyfhExeYS(-<V1M%1*q}rc)s<k@^+|M-i!U&
+z9Herk3ulsn|Gg60dqQkn=uo*4D-U8TaO&e|>3-P-?nIqNcAN56Y)(g=dMxi7Izlx2
+zLTozVr_rl(U`DQ;6<>C-pd>M7IBq3in(K~f@7wzZGrz7AI{Q(h$BC4urGku7Y9jra
+zrU1oR2@3qGH$+Q^pWm+plnRoJu~fKSftlg#&vU_rHnj=e0hpWxy#c6dQ6wxCRC@H9
+zR5u2hGCqNVOq&9)eIu9r*PHO9*^~<MT`U!b5-=sc%6o}<Rti#zSC;I9=QhFlHYiNf
+zGR`SyTJc!wk58eqdN$jZq>`3msLZc!3~+dL8fhEq>GHO6sU^skhf=w3f}P`+2Y8}V
+zRaT@Y+}a{F39)(~IPJ>&tgj!YcF7lHc(NmLoc{eIRPVn>y)Qm-K#f<fcd%lvp3~iL
+zvj6!4vR|rIDoB60+!ms8rE1R++*mzYx2-S{<JGyC<%eK??qCv~y{QP)HhC%bq%;2I
+zTILt&Bs<+GG1m@u^$j+^-_~VV>n8)309Bx|2v`<bZ9a7nN;06m7m^a--pt6P3Qv*x
+zTy-@-$OK=X$uv)b^7gwY!y(fqWg+!@0oVro0Q3)c99!hfNhhD>eA!Qs?~3FAU%jI~
+z*CYqo^O!5D-Adi(=jU4_1z7fy#{o<Sq|RG`W5X$+B4Ivr5S&RmDXrPzWZbiKi<;C@
+z^$8bSqFdg@>p`m4M`RyrLg*UsCQvzID<;nkc0(OTst@!9bt%ddwj(tI_y<h&2yjzp
+zh)H)PM4=8bA<!QV$q4rW@!r=D1!=k}#yVhvTalT*e;Mn?f5Xn1hsbakD$_$Dc%U?q
+zymX!Qv)=6(3M@IL+ap{CPD-&1uRu{clxD(%YakHPVUT-)^ob$1Z<W6JWV;L++CzN$
+zxJz}z37JvbO8_NK7l8`kZwYby3(3Y4>M&BWf3y|u&d~C=_>r?hbx4VShhHUNXRpav
+zrww<CLD{ZO#-ti}d!z0k@*>i2m*lg`F!pIEw;^Yux&sn4wF=_-%^v-|9KZhX9U*MV
+zb~tw}NT$PJUZGtjWsb|H?g(MK3cM(Z2Slz{u?QH(jxz0iq791EH4(X*<)o?{$X!2M
+zodxnVwQ42AdpUy7HU+un3o#Hx9YWHA!?qOI8}0=Wix&dJSUpvf5L><>D&`ibWv?ts
+z#g$}GG{&a-l=KBjL^*`EE_TW^VQ~hCmTiPiD5l%;hiBnNkMiDFHOa!2-);bMFaHtP
+zA;)r8zmB^Q5@P5|i~C1qq(3IA^%$$Cn&#){hpHei--dx}fKDNB3-D+hyd$&zn!N^i
+h;;3iM`QJuu{{Y@(kz*Wji%kFk002ovPDHLkV1o2?-E{x}
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/item/weapon/artefact/urand_rubber_chicken.png b/crawl-ref/source/rltiles/item/weapon/artefact/urand_rubber_chicken.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..46ebaeeaec3310fd7fb4504b49b04f23e47dc007
+GIT binary patch
+literal 462
+zcmV;<0WtoGP)<h;3K|Lk000e1NJLTq001BW001Be1^@s6b9#F80004%Nkl<ZcwX(7
+zy-EW?6otoNC0R(H#Yz;!Dy?PuJVsu^CXJ1iwU1$AWoct!DF&=Ugro~5Sh{is?{IfA
+zlesrL5)?lO3(02BxqmaW#{5;<2c2qXu|d4LDl3VJy<9H2*mBf%k1a+kv-(&>b@p=@
+zfH)V`(9+!OlS*+adZ0EyqBiQMQ+I`!862wPQ5oQ(q_mu08`B*cn6WSuC`&3!;vOJz
+z;KaJaV8k{XxQ{hs3{?gkzVO>k?fGO-(gWfQV3dm9v#q<s6ZY9Oe#CYeNC<=b%T}`f
+zswv<-kmB*~#q=*e^Jd_?1SxIDPBWlE+yl}KApIbF31W~Su0>B?BJmXXOD~7SxiBJ^
+zMh~Lv010F6G5>xBNEFScNx4sOpO%aq44^M?uVlfAvAGFP9)kZPas1dsJh%|mq931I
+zv2B`5%32BB=_awa^DHzW-UGCi28`qq50+q!+ez)K`QY8WmZfN;kq|wt`X?FMhG764
+zO{a|;5QvZEFoeiCxlD+G34CV9XQG#mA0u_p{O4Ek1*VG4dsp9xi~s-t07*qoM6N<$
+Ef)`26!vFvP
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/mon/sdc/clown.png b/crawl-ref/source/rltiles/mon/sdc/clown.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..0801e3b9be8a700f4ccda35cc18b359a10c26747
+GIT binary patch
+literal 1009
+zcmV<N0}lL&P)<h;3K|Lk000e1NJLTq001BW001Be1^@s6b9#F8000BHNkl<ZcwWs{
+zO-K|`9RKaoLCrC<Kv63KNs&GvN`mUt667Hw@=`%T;33T<qJv6E6dj^3vkp-dK{u&R
+z2B94)J**)bA}Ssd)LaPNb~g2(JMsU|yxBK1Z+Avd{opZg-q-*8_hx|q5&3zA1~pkX
+zF($_4d3j8=Hybv%C+PsaJ)eiQb{NUUct{=-<Ftn6>0R{2K6$U7gTsCcY~eL$?4_o_
+zB=o-v+_+ClyVkh9sDeWQx23X0h<5qu8f=XV4h6{FWDQPk=f?ePXgKGuln=Zf7_3ga
+zTJ$B?n(<9SzgUY{&kw{Z_i*1<c8y`M6=3(1z_NOW&b@cS&}v_M?Rfe&Jtp^qgi3;^
+z3f!nUQH5TNL2I=V%|a*?g3<k$->9FTSLo;M%t`35e&%`BgV_DQhhP{62F9nj8H+#d
+zYLG!|DX+2}=<5OZfg~KcJAkDr9BjVNPw~zrxpA|-#ZNeUPpr1R;6n7{7>>23Fnj71
+zv;*6Kq8uQcHtKHaPOM6tIXt_9v6%!$TFM>gXM&xCT!Q;Y9qWYf<YGKMJ{bp6mc*2S
+z*+dF4J;n2FkzDL6U6WJO9#DCL6e8h?v+qso=a<c86@@@_4zZqQer;^+xA&K5Va(~N
+zz+UjBVuE(_o-H7B`v`ETo|Pz$JVISlA7Z+}t?NQTMpyfWAS=2%($-VrRP}>HK}u+5
+zK74K5#80xGyiiqUD?{;e+^jNunNY58wq8b24hxeZyg=hrs>Bu1hu3I{QVA~;R`zl1
+z1t!bOp|wSXa5mR?@Excr;ZQuOKF(ffd}rSqq0ZChbzb*I_YH|R2gVOWz7GhbgoEj7
+zo6J(|?!cANPn`L~v#YW&Rw77F*fnF7q3fd}$-*n9r=6tIaSNze0=DL&v>=SZnH80#
+z?5$AkRpELiBdV`s>&7FcT*8%cq<D*DRK%JDXQX501hHZU8a0fzZzdbgFXQF)XKeY<
+zXY>A`Fj&=)QJ@=29>~h!B%E>pz@-l@_%-l?OK-ghL`3e=lX-z?m`G^7Sc?K_DT0!%
+zr-=WT1_${B!deu7ak<CAhyua`RQE?a{{#{&pj1Hq2~qxNoWEfoK=EHl==_vJ;d_P!
+z<&O!~z8fVIap-X!+I$X(2e>~8V2im@2q$F-sxvC4%^w~4Y|mXl8;c`*xhWyyZ$TC;
+z<$w|vqdGFy@kON4T7{B{5#{*YuH9<MF39BO_#&c-Ah7NQ!EpQx`c>?vbq^K$DdD*n
+fEC|}p2G!nw5V_u7gy+V^00000NkvXXu0mjfK`Q3x
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/mon/sdc/clown_car.png b/crawl-ref/source/rltiles/mon/sdc/clown_car.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..cf361d644c2cd4881dcd6afaf810f09cf8c90c40
+GIT binary patch
+literal 500
+zcmV<Q0So?#P)<h;3K|Lk000e1NJLTq001BW001Be1^@s6b9#F80005INkl<ZcwX(6
+zEl&h75Qe)1Mfh@SPF})C0D&R|aRNoi1&76eKoNcjK_TE5;0Qq?P7s1Z0O2D+o>>PR
+z!7iB#Q>L@icA6uHxhFZXd!3oLZ#(T8Gho1ge<st`A03%2wPQcO-qd-AHA$iPYptdk
+z+NIt$rB=jHEGrc6Y^|Ambs;v?0%Em}1+Ahp-#oi=1hi%*>~rJk-TCiyW97$*wp|Vs
+z#GQ#cz-e8~ImH1G1Mg#WZf8yTyj)Uuk_AwTsrgt<hq1*+lTBY|)P-aLjr9kcG=I7O
+zT?X=A0*Xo-QxpIeg*FjibN)=hT)uox8{!~M%Y}*}JP))d{70RzU69)Ay-+9J;W$8h
+zy|}#VrG}cW1O1$Rem-uB=7)75xeNXpuK-Y*iY5kTPw@)i11Y{jzL=1(;B5%IRcfh_
+zIK+u<`fpOP4QVhZc1CDoy=}-jI6Ahk_IG!ZwuCm;xsK^^NfRI_!si0cJ`~GOLT3|7
+zm&NwdVP)n}NcwT4SY9LgNp^CxS4k`h#RH8FmSQ=THpJw7&GFe+oLZX_D}IuNuHujY
+q$pwlO8~rB41hK*#I*HWSzVZ#|pwnK0swf2j0000<MNUMnLSTXb`q~Hp
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/mon/sdc/leprechaun.png b/crawl-ref/source/rltiles/mon/sdc/leprechaun.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..352f61cace2b5ff854017789d7718cf8229ea937
+GIT binary patch
+literal 832
+zcmV-G1Hb%<P)<h;3K|Lk000e1NJLTq001BW001Be1^@s6b9#F80009ANkl<ZcwVhm
+z&ubGw6n<Ncnl#lIwWifrv1mb(wjKl#L<zOc!9zra>ZRTVFFkk`ym%;re?fBzf<NfN
+zL#?PqP=r!wYY5a<F>Q&lY8sMlq752(Z!_a$V|HgkKUijG_RV|W`{vEeYR~}OE>HRJ
+zgVTKG#S<a8*L4T<LRM3C*Q7dOv!TowfeJ7pU!U)Q{pWvDw-E)D2#A5jB|v;0e9OgA
+zA)-uR`}KCqRrocUQX-&S0~la>BS-D4jy`(CF;yrLFiRWkJ5v)+MSjFqRmK<~5QB33
+znj2twiKgRwAf_t^M<^*^-T{z%0l~IKo`YDVvQSb01MD0+NWKHn6^O%}@gCEGjYAa5
+zD$5|f3s`VZ=l})vx_86OrEz-ieH@02z6KksMJU8Gkc+NJFNYKXF*pYHIrmm6oGyOn
+z{q(1l5((uRzyK^@)bR)s-xer)2Hz3ubHWT;1;p%8Vgv?Re)ka^t<D;U+ghD9OMyPH
+zE?6s0QdVH`#%s#BIpBrTYO(6UZ)RXnyf4I7mO#0}m<o?&k4Rj32J7(*B>I=R3d!43
+z^bPG$1y{gJeGJZ8c4^5FD3`}Z$nN;V0d8;3a3FV%f{9=@Z2am-m_MO#q(&jzCBTgE
+zLC0>Fha9ZG@qzzTCwGRmfMW=>L4{;tdl0dVSa4Eh!Vii5NjRD6q5f>|2O0xNSCJ6s
+z)I&W2nid(RVqs2L6*ET|e5!qxx;-<;0KnKG2(zsftQ4T_q8GAt=MR-G(^+7y1Chkb
+z@v(*pRDtb?U4xyFPvs#ypMibd%>ZWs(i2ItZMkp=@=uqTttN9P*cPD~TUs1^D79v+
+z`R{zmGD|Bc6WHT1_V*v%2<jj8@b^ZbOhC-|M>a$KCbyvqYgJ%-7YM+UQOb9vaHV`p
+z8CAef$M^F|=)QFyhuM6qZ<|{K{|Qb+w8*fOI%de$0MF14!LAONyL%JOs&2h{kRc!|
+zFIPc@gza5`K-m|*{QK>)!js8q`h2vl`nRnfWQ$Og({7H6E&K(!(Qj45s`+>T0000<
+KMNUMnLSTZEXnG3(
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/player/base/leprechaun_f.png b/crawl-ref/source/rltiles/player/base/leprechaun_f.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..add688ed18944ca0bdf782425d5e291f3d9a5ea3
+GIT binary patch
+literal 734
+zcmV<40wMj0P)<h;3K|Lk000e1NJLTq001BW001Be1^@s6b9#F80007|Nkl<ZcwX&S
+zJ!lj`6#iBsL6b9KlP35REHpMJ*yw?ch^cG@yELX#6hg$pPJ&&)!yqUKHYpN>Af&Of
+zNh=tIoQ0xI?v#KeN5rT_AS3VFnRQ+F=H_{%^MhfB`Fn5P``(+kz<+cG1F-!w_GotY
+z?(a9!>>gv57a+|kk(&>KN&&&End=lt!HqiG%Jc-s?3@Z+s?`8SDyO-n`KE@?8=LHZ
+zSX<{enR}!<Ql-GwkIkr58K(>4W-sCkWm=#d9Re_qQe~WLG#aQ~-~`mnr^E$7(g)PS
+zJB2ZeRkJcZ(NQF*%;nfGUrRjt|JcwVPTqdt=2d5^7N_jDB+Mc{mGB|DbW4VV&kbIf
+z4ZY_2SHy#TNi^8Ld?hN%Bf}~sR8b%|q(Hf?wSw!%NC>G#s0EmKT<kwS7vtOZ_f*!}
+z&oAs(U-#kQKtHV$>Wc6%Y}9FDA=}lZCI#Mqw=Wfb?fG^}M6psRd<wYmN^YMyRFn|m
+za?_`)!xVmbW}Y%#b~KAs@+Q*?(Mkb{afTWX%G};D+zE1Di%67{F;Up<cW*_J25m`L
+zd%wzkHqM1J=Eln@%ysnu*umD2@Sz){7q8&O=&T44B_u%wd7-TWMG59^Z3j0`B*YU4
+z3B?ryzeQ3B`XF&dOZcL|nJmA?Y&^L`Gv7PgoeK9bztuT}kAx!lFX6TTVG1to?ZNQ_
+zN3rzwBXIZ#M6rSjspy;(ZC&8Q!!uKyK0i6;UFSo19@r)56|glx9+D;9`>>l}4e)Go
+zEMEg~%q%bD$J;_<0TR&Vg+esye^kjK(2=l(`5pLDDqls71qca0oA<LJ8p#;LQ3;g-
+zUh`XMUP28*3s4rRLe$V-wh#;OWt7{y9}pj8jjYW)$6f?iM440C?a{2oFB}eFXC?f9
+QCjbBd07*qoM6N<$f}_(>kpKVy
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/player/base/leprechaun_m.png b/crawl-ref/source/rltiles/player/base/leprechaun_m.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..73561070e73bc53db11b59b93bada1faa43d6bb2
+GIT binary patch
+literal 650
+zcmV;50(Jd~P)<h;3K|Lk000e1NJLTq001BW001Be1^@s6b9#F80006}Nkl<ZcwX&R
+zJxc>Y5S>V>7(qk?gPKZHC5;f$2o}Lw)J7{yu@J!`{sXZHgcO4Q02@)#q_Yq#HH`rw
+zT1XO65DU>HO~jL#+^(BV?rtZNLh!+Hd$+eUZ{K|E0sP~4umI@l83UY^!N9PEm%YZa
+za%s5P-@-?Fr_CFIMF4S~*(8Tn;e?)}k+39T&#~ZVeGLGSM4Xls&oAZD{M9XuTXP32
+zlPm>ljW^#=V!gF<-vmUHb2Q$KFVG$5@EZ;T76F8CP_!Nas+E=+I9BF3U=zUj@2w=I
+z?3e=>0({p?MX=<e<jbYy28*S#Ohi(mREAh8i$i0(#viKAyE&%3h=kcBObN8@944n)
+zD%d%oKXa5|mmwOD>RDE;bf{tq69we%#m?;RN4S4}h3WB8x-VyrLF9<33dU8S7^GN>
+zm@m!G(illl_ATz1Zl2&qfDRfp>vbThvx`DkhiZ#<D^Di^>Os>Xr&<N50LqV-4WFul
+zeqiZvO+sN*F-|y~AAz8M5CFdDxwbk3ckd4XnIH3lq!&D^z-}xQUSaI1@dBa1n6!<~
+zKbm#bmoJve(h=<zLWC0mlu?}f9hFl1tP=?V&AAMPos^Dtypj+N=*}%H!Hs;ANQet@
+zR1CrC_8M(klf9cA3C|Gd!0e_n%onKc5lBjuCKtwipkL^T0A{$ody-d4R5myST$>U?
+zYd%Kc5a<j39s!3_uC4uYV5)#;`~|pqU_zkdf573NPpZHnVbq9FcKtwdf;gVV|A7}w
+k{)qJU>a|8~#a`dSHy8pF<SUwb%>V!Z07*qoM6N<$f=SRMJOBUy
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/player/beard/leprechaun.png b/crawl-ref/source/rltiles/player/beard/leprechaun.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..ca32537175ac8b697da370fd4aaecc2e89708f8d
+GIT binary patch
+literal 169
+zcmeAS@N?(olHy`uVBq!ia0y~yU{C;I4mJh`hT^KKFANL}1)eUBAr*1S2@<S}6Ev9Q
+z^cw%acy~<AjVD3LP0(tG(9z~3#S=vnBrF?r*c%u&wLXdBV@k1fNWUq*;o1N0J^z{w
+zI(UVZMGYpcVq}}pESvIkdcOP#v+f**B9@(<`64|{fd*V|2Q@&Zi}W-(GBbo^$mqRa
+Tnk~z~z`)??>gTe~DWM4fSeZ4i
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/player/body/clown_suit.png b/crawl-ref/source/rltiles/player/body/clown_suit.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..e24b04e896cf002187d170350f559f03d748751b
+GIT binary patch
+literal 620
+zcmV-y0+aoTP)<h;3K|Lk000e1NJLTq001BW001Be1^@s6b9#F80006rNkl<ZcwS>*
+z7zLwX6pRA$z<&k?FopqiKGA@QXq8a#9|XQV0MQ8Bq5S{f9w0l4`T%M<m;zabizdZp
+zMq(9zidz4l*F=_qL5PEafeE3lT}qMRFOroPpZ#ID@$?hJl`0vc%qBSs818&vVE6~M
+z@!x-jXP^Ety!`wR?2j53P6mA`7GnJb21L0M?)!H?Ai7ip7#L2yV0gKw0L;y)J_ff`
+zf|rTm#pi!ShXPR{z+2Z1w}7$5hJnE%4eSVUmkA7^c}E#ue*O=}YvTDx@;wL;<ADDR
+z+a@u<eGdvYjbo6g06Bse5{QR$_`x*D_n=VFkOn)3V1gv*fd74GP<@XKggC&KAp=+_
+zfW(orDlS0K0brlM`vD1hXqo{#%1i<r6_d5xz@d<{?hDKg#wkHOV0P%D&p0iHD<-G{
+z5sWak|Nq~xVqiEmn}OlYcZOUA4F+*uCWc)%f5V~yt`2H8UONbf0L0g*hD>S#Th1WD
+z$sonY1kU?d0H!`HfV51D13=ONq%0s65EBB(;Q#-cBam|7-4BMjeyt2*CMjTfkRxoT
+zd;~EGrhH^TsskWJu~#10jN}bf49`!`0cSmO0eKEUDi=V-FsKkB7m)4%5P%iQP#RVk
+z9m=LnNeBb~|7Yz%DG^}+76PDrPii_KF9c%B;Fg2p|NW=WV49q$AjturKYWISz@#P!
+z8&n@a0nBocV@LrcIRGX8u~<w_8o*mj;sLmlJ-OzMU;qG{o&QEfr>Ro_0000<MNUMn
+GLSTZJ1ppoZ
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/player/body/leprechaun_coat.png b/crawl-ref/source/rltiles/player/body/leprechaun_coat.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..87d5f53b50d99deb1ccfc1eebe3c5a9f4651951e
+GIT binary patch
+literal 576
+zcmV-G0>Ax<P)<h;3K|Lk000e1NJLTq001BW001Be1^@s6b9#F800069Nkl<ZcwX(6
+zJ4*vW5XZ+ygv3+N_#pTM6$=ql1+7#pOk=5Fmk;2F5I=;yskOAx!a@)f8wCl75AYR&
+zkMl4uFlgjI=N^}n+}#E(g!{pg&ED?(XJ&6EA@cF@`Hv_ewTvNrw}1arzJ(#qPT0T8
+zir2{;fLLpykB_Kxy>y#6;`u;wlJva?p1&pUDOb=v+x5Irh(j2JmG%nXwcIPcKNhKQ
+zrb#)`=p_SIaR^6(ofXG2#b?7IrJXW(k|3famAz!5-irfPGS_Jq1j)b_rJgQ0dO>8U
+zN6Mt@6<DK3iUCCK4zDQC9sD8I)E$(%3h4}7uIzKf&EsJzJr*klp2_0q0HV(obbj$f
+z^dPmgL-{j}QuB9a7H-y#`5E>h3!(8aszH=(Ra`SLwi!1M+arv>&9ayku?OoT>(j0Y
+zadiL@VZg8wQrTesAVU39!=`b(3s?i#gADx&)w<r`YOI_;h?K`R<2*3OS}ontu@9h*
+zMbEd+K`b4m<DOHVM^8qH$fyutKj)MU*DHXrY7He(T4dX}Z+l5PowMSp6Mo+<S47+L
+zFlEzO($6*OnrJ4PA<FFD@Sc{10m^RQit2IgF~Btgb{bj&=2H5V8!vriOEtf9(hhW}
+zVHW$$8KV6gsyVL(X$Pzkzv!BgM#adA_>{rZJqfJ;f}HU3E9m3nBlrTyr2CZn=uzGP
+O0000<MNUMnLSTZ3Uk;xD
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/player/boots/clown_shoes.png b/crawl-ref/source/rltiles/player/boots/clown_shoes.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..9d455ea39e60d34325e537099f900a9044205a09
+GIT binary patch
+literal 204
+zcmeAS@N?(olHy`uVBq!ia0y~yU{C;I4mJh`hT^KKFANL}lRaG=Ln`8u6C_v{Cy4Yk
+z1sZU<9n^qw7P3_AVENZ<pl2>T={TFjM$Si@o_w~{-B1*_IGZPaU#-JM?n})&{k#ia
+zGcxk9H}LFIR&F*<3YlkfFiU`A!s6+iH`Qh^KGLg7=;3XUY1eHzah02&(P^DK`w2zI
+z&bSJWhDYov8iowEQW_V#g;<YBv}p5ASS`+Q=}7#&!x;s)85kHCJYD@<);T3K0RY2<
+BL%#q3
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/player/hair/clown_wig.png b/crawl-ref/source/rltiles/player/hair/clown_wig.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..d88e9e0389cccdec8b8241f4d89e311bf013343f
+GIT binary patch
+literal 261
+zcmV+g0s8)lP)<h;3K|Lk000e1NJLTq001BW001Be1^@s6b9#F80002YNkl<ZcwS>*
+z7%G5=OW;2YgWL>a!`u#IqpKkXun?mNWbo$(9=KB81_m%6M1urjY;-kWzI|XMWIjO!
+zaLdg?7#L2iL2|?w2ABoJsKEu82)PgrkSxauh*5(Eh<5-M@INaGo({+bcpZQev`By#
+z8vHN!Tw-{krUQ;^kQf+%q6!K?X#zR1Vgp1aLR>*Baq9|Z8X_?oD2f7V0K5)B30f$C
+z1wXpwq^Ly(1hXLsAjc!2yiJPQQ7{Td!6+C7qhJ(_f>AIE1_b~BA|_(~bAf0#00000
+LNkvXXu0mjff)i6K
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/player/hair/leprechaun_hat.png b/crawl-ref/source/rltiles/player/hair/leprechaun_hat.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..31be1ec81fd3b515a6d0617ee4ba9125de4fb2b0
+GIT binary patch
+literal 197
+zcmeAS@N?(olHy`uVBq!ia0y~yU{C;I4mJh`hT^KKFANL}J)SO(Ar*1SDGJOV3ON6S
+zM<lXdm&|x^<ih%Uhdw;L&F&V|o2(Sdyp{2!9vfo-#{rp7Mds|yJ6`h}OrIm5aFX$a
+zn6f(~hfRkC8^27DjMFCO8^TLI96NNL^}I(B!$}4aF8-jDf6DD_W`;=z8`PaPF>HFD
+v$T0hch6L;41d*PmKm#tfgAk4YGlTgO^`*-#8+S7>Ffe$!`njxgN@xNA;KM+|
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/rltiles/player/hand1/artefact/rubber_chicken.png b/crawl-ref/source/rltiles/player/hand1/artefact/rubber_chicken.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..f2002783ff8a8071ebf6e63af7c1ee3bd4e40345
+GIT binary patch
+literal 290
+zcmV+-0p0$IP)<h;3K|Lk000e1NJLTq001BW001Be1^@s6b9#F80002#Nkl<ZcwS>*
+z7>t02OW;2U)5C2n=$3#i{@lO=7UpeW`2XeG2S!>tgo&1h69Z5jfb4q^0EGm-q5=*;
+z7XH6s1;+HS95V#YX~7)>V$<3Ya0h^cA7r_78cNjdZDpdVBM2r!GfxegIs)tf6yHCc
+zMNHzQ8Xy<~v<C1(1|AA%;MDdT49?a67-&@>!9xIK0k6?D6zgeiIaV;B<-kCI0Z)X3
+zuq0GJ%7C00@5so|xg@-44Xy)_0WBSY(%3++j(HotfGt;f@`PsP00sbO!!8+kRZQ#J
+o5NBC15Lt2*jDk@x3PvUX0R9zhhK$G_ivR!s07*qoM6N<$f)MF#?f?J)
+
+literal 0
+HcmV?d00001
+
+diff --git a/crawl-ref/source/sdc-funhouse.cc b/crawl-ref/source/sdc-funhouse.cc
+new file mode 100644
+index 0000000..2b1d9bd
+--- /dev/null
++++ b/crawl-ref/source/sdc-funhouse.cc
+@@ -0,0 +1,702 @@
++/**
++ * @file
++ * @brief Super Dungeon Crawl: the Clown background and the Leprechaun
++ *        species.
++ *
++ * Clown (background): a bag of slapstick tricks, all used from the
++ * ability menu (a) and all powered by Evocations:
++ *   Honk Nose, Throw Pie, Squirting Flower, Banana Peel, Juggle,
++ *   Cotton Candy Gun, Whoopee Cushion, Clown Car.
++ *   Starts with the Rubber Chicken (a squeaking club) and a Clown Suit.
++ *   Big shoes: one pip less stealth.
++ *
++ * Leprechaun (species): tiny, lucky and greedy.
++ *   Pot of Gold: gold heals you; arriving on a level reveals its gold.
++ *   Fey Luck: a chance for attacks and bolts to miss you outright.
++ *   Jingling Pockets: lots of gold makes you noisy.
++ *   Abilities: Fool's Gold, Bribe, Rainbow Leap.
++**/
++
++#include "AppHdr.h"
++
++#include "sdc-funhouse.h"
++
++#include "ability.h"
++#include "act-iter.h"
++#include "artefact.h"
++#include "beam.h"
++#include "cloud.h"
++#include "colour.h"
++#include "coordit.h"
++#include "directn.h"
++#include "english.h"
++#include "env.h"
++#include "item-name.h"
++#include "item-prop.h"
++#include "items.h"
++#include "map-knowledge.h"
++#include "message.h"
++#include "mgen-data.h"
++#include "mon-behv.h"
++#include "mon-death.h"
++#include "mon-ench.h"
++#include "mon-place.h"
++#include "mon-util.h"
++#include "monster.h"
++#include "mutation.h"
++#include "player.h"
++#include "prompt.h"
++#include "random.h"
++#include "shout.h"
++#include "spl-transloc.h"
++#include "stringutil.h"
++#include "terrain.h"
++#include "traps.h"
++#include "view.h"
++#include "viewchar.h"
++
++// ---------------------------------------------------------------------------
++// helpers
++
++static bool _is_clown()
++{
++    return you.char_class == JOB_CLOWN;
++}
++
++static bool _is_leprechaun()
++{
++    return you.species == SP_LEPRECHAUN;
++}
++
++/// Power for clown tricks: grows with Evocations and experience.
++int sdc_clown_power()
++{
++    return 10 + you.experience_level * 2 + you.skill(SK_EVOCATIONS, 4);
++}
++
++static int _lep_power()
++{
++    return 20 + you.experience_level * 4;
++}
++
++static bool _hostile_target(const monster *mon)
++{
++    return mon && mon->alive() && !mon->wont_attack()
++           && !mon->is_firewood() && !mons_is_projectile(*mon)
++           && you.can_see(*mon);
++}
++
++static vector<monster*> _visible_hostiles(int range = LOS_RADIUS)
++{
++    vector<monster*> out;
++    for (monster_near_iterator mi(you.pos(), LOS_NO_TRANS); mi; ++mi)
++        if (_hostile_target(*mi) && grid_distance(you.pos(), mi->pos()) <= range)
++            out.push_back(*mi);
++    return out;
++}
++
++/// Fire a slapstick projectile. Returns the monster it struck first if that
++/// monster survived; *hit says whether it struck anything at all.
++static monster* _lob(const coord_def &target, int range, const char *name,
++                     colour_t colour, dice_def damage,
++                     beam_type flavour = BEAM_MMISSILE,
++                     const char *hit_verb = "", bool *hit = nullptr)
++{
++    // who stands where before the throw, so a kill still counts as a hit
++    map<coord_def, mid_t> before;
++    for (monster_near_iterator mi(you.pos(), LOS_NO_TRANS); mi; ++mi)
++        before[mi->pos()] = mi->mid;
++
++    bolt b;
++    b.set_agent(&you);
++    b.source      = you.pos();
++    b.target      = target;
++    b.range       = range;
++    b.name        = name;
++    b.glyph       = dchar_glyph(DCHAR_FIRED_MISSILE);
++    b.colour      = colour;
++    b.flavour     = flavour;
++    b.real_flavour = flavour;
++    b.damage      = damage;
++    b.hit         = AUTOMATIC_HIT;
++    b.thrower     = KILL_YOU_MISSILE;
++    b.hit_verb    = hit_verb;
++    b.aimed_at_spot = false;
++    b.fire();
++
++    if (hit)
++        *hit = false;
++    for (const coord_def &c : b.path_taken)
++    {
++        if (c == you.pos())
++            continue;
++        auto it = before.find(c);
++        if (it == before.end())
++            continue;
++        if (hit)
++            *hit = true;
++        monster *mon = monster_by_mid(it->second);
++        return mon && mon->alive() ? mon : nullptr;
++    }
++    return nullptr;
++}
++
++// ---------------------------------------------------------------------------
++// Clown tricks
++
++static spret _honk(bool fail)
++{
++    fail_check();
++    mpr("You squeeze your nose. <white>HONK!</white>");
++    noisy(12, you.pos());
++    const int pow = sdc_clown_power();
++    for (adjacent_iterator ai(you.pos()); ai; ++ai)
++    {
++        monster *mon = monster_at(*ai);
++        if (!_hostile_target(mon))
++            continue;
++        if (mon->check_willpower(&you, pow * 2) > 0)
++        {
++            simple_monster_message(*mon, " is not amused.");
++            continue;
++        }
++        simple_monster_message(*mon, " jumps out of its skin!");
++        mon->knockback(you, 1 + (pow > 40), 100, "honk");
++    }
++    return spret::success;
++}
++
++static spret _throw_pie(bool fail, dist *target)
++{
++    fail_check();
++    const int pow = sdc_clown_power();
++    bool hit = false;
++    monster *mon = _lob(target->target, 6, "cream pie", WHITE,
++                        dice_def(2, 2 + pow / 12), BEAM_MMISSILE, "splats",
++                        &hit);
++    if (!hit)
++    {
++        mpr("Your pie flies off and lands with a sad splat.");
++        return spret::success;
++    }
++    if (!mon)
++        return spret::success;
++    if (mons_class_flag(mon->type, M_UNBLINDABLE) || mon->has_ench(ENCH_BLIND))
++    {
++        simple_monster_message(*mon, " licks off some cream.");
++        return spret::success;
++    }
++    simple_monster_message(*mon, " is blinded by cream pie!");
++    mon->add_ench(mon_enchant(ENCH_BLIND, &you,
++                              random_range(3, 5 + pow / 15) * BASELINE_DELAY));
++    behaviour_event(mon, ME_EVAL);
++    return spret::success;
++}
++
++static spret _squirting_flower(bool fail, dist *target)
++{
++    fail_check();
++    mpr("You lean in... and your flower squirts!");
++    const int pow = sdc_clown_power();
++    monster *mon = _lob(target->target, 3, "jet of water", LIGHTBLUE,
++                        dice_def(1, 3 + pow / 15), BEAM_WATER, "soaks");
++    if (mon && mon->alive())
++        mon->knockback(you, 2, 100, "squirt");
++    return spret::success;
++}
++
++static spret _banana_peel(bool fail)
++{
++    const coord_def c = you.pos();
++    if (env.grid(c) != DNGN_FLOOR)
++    {
++        mpr("You need to stand on plain floor to drop a banana peel.");
++        return spret::abort;
++    }
++    fail_check();
++    dungeon_terrain_changed(c, DNGN_TRAP_BANANA_PEEL);
++    mpr("You drop a banana peel behind you. Whoever follows is in for a surprise.");
++    return spret::success;
++}
++
++static spret _juggle(bool fail)
++{
++    vector<monster*> targets = _visible_hostiles(6);
++    if (targets.empty())
++    {
++        mpr("You juggle a little for nobody in particular.");
++        return spret::abort;
++    }
++    fail_check();
++    shuffle_array(targets);
++    if (targets.size() > 3)
++        targets.resize(3);
++    mpr("You juggle three pins... and let them fly!");
++    const int pow = sdc_clown_power();
++    // three pins, shared round the targets
++    for (int i = 0; i < 3; ++i)
++    {
++        monster *t = targets[i % targets.size()];
++        if (!t->alive())
++            continue;
++        _lob(t->pos(), 7, "juggling pin", random_choose(LIGHTRED, YELLOW,
++                                                        LIGHTGREEN),
++             dice_def(1, 5 + pow / 6));
++    }
++    return spret::success;
++}
++
++static spret _cotton_candy(bool fail, dist *target)
++{
++    fail_check();
++    const int pow = sdc_clown_power();
++    monster *mon = _lob(target->target, 7, "glob of cotton candy",
++                        LIGHTMAGENTA, dice_def(1, 2 + pow / 12),
++                        BEAM_MMISSILE, "engulfs");
++    if (!mon || !mon->alive())
++        return spret::success;
++    if (mon->is_insubstantial() || mon->is_amorphous())
++    {
++        simple_monster_message(*mon, " oozes free of the candy floss.");
++        return spret::success;
++    }
++    if (mon->trap_in_web())
++        simple_monster_message(*mon, " is wrapped in a sticky cocoon of cotton candy!");
++    return spret::success;
++}
++
++static spret _whoopee_cushion(bool fail)
++{
++    fail_check();
++    mpr("You sit down hard on a whoopee cushion. <lightmagenta>PFFFBBBTTTT!</lightmagenta>");
++    noisy(20, you.pos());
++    const int pow = sdc_clown_power();
++    for (monster *mon : _visible_hostiles())
++    {
++        if (mons_intel(*mon) < I_ANIMAL || !mon->can_feel_fear(true))
++            continue;
++        if (mon->check_willpower(&you, pow * 3 / 2) > 0)
++        {
++            simple_monster_message(*mon, " smirks.");
++            continue;
++        }
++        simple_monster_message(*mon, mons_intel(*mon) >= I_HUMAN
++                                     ? " flees in embarrassment!"
++                                     : " bolts in disgust!");
++        mon->add_ench(mon_enchant(ENCH_FEAR, &you,
++                                  random_range(4, 7 + pow / 12) * BASELINE_DELAY));
++        behaviour_event(mon, ME_SCARE, &you);
++    }
++    return spret::success;
++}
++
++static spret _clown_car(bool fail)
++{
++    fail_check();
++    const vector<monster*> foes = _visible_hostiles();
++    if (foes.empty())
++    {
++        mpr("You squeeze into your tiny clown car and zoom off! <yellow>HONK HONK!</yellow>");
++        you.set_duration(DUR_SWIFTNESS, 25 + random2(sdc_clown_power() / 2), 60);
++        you.attribute[ATTR_SWIFTNESS] = you.duration[DUR_SWIFTNESS];
++        noisy(8, you.pos());
++        return spret::success;
++    }
++
++    mpr("<yellow>HONK HONK!</yellow> A tiny clown car screeches up beside you...");
++    noisy(15, you.pos());
++
++    mgen_data car(MONS_CLOWN_CAR, BEH_FRIENDLY, you.pos(), MHITYOU, MG_FORCE_BEH);
++    car.set_summoned(&you, 0, 25);
++    car.hd = 1;
++    monster *carm = create_monster(car, false);
++
++    const int n = 2 + you.experience_level / 7 + (sdc_clown_power() > 60);
++    int made = 0;
++    for (int i = 0; i < n; ++i)
++    {
++        mgen_data mg(MONS_CLOWN, BEH_FRIENDLY,
++                     carm ? carm->pos() : you.pos(), MHITYOU, MG_AUTOFOE);
++        mg.set_summoned(&you, 0, summ_dur(3));
++        mg.hd = 3 + you.experience_level / 2;
++        if (create_monster(mg, false))
++            ++made;
++    }
++    if (made == 0)
++        mpr("...but there's no room for anyone to get out.");
++    else if (made == 1)
++        mpr("...and a clown tumbles out, ready to brawl!");
++    else
++        mprf("...and %s clowns pile out of it, ready to brawl!",
++             number_in_words(made).c_str());
++    return spret::success;
++}
++
++// ---------------------------------------------------------------------------
++// Leprechaun tricks
++
++int sdc_fools_gold_cost()
++{
++    return 10 + you.experience_level * 3;
++}
++
++static int _bribe_cost(const monster &mon)
++{
++    int cost = 15 * mon.get_hit_dice() + mon.get_hit_dice() * mon.get_hit_dice();
++    if (mons_is_unique(mon.type))
++        cost *= 3;
++    return cost;
++}
++
++static spret _fools_gold(bool fail)
++{
++    const int cost = sdc_fools_gold_cost();
++    if (you.gold < cost)
++    {
++        mprf("You need %d gold to make a convincing shower of coins.", cost);
++        return spret::abort;
++    }
++    fail_check();
++    you.del_gold(cost);
++    mprf("You fling a shower of glittering coins into the air! (%d gold)", cost);
++    flash_view_delay(UA_PLAYER, YELLOW, 120);
++    int caught = 0;
++    for (monster *mon : _visible_hostiles())
++    {
++        if (mons_intel(*mon) < I_HUMAN)
++            continue;
++        if (mon->check_willpower(&you, _lep_power()) > 0)
++        {
++            simple_monster_message(*mon, " isn't fooled.");
++            continue;
++        }
++        simple_monster_message(*mon, " scrambles after the gold!");
++        mon->add_ench(mon_enchant(ENCH_PARALYSIS, &you,
++                                  random_range(2, 4) * BASELINE_DELAY));
++        ++caught;
++    }
++    if (!caught)
++        mpr("Nobody here seems interested in money.");
++    return spret::success;
++}
++
++static spret _bribe(bool fail, dist *target)
++{
++    monster *mon = monster_at(target->target);
++    if (!mon || !you.can_see(*mon) || mon->wont_attack())
++    {
++        mpr("There's nobody there to bribe.");
++        return spret::abort;
++    }
++    if (mons_intel(*mon) < I_HUMAN || mon->is_firewood())
++    {
++        mprf("%s doesn't understand money.",
++             mon->name(DESC_THE).c_str());
++        return spret::abort;
++    }
++    const int cost = _bribe_cost(*mon);
++    if (you.gold < cost)
++    {
++        mprf("%s wants %d gold, and you only have %d.",
++             mon->name(DESC_THE).c_str(), cost, you.gold);
++        return spret::abort;
++    }
++    const string q = make_stringf("Pay %s %d gold to fight for you for a while?",
++                                  mon->name(DESC_THE).c_str(), cost);
++    if (!yesno(q.c_str(), true, 'n'))
++    {
++        canned_msg(MSG_OK);
++        return spret::abort;
++    }
++    fail_check();
++    you.del_gold(cost);
++    mprf("You press a fat purse of gold into %s hands.",
++         apostrophise(mon->name(DESC_THE)).c_str());
++    const int dur = (12 + random2(_lep_power() / 3)) * BASELINE_DELAY;
++    mon->del_ench(ENCH_HEXED);
++    mon->add_ench(mon_enchant(ENCH_CHARM, &you, dur));
++    simple_monster_message(*mon, " pockets the gold and switches sides!");
++    behaviour_event(mon, ME_EVAL);
++    return spret::success;
++}
++
++static spret _rainbow_leap(bool fail, dist *target)
++{
++    if (you.no_tele(true))
++    {
++        mpr("Something holds you in place.");
++        return spret::abort;
++    }
++    fail_check();
++    const coord_def from = you.pos();
++    spret r = controlled_blink(true, target);
++    if (r != spret::success)
++        return r;
++    if (you.pos() != from)
++    {
++        // a rainbow from where you were to where you are
++        bolt arc;
++        arc.source = from;
++        arc.target = you.pos();
++        arc.range  = LOS_RADIUS;
++        arc.flavour = BEAM_VISUAL;
++        arc.colour = ETC_RANDOM;
++        arc.glyph  = dchar_glyph(DCHAR_FIRED_ZAP);
++        arc.name   = "rainbow";
++        arc.draw_delay = 10;
++        arc.affects_nothing = true;
++        arc.aimed_at_spot = true;
++        arc.fire();
++        mpr("You ride a rainbow!");
++    }
++    return spret::success;
++}
++
++// ---------------------------------------------------------------------------
++// ability plumbing
++
++bool sdc_is_funhouse_ability(ability_type abil)
++{
++    switch (abil)
++    {
++    case ABIL_CLOWN_HONK:
++    case ABIL_CLOWN_PIE:
++    case ABIL_CLOWN_FLOWER:
++    case ABIL_CLOWN_BANANA:
++    case ABIL_CLOWN_JUGGLE:
++    case ABIL_CLOWN_COTTON_CANDY:
++    case ABIL_CLOWN_WHOOPEE:
++    case ABIL_CLOWN_CAR:
++    case ABIL_LEPRECHAUN_FOOLS_GOLD:
++    case ABIL_LEPRECHAUN_BRIBE:
++    case ABIL_LEPRECHAUN_RAINBOW:
++        return true;
++    default:
++        return false;
++    }
++}
++
++bool sdc_has_ability(ability_type abil)
++{
++    switch (abil)
++    {
++    case ABIL_CLOWN_HONK:
++    case ABIL_CLOWN_PIE:
++    case ABIL_CLOWN_FLOWER:
++    case ABIL_CLOWN_BANANA:
++        return _is_clown();
++    case ABIL_CLOWN_JUGGLE:
++    case ABIL_CLOWN_COTTON_CANDY:
++        return _is_clown() && you.experience_level >= 3;
++    case ABIL_CLOWN_WHOOPEE:
++        return _is_clown() && you.experience_level >= 5;
++    case ABIL_CLOWN_CAR:
++        return _is_clown() && you.experience_level >= 7;
++    case ABIL_LEPRECHAUN_FOOLS_GOLD:
++    case ABIL_LEPRECHAUN_BRIBE:
++        return _is_leprechaun();
++    case ABIL_LEPRECHAUN_RAINBOW:
++        return _is_leprechaun() && you.experience_level >= 4;
++    default:
++        return false;
++    }
++}
++
++bool sdc_ability_possible(ability_type abil, bool quiet)
++{
++    switch (abil)
++    {
++    case ABIL_LEPRECHAUN_FOOLS_GOLD:
++        if (you.gold < sdc_fools_gold_cost())
++        {
++            if (!quiet)
++                mprf("You need %d gold for that.", sdc_fools_gold_cost());
++            return false;
++        }
++        return true;
++    case ABIL_LEPRECHAUN_BRIBE:
++        if (you.gold <= 0)
++        {
++            if (!quiet)
++                mpr("You're broke!");
++            return false;
++        }
++        return true;
++    case ABIL_LEPRECHAUN_RAINBOW:
++        if (you.no_tele(true))
++        {
++            if (!quiet)
++                mpr("Something holds you in place.");
++            return false;
++        }
++        return true;
++    default:
++        return true;
++    }
++}
++
++spret sdc_do_ability(ability_type abil, bool fail, dist *target)
++{
++    switch (abil)
++    {
++    case ABIL_CLOWN_HONK:           return _honk(fail);
++    case ABIL_CLOWN_PIE:            return _throw_pie(fail, target);
++    case ABIL_CLOWN_FLOWER:         return _squirting_flower(fail, target);
++    case ABIL_CLOWN_BANANA:         return _banana_peel(fail);
++    case ABIL_CLOWN_JUGGLE:         return _juggle(fail);
++    case ABIL_CLOWN_COTTON_CANDY:   return _cotton_candy(fail, target);
++    case ABIL_CLOWN_WHOOPEE:        return _whoopee_cushion(fail);
++    case ABIL_CLOWN_CAR:            return _clown_car(fail);
++    case ABIL_LEPRECHAUN_FOOLS_GOLD:return _fools_gold(fail);
++    case ABIL_LEPRECHAUN_BRIBE:     return _bribe(fail, target);
++    case ABIL_LEPRECHAUN_RAINBOW:   return _rainbow_leap(fail, target);
++    default:
++        return spret::abort;
++    }
++}
++
++// ---------------------------------------------------------------------------
++// new game
++
++void sdc_newgame_setup()
++{
++    if (_is_clown())
++    {
++        for (auto &item : you.inv)
++        {
++            if (!item.defined())
++                continue;
++            if (item.is_type(OBJ_WEAPONS, WPN_CLUB))
++            {
++                make_item_unrandart(item, UNRAND_RUBBER_CHICKEN);
++                identify_item(item);
++            }
++            else if (item.is_type(OBJ_ARMOUR, ARM_ROBE))
++            {
++                make_item_unrandart(item, UNRAND_CLOWN_SUIT);
++                identify_item(item);
++            }
++        }
++    }
++    if (_is_leprechaun())
++        you.gold += 300;   // the pot of gold
++}
++
++// ---------------------------------------------------------------------------
++// passives
++
++int sdc_stealth_modifier(int stealth)
++{
++    if (_is_clown())
++        stealth -= STEALTH_PIP;          // big floppy shoes
++    if (you.has_mutation(MUT_JINGLING_POCKETS))
++        stealth -= min(you.gold / 20, 2 * STEALTH_PIP);
++    return stealth;
++}
++
++void sdc_gold_picked_up(int quant)
++{
++    if (!you.has_mutation(MUT_POT_OF_GOLD) || quant <= 0)
++        return;
++    const int hp = min(you.hp_max - you.hp, max(1, quant / 3));
++    const int mp = min(you.max_magic_points - you.magic_points,
++                       max(0, quant / 10));
++    if (hp > 0 || mp > 0)
++    {
++        if (hp > 0)
++            inc_hp(hp);
++        if (mp > 0)
++            inc_mp(mp);
++        mpr("The touch of gold restores you!");
++    }
++}
++
++void sdc_level_entered()
++{
++    if (!you.has_mutation(MUT_POT_OF_GOLD))
++        return;
++    int piles = 0;
++    for (rectangle_iterator ri(0); ri; ++ri)
++    {
++        for (stack_iterator j(*ri); j; ++j)
++        {
++            if (j->base_type == OBJ_GOLD && !(j->flags & ISFLAG_UNOBTAINABLE))
++            {
++                if (!env.map_knowledge(*ri).item())
++                {
++                    env.map_knowledge(*ri).set_item(*j);
++                }
++                ++piles;
++                break;
++            }
++        }
++    }
++    if (piles)
++    {
++        mprf("You smell gold! (%d pile%s on this level)", piles,
++             piles == 1 ? "" : "s");
++    }
++}
++
++bool sdc_fey_luck_dodge(const actor * /*attacker*/, const char *what)
++{
++    const int lvl = you.get_mutation_level(MUT_FEY_LUCK);
++    if (!lvl || !x_chance_in_y(lvl * 5, 100))
++        return false;
++    if (what)
++        mprf("<lightgreen>By sheer luck, %s misses you!</lightgreen>", what);
++    else
++        mpr("<lightgreen>Luck is on your side!</lightgreen>");
++    return true;
++}
++
++// ---------------------------------------------------------------------------
++// banana peel trap
++
++void sdc_banana_peel_triggered(actor &triggerer)
++{
++    const coord_def pos = triggerer.pos();
++    if (triggerer.is_player())
++    {
++        mpr("You step neatly over your banana peel.");
++        return;
++    }
++    monster *mon = triggerer.as_monster();
++    if (!mon || mon->wont_attack())
++        return;
++    if (mon->airborne() || mon->is_insubstantial())
++        return;
++    if (you.can_see(*mon))
++    {
++        mprf("%s slips on a banana peel and falls flat on %s back!",
++             mon->name(DESC_THE).c_str(),
++             mon->pronoun(PRONOUN_POSSESSIVE).c_str());
++    }
++    mon->hurt(&you, roll_dice(2, 4), BEAM_MISSILE, KILLED_BY_MONSTER,
++              "", "banana peel");
++    if (mon->alive())
++        mon->paralyse(&you, 2 + random2(2), "a banana peel");
++    destroy_trap(pos);
++}
++
++// ---------------------------------------------------------------------------
++// rubber chicken
++
++void sdc_rubber_chicken_hit(actor *attacker, actor *defender, int dam)
++{
++    if (!attacker || !defender || !defender->alive())
++        return;
++    if (attacker->is_player())
++        mpr("<yellow>SQUEAK!</yellow>");
++    noisy(6, defender->pos());
++    monster *mon = defender->as_monster();
++    if (!mon || dam <= 0 || !one_chance_in(3))
++        return;
++    if (mons_intel(*mon) < I_ANIMAL || mon->clarity())
++        return;
++    if (mon->add_ench(mon_enchant(ENCH_CONFUSION, attacker,
++                                  random_range(2, 4) * BASELINE_DELAY)))
++    {
++        simple_monster_message(*mon, " looks utterly bewildered.");
++    }
++}
+diff --git a/crawl-ref/source/sdc-funhouse.h b/crawl-ref/source/sdc-funhouse.h
+new file mode 100644
+index 0000000..4df85ee
+--- /dev/null
++++ b/crawl-ref/source/sdc-funhouse.h
+@@ -0,0 +1,40 @@
++/**
++ * @file
++ * @brief Super Dungeon Crawl: the Clown background and the Leprechaun
++ *        species (abilities, passives, starting kit).
++**/
++
++#pragma once
++
++#include "ability-type.h"
++#include "spl-cast.h"     // spret
++
++class dist;
++class item_def;
++class monster;
++class actor;
++struct bolt;
++class melee_attack;
++
++// abilities
++bool sdc_has_ability(ability_type abil);
++bool sdc_ability_possible(ability_type abil, bool quiet);
++spret sdc_do_ability(ability_type abil, bool fail, dist *target);
++bool sdc_is_funhouse_ability(ability_type abil);
++int  sdc_fools_gold_cost();
++
++// new game
++void sdc_newgame_setup();
++
++// passives
++int  sdc_stealth_modifier(int stealth);
++void sdc_gold_picked_up(int quant);
++void sdc_level_entered();
++bool sdc_fey_luck_dodge(const actor *attacker, const char *what);
++int  sdc_clown_power();
++
++// traps
++void sdc_banana_peel_triggered(actor &triggerer);
++
++// unrand
++void sdc_rubber_chicken_hit(actor *attacker, actor *defender, int dam);
+diff --git a/crawl-ref/source/tilepick-p.cc b/crawl-ref/source/tilepick-p.cc
+index bf3c6a5..523462f 100644
+--- a/crawl-ref/source/tilepick-p.cc
++++ b/crawl-ref/source/tilepick-p.cc
+@@ -568,6 +568,8 @@ tileidx_t tilep_species_to_base_tile(int sp, int level)
+         return TILEP_BASE_DJINNI;
+     case SP_COGLIN:
+         return TILEP_BASE_COGLIN;
++    case SP_LEPRECHAUN:
++        return TILEP_BASE_LEPRECHAUN;
+     case SP_POLTERGEIST:
+         return TILEP_BASE_POLTERGEIST;
+     case SP_REVENANT:
+@@ -667,6 +669,10 @@ void tilep_race_default(int sp, int level, dolls_data *doll)
+             hair = 0;
+             beard = TILEP_BEARD_MEDIUM_GREEN;
+             break;
++        case SP_LEPRECHAUN:
++            hair = TILEP_HAIR_LEPRECHAUN_HAT;
++            beard = TILEP_BEARD_LEPRECHAUN;
++            break;
+ #if TAG_MAJOR_VERSION == 34
+         case SP_HILL_ORC:
+         case SP_GHOUL:
+@@ -882,6 +888,13 @@ void tilep_job_default(int job, dolls_data *doll)
+             parts[TILEP_PART_BOOTS] = TILEP_BOOTS_SHORT_BROWN;
+             break;
+ 
++        case JOB_CLOWN:
++            parts[TILEP_PART_BODY]  = TILEP_BODY_CLOWN_SUIT;
++            parts[TILEP_PART_HAND1] = TILEP_HAND1_RUBBER_CHICKEN;
++            parts[TILEP_PART_BOOTS] = TILEP_BOOTS_CLOWN_SHOES;
++            parts[TILEP_PART_HAIR]  = TILEP_HAIR_CLOWN_WIG;
++            break;
++
+         case JOB_WARPER:
+             parts[TILEP_PART_BODY]  = TILEP_BODY_ROBE_BROWN;
+             parts[TILEP_PART_HELM]  = TILEP_HELM_WIZARD_GRAY;
+diff --git a/crawl-ref/source/tilepick.cc b/crawl-ref/source/tilepick.cc
+index 05dff2e..14df098 100644
+--- a/crawl-ref/source/tilepick.cc
++++ b/crawl-ref/source/tilepick.cc
+@@ -271,6 +271,8 @@ tileidx_t tileidx_feature_base(dungeon_feature_type feat)
+         return TILE_DNGN_TRAP_ARCHMAGE;
+     case DNGN_TRAP_HARLEQUIN:
+         return TILE_DNGN_TRAP_HARLEQUIN;
++    case DNGN_TRAP_BANANA_PEEL:
++        return TILE_DNGN_TRAP_BANANA_PEEL;
+     case DNGN_TRAP_DEVOURER:
+         return TILE_DNGN_TRAP_DEVOURER;
+     case DNGN_TRAP_ALARM:
+@@ -3305,6 +3307,7 @@ tileidx_t tileidx_player_shadow()
+         case SP_GALE_CENTAUR:   return TILEP_MONS_PLAYER_SHADOW_GALE_CENTAUR;
+         case SP_BARACHI:        return TILEP_MONS_PLAYER_SHADOW_BARACHI;
+         case SP_COGLIN:         return TILEP_MONS_PLAYER_SHADOW_COGLIN;
++        case SP_LEPRECHAUN:     return TILEP_MONS_PLAYER_SHADOW_SPRIGGAN;
+         case SP_DEMIGOD:        return TILEP_MONS_PLAYER_SHADOW_DEMIGOD;
+         case SP_DEMONSPAWN:     return TILEP_MONS_PLAYER_SHADOW_DEMONSPAWN;
+         case SP_DJINNI:         return TILEP_MONS_PLAYER_SHADOW_DJINN;
+@@ -4614,6 +4617,18 @@ tileidx_t tileidx_ability(const ability_type ability)
+         return TILEG_ABILITY_BREATHE_MUD;
+     case ABIL_HOP:
+         return TILEG_ABILITY_HOP;
++    // Super Dungeon Crawl
++    case ABIL_CLOWN_HONK:           return TILEG_ABILITY_CLOWN_HONK;
++    case ABIL_CLOWN_PIE:            return TILEG_ABILITY_CLOWN_PIE;
++    case ABIL_CLOWN_FLOWER:         return TILEG_ABILITY_CLOWN_FLOWER;
++    case ABIL_CLOWN_BANANA:         return TILEG_ABILITY_CLOWN_BANANA;
++    case ABIL_CLOWN_JUGGLE:         return TILEG_ABILITY_CLOWN_JUGGLE;
++    case ABIL_CLOWN_COTTON_CANDY:   return TILEG_ABILITY_CLOWN_COTTON_CANDY;
++    case ABIL_CLOWN_WHOOPEE:        return TILEG_ABILITY_CLOWN_WHOOPEE;
++    case ABIL_CLOWN_CAR:            return TILEG_ABILITY_CLOWN_CAR;
++    case ABIL_LEPRECHAUN_FOOLS_GOLD:return TILEG_ABILITY_LEPRECHAUN_FOOLS_GOLD;
++    case ABIL_LEPRECHAUN_BRIBE:     return TILEG_ABILITY_LEPRECHAUN_BRIBE;
++    case ABIL_LEPRECHAUN_RAINBOW:   return TILEG_ABILITY_LEPRECHAUN_RAINBOW;
+     case ABIL_SPIDER_JUMP:
+         return TILEG_ABILITY_JUMP;
+     case ABIL_BLINKBOLT:
+@@ -5154,6 +5169,8 @@ static tileidx_t _tileidx_player_job_base(const job_type job)
+             return TILEG_JOB_REAVER;
+         case JOB_CINDER_ACOLYTE:
+             return TILEG_JOB_CINDER_ACOLYTE;
++        case JOB_CLOWN:
++            return TILEG_JOB_CLOWN;
+         default:
+             return TILEG_ERROR;
+     }
+@@ -5223,6 +5240,8 @@ static tileidx_t _tileidx_player_species_base(const species_type species)
+ #endif
+         case SP_COGLIN:
+             return TILEG_SP_COGLIN;
++        case SP_LEPRECHAUN:
++            return TILEG_SP_LEPRECHAUN;
+         case SP_POLTERGEIST:
+             return TILEG_SP_POLTERGEIST;
+         case SP_REVENANT:
+diff --git a/crawl-ref/source/traps.cc b/crawl-ref/source/traps.cc
+index 6ddbfd2..f19dde2 100644
+--- a/crawl-ref/source/traps.cc
++++ b/crawl-ref/source/traps.cc
+@@ -55,6 +55,7 @@
+ #include "travel.h"
+ #include "view.h"
+ #include "xom.h"
++#include "sdc-funhouse.h"
+ 
+ static string _net_immune_reason()
+ {
+@@ -101,6 +102,10 @@ bool trap_is_safe(dungeon_feature_type type, const actor* act)
+     if (type == DNGN_PASSAGE_OF_GOLUBRIA || type == DNGN_TRAP_SHAFT)
+         return true;
+ 
++    // your own banana peels never trip you
++    if (type == DNGN_TRAP_BANANA_PEEL)
++        return true;
++
+     if (type == DNGN_TRAP_NET && !_net_immune_reason().empty())
+         return true;
+ 
+@@ -428,6 +433,10 @@ void trigger_trap(actor& triggerer)
+         break;
+     }
+ 
++    case DNGN_TRAP_BANANA_PEEL:
++        sdc_banana_peel_triggered(triggerer);
++        break;
++
+     case DNGN_TRAP_HARLEQUIN:
+     {
+         if (you_trigger)
+diff --git a/crawl-ref/source/util/species-gen/species-type-header.txt b/crawl-ref/source/util/species-gen/species-type-header.txt
+index 69ec756..84a75c9 100644
+--- a/crawl-ref/source/util/species-gen/species-type-header.txt
++++ b/crawl-ref/source/util/species-gen/species-type-header.txt
+@@ -81,5 +81,6 @@ enum species_type
+     SP_POLTERGEIST,
+     SP_REVENANT,
+     SP_GALE_CENTAUR,
++    SP_LEPRECHAUN,      // Super Dungeon Crawl
+ 
+     // Auto-generated enums start here

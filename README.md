@@ -516,6 +516,14 @@ stops the build; `SDC_ALLOW_PATCH_FAIL=1` builds without it instead.
 - `travel-updown-hint.patch` (`travel.cc`): the `G` prompt names its existing
   `<` / `>` keys (travel to the floor above or below). `D` and `U` can't be
   used for this: they are the Dungeon and Depths branches.
+- `zz-clown-leprechaun.patch` (new `sdc-funhouse.cc/.h`, `dat/jobs/clown.yaml`,
+  `dat/species/leprechaun.yaml`, the ability, monster, mutation, trap and
+  unrand tables, tiles under `rltiles/`, descriptions): the Clown background
+  and the Leprechaun species. New enum values are appended at the end of
+  their lists so existing saves still load. Touches `beam.cc` and
+  `melee-attack.cc` after the patches above, so it must sort last. The tiles
+  are drawn by `tools/sdc_art.py` (which also draws the new-game portraits in
+  `overlay/webserver/game_data/static/`).
 
 To revert them, `git checkout` those files in `$SDC_BUILD/crawl` and rebuild.
 
