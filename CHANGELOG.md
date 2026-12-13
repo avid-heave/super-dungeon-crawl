@@ -109,8 +109,12 @@
   while these banners are on.
 - While you aim a spell, a banner at the top of the map shows which one:
   the game's own icon for it, its name in its school's colour, its schools,
-  and its MP cost, chance to fail, range and power ("Banner for the spell
-  you are aiming", Alt+O, Interface).
+  and its MP cost, chance to fail, range and power. "Show the spell you are
+  aiming" (Alt+O, Interface) can instead put a small tag beside the target
+  square, which follows it, with the icon over your character; or turn it
+  off.
+- Picking up gold and an item at once no longer hides "+N gold" under the
+  item's name: the two popups stack.
 
 ### Changed
 - Attack lines show only while a busy turn replays (Effects > "Attack

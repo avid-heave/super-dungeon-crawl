@@ -1,7 +1,8 @@
 // Spell plate (session 08): while you aim a spell, show which spell it is,
 // with the game's own spell icon. Three looks were mocked up; the owner chose
-// the banner (A). Option spell_plate (on/off). The other two are kept: the
-// unlisted setting spell_plate_layout = "cursor" / "bar".
+// the banner (A) as the default and asked for the tag at the target (B) as a
+// choice. Option spell_plate: "plate" / "cursor" / "off". The cast bar (C) is
+// kept: the unlisted setting spell_plate_layout = "bar".
 //   plate  - (A, default) a banner at the top of the map: big icon, name,
 //            schools, MP / fail / range / power
 //   cursor - (B) a small tag beside the target square (follows it) and the
@@ -16,8 +17,11 @@ function ($, api, kit, player, comm, req) {
     "use strict";
 
     api.register_option({ key: "spell_plate",
-                          label: "Banner for the spell you are aiming",
-                          default: true });
+                          label: "Show the spell you are aiming",
+                          choices: [["plate", "Banner at the top"],
+                                    ["cursor", "Tag at the target"],
+                                    ["off", "Off"]],
+                          default: "plate" });
 
     // one colour per school (the name takes the first one other than Conjuration)
     var SCHOOL = {
@@ -258,8 +262,9 @@ function ($, api, kit, player, comm, req) {
     {
         clear();
         window.sdc_spell_last = d;
-        var mode = api.get("spell_plate_layout") || "plate";
-        if (!d.on || !api.get("spell_plate")) { cur = null; return; }
+        var mode = api.get("spell_plate");
+        if (!d.on || mode === "off") { cur = null; return; }
+        if (api.get("spell_plate_layout") === "bar") mode = "bar";
         cur = d;
         if (mode === "cursor") show_cursor(d);
         else if (mode === "bar") show_bar(d);
