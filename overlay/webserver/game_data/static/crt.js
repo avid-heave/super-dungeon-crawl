@@ -15,7 +15,7 @@ define(["jquery", "./player", "./util", "./enums", "./dungeon_renderer",
         "./statusfx", "./statusauras", "./summonfx", "./terrainfx", "./wandfx",
         "./beamfx", "./rangedfx", "./barfx", "./itemfx", "./godfx_support", "./godfx_dark",
         "./godfx_martial", "./godfx_odd",
-        "./alive", "./depth", "./fogedge", "./mobile", "./dpad", "./mobilemenus", "./orbmenu", "./explore", "./offscreen", "./chardump", "./placebadge", "./notice", "./hovercard", "./portraits", "./turnplay", "./identcard", "./goldpop", "./scrolloutline", "./itemsheet", "require"],
+        "./alive", "./depth", "./fogedge", "./mobile", "./dpad", "./mobilemenus", "./orbmenu", "./explore", "./offscreen", "./chardump", "./placebadge", "./notice", "./hovercard", "./portraits", "./turnplay", "./identcard", "./goldpop", "./scrolloutline", "./itemsheet", "./feedback", "require"],
 function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
     "use strict";
 
@@ -227,12 +227,12 @@ function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
         ["Effects", ["#CRT", "filter", "curve_amount", "bleed_amount",
                      "hud_crt", "scan_sweep", "#2.5D", "depth", "depth_rot_lock",
                      "depth_height", "#Visual effects", "alive", "combat_text", "wound_words",
-                     "gold_popup", "scroll_outline", "#Busy turns", "turn_replay", "replay_speed", "attack_lines", "attack_line_style", "fight_numbers",
+                     "gold_popup", "scroll_outline", "pickup_popup", "status_words", "#Busy turns", "turn_replay", "replay_speed", "attack_lines", "attack_line_style", "fight_numbers",
                      "ranged_feel", "splash", "light_amount",
                      "fogedge_amount"]],
         ["Interface", ["hud_side", "turn_counter", "offscreen_arrows",
                        "notice_marker", "hover_card", "log_colours", "log_hover",
-                       "hp_turn_loss", "ident_card", "item_sheet", "status_pulse", "#Mobile",
+                       "hp_turn_loss", "ident_card", "item_sheet", "status_pulse", "buff_ending", "levelup_banner", "god_banner", "#Mobile",
                        "mobile", "mobile_menus", "msg_fade"]],
         ["Other", []]
     ];

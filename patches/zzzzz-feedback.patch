@@ -1,0 +1,284 @@
+diff --git a/crawl-ref/source/player.cc b/crawl-ref/source/player.cc
+--- a/crawl-ref/source/player.cc
++++ b/crawl-ref/source/player.cc
+@@ -103,6 +103,7 @@
+ #include "wizard-option-type.h"
+ #include "xom.h"
+ #include "zot.h" // bezotting_level
++#include "tiles-build-specific.h"
+ 
+ static void _pruneify()
+ {
+@@ -3273,6 +3274,13 @@
+     while (you.experience_level < you.get_max_xl()
+            && you.experience >= exp_needed(you.experience_level + 1))
+     {
++#ifdef USE_TILE_WEB
++        // Super Dungeon Crawl level-up banner: what this level gave
++        const int sdc_hp0 = you.hp_max, sdc_mp0 = you.max_magic_points;
++        const int sdc_s0 = you.base_stats[STAT_STR], sdc_i0 = you.base_stats[STAT_INT],
++                  sdc_d0 = you.base_stats[STAT_DEX];
++        const bool sdc_new = you.experience_level + 1 > you.max_level;
++#endif
+         bool gained_felid_life = false;
+         if (!skip_attribute_increase)
+         {
+@@ -3538,6 +3546,22 @@
+             upgrade_hepliaklqana_ancestor();
+ 
+         learned_something_new(HINT_NEW_LEVEL);
++#ifdef USE_TILE_WEB
++        if (crawl_state.game_started)
++        {
++            tiles.json_open_object();
++            tiles.json_write_string("msg", "sdc_xl");
++            tiles.json_write_int("xl", you.experience_level);
++            tiles.json_write_bool("back", !sdc_new);
++            tiles.json_write_int("hp", you.hp_max - sdc_hp0);
++            tiles.json_write_int("mp", you.max_magic_points - sdc_mp0);
++            tiles.json_write_int("str", you.base_stats[STAT_STR] - sdc_s0);
++            tiles.json_write_int("int", you.base_stats[STAT_INT] - sdc_i0);
++            tiles.json_write_int("dex", you.base_stats[STAT_DEX] - sdc_d0);
++            tiles.json_close_object();
++            tiles.finish_message();
++        }
++#endif
+     }
+ 
+     while (you.experience >= exp_needed(you.max_level + 1))
+diff --git a/crawl-ref/source/mon-ench.cc b/crawl-ref/source/mon-ench.cc
+--- a/crawl-ref/source/mon-ench.cc
++++ b/crawl-ref/source/mon-ench.cc
+@@ -59,6 +59,7 @@
+ #include "traps.h"
+ #include "unwind.h"
+ #include "view.h"
++#include "tiles-build-specific.h"
+ 
+ static const unordered_map<enchant_type, cloud_type, std::hash<int>> _cloud_ring_ench_to_cloud = {
+     { ENCH_RING_OF_THUNDER,     CLOUD_STORM },
+@@ -227,8 +228,33 @@
+     return true;
+ }
+ 
++static const char *_mons_enchantment_name(enchant_type ench);
++
++#ifdef USE_TILE_WEB
++// Super Dungeon Crawl status words: a visible monster gained or lost an
++// enchantment ("sdc_mstat": position, client id, enchantment name, on/off)
++static void _sdc_mstat(const monster &mon, enchant_type e, bool on)
++{
++    if (!crawl_state.game_started || !mon.alive() || !you.can_see(mon))
++        return;
++    const coord_def p = tiles.sdc_client_pos(mon.pos());
++    tiles.json_open_object();
++    tiles.json_write_string("msg", "sdc_mstat");
++    tiles.json_write_int("x", p.x);
++    tiles.json_write_int("y", p.y);
++    tiles.json_write_int("id", mon.client_id);
++    tiles.json_write_string("e", _mons_enchantment_name(e));
++    tiles.json_write_bool("on", on);
++    tiles.json_close_object();
++    tiles.finish_message();
++}
++#endif
++
+ void monster::add_enchantment_effect(const mon_enchant &ench, bool quiet)
+ {
++#ifdef USE_TILE_WEB
++    _sdc_mstat(*this, ench.ench, true);
++#endif
+     if ((ench.who == KC_YOU || ench.who == KC_FRIENDLY) && you.has_mutation(MUT_TRICKSTER))
+         trickster_trigger(*this, ench.ench);
+ 
+@@ -423,6 +449,9 @@
+ 
+ void monster::remove_enchantment_effect(const mon_enchant &me, bool quiet)
+ {
++#ifdef USE_TILE_WEB
++    _sdc_mstat(*this, me.ench, false);
++#endif
+     switch (me.ench)
+     {
+     case ENCH_TIDE:
+diff --git a/crawl-ref/source/religion.cc b/crawl-ref/source/religion.cc
+--- a/crawl-ref/source/religion.cc
++++ b/crawl-ref/source/religion.cc
+@@ -78,6 +78,7 @@
+ #include "transform.h"
+ #include "view.h"
+ #include "xom.h"
++#include "tiles-build-specific.h"
+ 
+ #ifdef DEBUG_RELIGION
+ #    define DEBUG_DIAGNOSTICS
+@@ -2374,6 +2375,9 @@
+ 
+         const int new_rank = piety_rank();
+         take_note(Note(NOTE_PIETY_RANK, you.religion, new_rank));
++#ifdef USE_TILE_WEB
++        vector<string> sdc_powers;
++#endif
+ 
+         for (int rank = piety_rank(old_piety) + 1; rank <= new_rank; ++rank)
+         {
+@@ -2397,6 +2401,15 @@
+                         && !you.one_time_ability_used[you.religion])
+                 {
+                     power.display(true, "You can now %s.");
++#ifdef USE_TILE_WEB
++                    {
++                        string g = power.gain ? power.gain : "";
++                        if (!g.empty() && islower(g[0]))
++                            g = "You can now " + g + ".";
++                        if (!g.empty())
++                            sdc_powers.push_back(g);
++                    }
++#endif
+     #ifdef USE_TILE_LOCAL
+                     tiles.layout_statcol();
+                     redraw_screen();
+@@ -2407,6 +2420,22 @@
+             }
+             if (rank == rank_for_passive(passive_t::halo))
+                 mprf(MSGCH_GOD, "A divine halo surrounds you!");
++#ifdef USE_TILE_WEB
++            if (rank == new_rank && crawl_state.game_started)
++            {
++                tiles.json_open_object();
++                tiles.json_write_string("msg", "sdc_god");
++                tiles.json_write_string("god", god_name(you.religion));
++                tiles.json_write_int("rank", new_rank);
++                tiles.json_write_int("col", god_colour(you.religion));
++                tiles.json_open_array("powers");
++                for (const string &g : sdc_powers)
++                    tiles.json_write_string(g);
++                tiles.json_close_array();
++                tiles.json_close_object();
++                tiles.finish_message();
++            }
++#endif
+             if (rank == rank_for_passive(passive_t::umbra))
+                 mprf(MSGCH_GOD, "You are shrouded in an aura of darkness!");
+             if (rank == rank_for_passive(passive_t::jelly_regen))
+diff --git a/crawl-ref/source/mutation.cc b/crawl-ref/source/mutation.cc
+--- a/crawl-ref/source/mutation.cc
++++ b/crawl-ref/source/mutation.cc
+@@ -111,6 +111,7 @@
+ 
+ #include "mutation-data.h"
+ #include "bane-data.h"
++#include "tiles-build-specific.h"
+ 
+ // XXX: Any normal mutation which removes a slot should be in this list, whether
+ //      or not it is actually part of a demonspawn facet, as this is used in
+@@ -2077,6 +2078,19 @@
+ 
+         if (gain_msg)
+             mprf(MSGCH_MUTATION, "%s", mdef.gain[cur_base_level - 1]);
++#ifdef USE_TILE_WEB
++        if (gain_msg && crawl_state.game_started)
++        {
++            tiles.json_open_object();
++            tiles.json_write_string("msg", "sdc_mut");
++            tiles.json_write_string("name", mutation_name(mutat));
++            tiles.json_write_int("lvl", cur_base_level);
++            tiles.json_write_string("text", mdef.gain[cur_base_level - 1]);
++            tiles.json_write_bool("bad", is_bad_mutation(mutat));
++            tiles.json_close_object();
++            tiles.finish_message();
++        }
++#endif
+ 
+         // Do post-mutation effects.
+         switch (mutat)
+diff --git a/crawl-ref/source/items.cc b/crawl-ref/source/items.cc
+--- a/crawl-ref/source/items.cc
++++ b/crawl-ref/source/items.cc
+@@ -85,6 +85,7 @@
+ #include "view.h"
+ #include "xom.h"
+ #include "zot.h" // bezotted, print_gem_warnings
++#include "tiles-build-specific.h"
+ 
+ static int _autopickup_subtype(const item_def &item);
+ static void _autoinscribe_item(item_def& item);
+@@ -907,6 +908,27 @@
+     return join_strings(colour_names.begin(), colour_names.end(), "; ");
+ }
+ 
++#ifdef USE_TILE_WEB
++// Super Dungeon Crawl pickup popup: name, letter, how many, menu colour
++void sdc_send_pickup(const item_def &item, int got)
++{
++    if (!crawl_state.game_started || item.base_type == OBJ_GOLD)
++        return;
++    item_def one = item;
++    one.quantity = max(1, got);
++    tiles.json_open_object();
++    tiles.json_write_string("msg", "sdc_pick");
++    tiles.json_write_string("name", one.name(DESC_A));
++    tiles.json_write_string("slot", string(1, item.slot));
++    tiles.json_write_int("got", got);
++    tiles.json_write_int("total", item.quantity);
++    tiles.json_write_int("col", macro_colour(menu_colour(item.name(DESC_PLAIN),
++                                                         item_prefix(item), "pickup")));
++    tiles.json_close_object();
++    tiles.finish_message();
++}
++#endif
++
+ void item_check()
+ {
+     describe_floor();
+@@ -918,6 +940,17 @@
+ 
+     if (items.empty())
+         return;
++#ifdef USE_TILE_WEB
++    // Super Dungeon Crawl: "3 items here" under the player
++    if (items.size() >= 2 && crawl_state.game_started)
++    {
++        tiles.json_open_object();
++        tiles.json_write_string("msg", "sdc_here");
++        tiles.json_write_int("n", items.size());
++        tiles.json_close_object();
++        tiles.finish_message();
++    }
++#endif
+ 
+     // Special case
+     if (items.size() == 1)
+@@ -2081,6 +2114,9 @@
+ #endif
+             string prefix = you.inv[inv_slot].slot != old_slot
+                             ? make_stringf("%c -> ", old_slot) : "";
++#ifdef USE_TILE_WEB
++            sdc_send_pickup(you.inv[inv_slot], quant_got);
++#endif
+             mprf_nocap("%s%s (gained %d)",
+                         prefix.c_str(),
+                         menu_colour_item_name(you.inv[inv_slot],
+@@ -2434,13 +2470,22 @@
+     quiver::on_actions_changed();
+ 
+     if (const item_def* newitem = auto_assign_item_slot(item))
++    {
++#ifdef USE_TILE_WEB
++        if (!quiet)
++            sdc_send_pickup(*newitem, newitem->quantity);
++#endif
+         return newitem->link;
++    }
+     else if (!quiet)
+     {
+ #ifdef USE_SOUND
+         parse_sound(PICKUP_SOUND);
+ #endif
+         mprf_nocap("%s", menu_colour_item_name(item, DESC_INVENTORY).c_str());
++#ifdef USE_TILE_WEB
++        sdc_send_pickup(item, item.quantity);
++#endif
+     }
+ 
+     return item.link;

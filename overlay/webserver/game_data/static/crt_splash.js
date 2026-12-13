@@ -349,8 +349,8 @@ function ($, api, player, dungeon_renderer, enums, kit) {
                   kind: "magic", size: 1.8, prio: 3, target: "vitals" });
         }
 
-        // XL
-        if (xl_up)
+        // XL (feedback.js shows its own level-up banner when that is on)
+        if (xl_up && !api.get("levelup_banner"))
             add(level_event(pl.xl));
 
         // stats (skip when a status ended: Might/Brill/Agi expiring)
@@ -362,7 +362,8 @@ function ($, api, player, dungeon_renderer, enums, kit) {
                 if (d < 0)
                     add({ text: k.toUpperCase() + " " + d + "!", kind: "nasty",
                           major: true, size: 1.9, prio: 5 });
-                else if (!(base_gain(now_l, prev_l)))
+                else if (!(base_gain(now_l, prev_l))
+                         && !(xl_up && api.get("levelup_banner")))
                     add({ text: k.toUpperCase() + " +" + d + "!", kind: "nice",
                           major: xl_up, size: 1.7, prio: 4 });
             });
@@ -397,8 +398,10 @@ function ($, api, player, dungeon_renderer, enums, kit) {
         // god / piety
         // Uskayaw's piety moves constantly (it is fed by combat), so a
         // "blessed" splash on every rank change would be noise.
+        // (feedback.js shows a god banner for a new rank when that is on)
         if (pl.god && pl.god === prev.god && !/uskayaw/i.test(strip(pl.god))
-            && pl.piety_rank > prev.piety_rank && prev.piety_rank >= 0)
+            && pl.piety_rank > prev.piety_rank && prev.piety_rank >= 0
+            && !api.get("god_banner"))
         {
             add({ text: "BLESSED!", kind: "epic", major: true, size: 2.4,
                   prio: 6, sub: strip(pl.god).toUpperCase() + " "

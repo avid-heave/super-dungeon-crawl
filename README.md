@@ -550,6 +550,13 @@ stops the build; `SDC_ALLOW_PATCH_FAIL=1` builds without it instead.
 - `zzzz-scroll-outlines.patch` (`item-use.cc`): after a scroll with an
   effect on the map, sends an `sdc_scroll` message with the area covered and
   the monsters affected or not (`scrolloutline.js`).
+- `zzzzz-feedback.patch` (`player.cc`, `mon-ench.cc`, `religion.cc`,
+  `mutation.cc`, `items.cc`): small messages for the page's `feedback.js`:
+  `sdc_xl` (a level gained, with its HP / MP / stat gains), `sdc_mstat` (a
+  visible monster gained or lost a status), `sdc_god` (a new piety rank and
+  its powers), `sdc_mut` (a mutation gained), `sdc_pick` (an item picked up)
+  and `sdc_here` (standing on a pile). Applied after the `zzzz-` patches
+  (it changes `items.cc` after `zzzz-ident-real-item.patch`).
 
 To revert them, `git checkout` those files in `$SDC_BUILD/crawl` and rebuild.
 

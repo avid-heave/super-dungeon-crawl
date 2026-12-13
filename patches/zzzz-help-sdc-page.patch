@@ -1,9 +1,9 @@
 diff --git a/crawl-ref/docs/sdc_additions.txt b/crawl-ref/docs/sdc_additions.txt
 new file mode 100644
-index 0000000..fa3e51a
+index 0000000..7f0d794
 --- /dev/null
 +++ b/crawl-ref/docs/sdc_additions.txt
-@@ -0,0 +1,159 @@
+@@ -0,0 +1,187 @@
 +Super Dungeon Crawl additions
 +=============================
 +
@@ -72,6 +72,13 @@ index 0000000..fa3e51a
 +    "heavily wounded" and the like appear under a monster when you hit it
 +    ("Health words on hit").
 +
++Monster status words
++    When a monster you can see is slowed, confused, paralysed, scared,
++    charmed and so on, a small word flashes above it for a moment; a grey
++    "no longer confused" when it wears off. The game's own icon on the tile
++    shows the status while it lasts ("Words when a monster's status
++    changes").
++
 +Noticed marker
 +    A red "!" on every hostile monster that is awake and aware of you
 +    ("Mark monsters that noticed you").
@@ -113,6 +120,11 @@ index 0000000..fa3e51a
 +    sees the HP and MP its Pot of Gold restored ("Popup when you pick up
 +    gold").
 +
++Item pickups
++    Picking up an item floats its name and inventory letter up from you;
++    standing on a pile shows "3 items here" under you ("Popup when you pick
++    up an item").
++
 +Gear for empty slots
 +    Auto-pickup can take armour for slots you have nothing in ("Pick up
 +    gear for empty slots").
@@ -130,6 +142,22 @@ index 0000000..fa3e51a
 +New status pulse
 +    A status that has just started glows for a moment ("Pulse new status
 +    badges").
++
++Buffs running out
++    When a status is about to expire, its badge blinks amber with "ending"
++    under it and "Haste is ending" shows over you; when it is gone, its name
++    shows struck through ("Warn when your buffs run out").
++
++Level-ups and skills
++    Gaining a level shows a banner: the new level and what it gave
++    ("+7 HP · +2 MP · +1 Dex"). Each skill gain shows as a small toast under
++    the stats panel ("▲ Long Blades 8") ("Banner for level-ups and skill
++    gains").
++
++Gods and mutations
++    A new piety rank shows a banner in your god's colour with its altar,
++    your piety and any new power; a new mutation shows its name and what
++    it does ("Banner for god powers and mutations").
 +
 +CRT filter
 +    "Keep HUD sharp with CRT" keeps the filter's scanlines off the HUD and

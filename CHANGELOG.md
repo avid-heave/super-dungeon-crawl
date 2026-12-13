@@ -92,6 +92,21 @@
 - A help page, "Super Dungeon Crawl additions" (`?` then `S`), lists every
   key, feature and setting added here; the `?/` search finds it too.
 - Escape closes the settings panel (Alt+O).
+- Things that were only in the message log now show on screen (each has an
+  on/off switch in Alt+O):
+  - A level-up banner with what the level gave ("+7 HP · +2 MP · +1 Dex"),
+    and a small toast under the stats panel for each skill gain
+    ("▲ Long Blades 8").
+  - A small word above a monster when its status changes ("slowed",
+    "confused", "paralysed", grey "no longer confused").
+  - A buff about to expire blinks with "ending" and says so over you; when
+    it ends, its name shows struck through.
+  - Picking up an item floats its name and letter; standing on a pile shows
+    "3 items here".
+  - A new piety rank shows a banner in the god's colour with its altar,
+    piety and new powers; a new mutation shows its name and what it does.
+  The older splash text no longer repeats the level-up and piety messages
+  while these banners are on.
 
 ### Changed
 - Attack lines show only while a busy turn replays (Effects > "Attack
