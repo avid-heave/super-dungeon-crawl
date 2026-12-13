@@ -1,0 +1,200 @@
+diff --git a/crawl-ref/docs/sdc_additions.txt b/crawl-ref/docs/sdc_additions.txt
+new file mode 100644
+index 0000000..c9d08be
+--- /dev/null
++++ b/crawl-ref/docs/sdc_additions.txt
+@@ -0,0 +1,147 @@
++Super Dungeon Crawl additions
++=============================
++
++Super Dungeon Crawl adds keys, screens and effects to Dungeon Crawl Stone
++Soup. This page lists them. Most effects can be turned off in the settings
++panel (Alt+O; Option+O on a Mac).
++
++Keys
++====
++
++Alt+O        Open or close the settings panel. Esc also closes it.
++Alt+M        Show or hide the minimap.
++Alt+L        Show or hide the monster list.
++Alt+S        Show or hide the stats card.
++Alt+C        Turn the CRT filter on or off.
++Alt+H        Switch between the HUD and the classic layout.
++Alt+P        Turn the 2.5D view on or off.
++             On a Mac, use Option in place of Alt.
++
++?/           Search all help: the manual, these pages, the FAQ and every
++             description. Results are grouped, names first. Enter opens a
++             result at the matching line.
++?\           Lookup: describe a monster, spell, item and so on. (In plain
++             Stone Soup this was ?/.)
++= or Ctrl+F  Search, while reading a help page.
++
++G, then < or >
++             Travel to the floor above or below.
++
++Any key      During a replay of a busy turn, skip to the end.
++
++Main menu    Arrow keys move between the cards, Enter or Space opens one,
++             Esc closes a name box, Tab and Shift+Tab step through.
++
++Mouse        Hover a monster for its card (threat, health, awareness and
++             your chances to hit each other). Hover a message in the log to
++             outline the monsters it names. Hover or click the "Identified"
++             banner to see more.
++
++Combat
++======
++
++Replay of busy turns
++    When three or more attacks happen in one turn, they are played back one
++    after another, in the order they happened. Setting: "Replay busy turns
++    in order"; speed: "Replay speed" (Fast, Normal, Slow, Very slow).
++
++Attack lines
++    A short line from attacker to target: gold for you, teal for allies,
++    red for enemies, grey for neutral monsters. Dashed for a miss, ending
++    in a bar for a block. Setting: "Attack lines" (Only during replays,
++    Always, Off) and "Attack line look" (Thin, Dotted, Chevron at target,
++    Bold).
++
++Damage numbers and labels
++    Numbers float up from whoever is hurt, including in fights between
++    monsters ("Numbers on fights between monsters"). Blocked, reflected,
++    deflected, absorbed and resisted hits show a small picture and word.
++    RESISTED or VULNERABLE appears under a number when a resistance changed
++    the damage a lot.
++
++Health words
++    "heavily wounded" and the like appear under a monster when you hit it
++    ("Health words on hit").
++
++Noticed marker
++    A red "!" on every hostile monster that is awake and aware of you
++    ("Mark monsters that noticed you").
++
++Coloured log
++    Combat messages are coloured by what they mean for you: green good,
++    orange a hit on you, red a heavy hit, grey of little consequence
++    ("Combat log colours").
++
++Damage this turn
++    HP lost in the last moments adds up into a "-N" badge above the HP bar
++    ("Damage this turn on the HP bar").
++
++Items
++=====
++
++Identified banner
++    When you learn what an unknown potion, scroll, wand or piece of
++    jewellery is, a banner names it, with its first effect underneath
++    ("Card when an item is identified").
++
++Scroll effects on the map
++    After reading a scroll such as fear, silence, torment, noise, fog,
++    poison, immolation, vulnerability or summoning, the area it covered is
++    tinted, the monsters it affected are marked (dotted grey: unaffected),
++    and a label counts them ("Show what a scroll affected").
++
++Gold popup
++    Picking up gold shows "+N gold" and your new total. A Leprechaun also
++    sees the HP and MP its Pot of Gold restored ("Popup when you pick up
++    gold").
++
++Gear for empty slots
++    Auto-pickup can take armour for slots you have nothing in ("Pick up
++    gear for empty slots").
++
++Screen
++======
++
++Stats panel
++    Top right by default ("Stats panel": Top right / Top left). Each number
++    is labelled underneath: AC, EV, SH, STR, INT, DEX, NOISE, SPEED.
++
++Place badge
++    The floor you are on, such as D:4 or Orc:1, in the minimap's corner.
++
++New status pulse
++    A status that has just started glows for a moment ("Pulse new status
++    badges").
++
++CRT filter
++    "Keep HUD sharp with CRT" keeps the filter's scanlines off the HUD and
++    menus.
++
++New species and background
++==========================
++
++Leprechaun (species)
++    Small and nimble, and lucky. Starts with 300 extra gold.
++    Pot of Gold: picking up gold heals HP and MP; arriving on a floor
++      reveals where its gold lies ("You smell gold!").
++    Fey Luck: a chance that a hit on you misses (5%, 10% at level 9, 15% at
++      level 18).
++    Jingling Pockets: carrying gold makes you less stealthy.
++    Abilities: Fool's Gold (spend gold to paralyse foes that fail a willpower
++      check), Bribe (spend gold to charm a monster), Rainbow Leap (from
++      level 4; a controlled blink).
++
++Clown (background)
++    Starts with the Rubber Chicken (a squeaking club whose hits can
++    confuse) and the Clown Suit (a robe that adds evasion and fire
++    resistance). Big shoes cost one stealth pip, and the tricks are loud.
++    Abilities, stronger with Evocations skill:
++      Honk Nose       free; pushes adjacent foes back
++      Throw Pie       blinds the target
++      Squirting Flower  knocks the target back
++      Banana Peel     drops a trap at your feet; foes that step on it slip
++      Juggle          (level 3) three pins at a target
++      Cotton Candy Gun  (level 3) cocoons the target in a web
++      Whoopee Cushion (level 5) scares foes; very loud
++      Clown Car       (level 7) clowns pile out to help you, or, with no
++                      foes in view, it speeds you up
+diff --git a/crawl-ref/source/command.cc b/crawl-ref/source/command.cc
+index ce841ad..90f80cf 100644
+--- a/crawl-ref/source/command.cc
++++ b/crawl-ref/source/command.cc
+@@ -449,6 +449,7 @@ static help_file help_files[] =
+     { "crawl_manual.txt",  '*', true },
+     { "aptitudes.txt",     '%', false },
+     { "quickstart.txt",     '^', false },
++    { "sdc_additions.txt", 's', false },   // Super Dungeon Crawl
+     { "macros_guide.txt",  '~', false },
+     { "options_guide.txt", '&', false },
+ #ifdef USE_TILE_LOCAL
+@@ -812,7 +813,8 @@ static void _add_formatted_help_menu(column_composer &cols)
+ 
+         "<w>/</w>: Search all help\n"
+         "<w>?</w>: List of commands\n"
+-        "<w>^</w>: Quickstart Guide");
++        "<w>^</w>: Quickstart Guide\n"
++        "<w>S</w>: Super Dungeon Crawl additions");
+     if (!crawl_state.game_started)
+     {
+         cols.add_formatted(0,
+@@ -1331,6 +1333,7 @@ static int _get_help_section(int section, formatted_string &header_out, formatte
+     static map<int, formatted_string> page_text;
+     static map<int, string> headers = {
+         {'*', "Manual"}, {'%', "Aptitudes"}, {'^', "Quickstart"},
++        {'s', "Super Dungeon Crawl additions"},
+         {'~', "Macros"}, {'&', "Options"}, {'t', "Tiles"},
+         {'?', "Key help"}
+     };
+@@ -1583,6 +1586,7 @@ static string _help_page_name(int page)
+     case '*': return "Manual";
+     case '%': return "Aptitudes";
+     case '^': return "Quickstart";
++    case 's': return "SDC additions";
+     case '~': return "Macros";
+     case '&': return "Options";
+     case 't': return "Tiles";
+@@ -1865,7 +1869,7 @@ static vector<help_search_group> _help_search_collect(const string &needle)
+     names.insert(names.end(), desc_names.begin(), desc_names.end());
+     groups.push_back({ "Names", names });
+ 
+-    for (int page : { '*', '%', '^', '?', '~', '&', 't' })
++    for (int page : { 's', '*', '%', '^', '?', '~', '&', 't' })
+     {
+         help_search_group group { _help_page_name(page), {} };
+         _help_search_page(page, _help_page_lines(page), needle, group.hits);
