@@ -193,6 +193,16 @@ function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
 
     function handle_keydown(ev)
     {
+        // Escape closes the settings panel (session 07, the owner's
+        // request); the key is kept from the game
+        if ((ev.key === "Escape" || ev.keyCode === 27) && !ev.altKey
+            && !ev.ctrlKey && !ev.metaKey && $("#sdc_panel").length)
+        {
+            ev.preventDefault();
+            ev.stopImmediatePropagation();
+            $("#sdc_panel").remove();
+            return;
+        }
         if (!ev.altKey || ev.ctrlKey || ev.metaKey || !in_game_view()) return;
         var k = alt_letter(ev);
         if (k !== "o" && !hotkeys[k]) return;
@@ -321,7 +331,7 @@ function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
         panel = $("<div id='sdc_panel' class='sdc-panel'>")
             .append($("<div class='sdc-panel-title'>")
                 .append($("<span>").text("Settings"))
-                .append($("<span class='sdc-panel-hint'>").text("Alt+O"))
+                .append($("<span class='sdc-panel-hint'>").text("Alt+O · Esc to close"))
                 .append($("<button type='button' class='sdc-panel-close'>")
                     .attr("aria-label", "Close").text("×")
                     .on("mousedown", function (ev) { ev.preventDefault(); })
