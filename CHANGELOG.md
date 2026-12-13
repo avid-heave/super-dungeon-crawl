@@ -78,8 +78,31 @@
   ("was: bubbling potion") and the item's description; click to keep it.
 - A status badge that just switched on pulses for a moment.
 - Picking up gold floats "+N gold" and the new total up from your character.
+  A Leprechaun also sees the HP and MP its Pot of Gold restored.
+- Weapon and armour descriptions open as a stat sheet: warnings first, then
+  Damage, Swing time, Fastest, Accuracy and Skill (weapons) or AC, EV, SH,
+  Encumbrance, Resist and Stealth (armour), each next to what you have now
+  with the difference marked (green ▲ better, red ▼ worse); properties
+  gained (+) and lost (−); the game's full text under More (M) and the quote
+  under L. Option: Interface > "Stat sheet for weapons and armour".
+- Reading a scroll that affects the map shows what it did: the area it
+  covered, faint marks on the monsters it affected (dotted grey on those it
+  didn't) and a count ("Scroll of fear · 5 scared, 1 unaffected"). Option:
+  Effects > "Show what a scroll affected".
+- A help page, "Super Dungeon Crawl additions" (`?` then `S`), lists every
+  key, feature and setting added here; the `?/` search finds it too.
+- Escape closes the settings panel (Alt+O).
 
 ### Changed
+- Attack lines show only while a busy turn replays (Effects > "Attack
+  lines": Only during replays / Always / Off), in a thin, quiet style
+  ("Attack line look": Thin / Dotted / Chevron at target / Bold), and the
+  replay is slower by default ("Replay speed": Fast / Normal / Slow / Very
+  slow).
+- The identify banner shows a ring's real plus, and no longer picks up the
+  log line about an item moving to another inventory letter.
+- Shorter Leprechaun and Clown descriptions on the new-character screens,
+  and a new hand-drawn pixel-art Leprechaun portrait.
 - Lookup (describe a monster, spell, item...) moves from `?/` to `?\`, to
   make room for the search; the manual, FAQ, game menu and mobile tools
   menu say so.

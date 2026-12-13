@@ -522,8 +522,9 @@ stops the build; `SDC_ALLOW_PATCH_FAIL=1` builds without it instead.
   and the Leprechaun species. New enum values are appended at the end of
   their lists so existing saves still load. Touches `beam.cc` and
   `melee-attack.cc` after the patches above, so it must sort last. The tiles
-  are drawn by `tools/sdc_art.py` (which also draws the new-game portraits in
-  `overlay/webserver/game_data/static/`).
+  are drawn by `tools/sdc_art.py` (which also drew the new-game portraits in
+  `overlay/webserver/game_data/static/`; the Leprechaun's is now from
+  `tools/portraits/`, which also keeps the alternative versions).
 - `zzz-busy-turns.patch` (`attack.cc/.h`, `melee-attack.cc`,
   `ranged-attack.cc`, `item-name.cc`, `tileweb.h`, `spl-damage.cc`): sends
   an `sdc_atk` message for every melee or ranged attack you can see
@@ -534,6 +535,21 @@ stops the build; `SDC_ALLOW_PATCH_FAIL=1` builds without it instead.
   counted from the level's origin, like the map's; `spl-damage.cc`'s
   `sdc_dmg` now uses it too. Applied after `zz-clown-leprechaun.patch`
   (both change `melee-attack.cc`).
+- `zzzz-help-sdc-page.patch` (`command.cc`, new `docs/sdc_additions.txt`):
+  a help page, "Super Dungeon Crawl additions" (`?` then `S`), listing the
+  keys, features and settings this project adds; included in the `?/`
+  search.
+- `zzzz-ident-real-item.patch` (`item-name.cc`, `items.cc`, `item-prop.cc`):
+  the identify banner names the real item when the game knows it, so a ring
+  shows its plus.
+- `zzzz-item-sheet.patch` (`describe.cc`): with a weapon or armour
+  description, sends an `sdc_item` message with the game's numbers for the
+  item and for what you have in that slot (damage rating, attack delay,
+  accuracy, skill; AC/EV/SH before and after), for the page's stat sheet
+  (`itemsheet.js`).
+- `zzzz-scroll-outlines.patch` (`item-use.cc`): after a scroll with an
+  effect on the map, sends an `sdc_scroll` message with the area covered and
+  the monsters affected or not (`scrolloutline.js`).
 
 To revert them, `git checkout` those files in `$SDC_BUILD/crawl` and rebuild.
 
