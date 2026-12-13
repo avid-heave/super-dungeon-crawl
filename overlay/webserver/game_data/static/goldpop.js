@@ -61,12 +61,19 @@ define(["jquery", "./sdc_api", "./fxkit"], function ($, api, kit) {
             + "px;width:" + (a.cw * 2).toFixed(1) + "px;text-align:center;"
             + "font:bold " + fs + "px/1.05 'DejaVu Sans Mono',Menlo,monospace;"
             + "white-space:nowrap;");
+        el.className = "sdc-goldpop-el";
         el.innerHTML = '<div style="color:#ffd84a;text-shadow:0 0 3px #000,'
             + '0 1px 0 #000,1px 0 0 #000,-1px 0 0 #000,0 -1px 0 #000,'
             + '0 0 10px rgba(255,200,40,0.7)">+' + gain + ' gold</div>'
             + '<div style="font-size:' + Math.max(11, Math.round(fs * 0.62))
             + 'px;color:#e8d9a0;text-shadow:0 0 2px #000,0 1px 0 #000">'
             + total + ' total</div>' + heal_html(hp, mp, fs);
+        // an item picked up at the same time (feedback.js): stack above it,
+        // or the item's name covers "+N gold"
+        var other = document.querySelector(".sdc-pick-el");
+        if (other && other.offsetHeight)
+            el.style.top = Math.min(parseFloat(el.style.top),
+                                    other.offsetTop - el.offsetHeight - 4) + "px";
         kit.pin(host, p, { x: 0, y: 0, cw: a.cw, ch: a.ch }, 2200);
         host.style.transform = "translate(" + a.x + "px," + a.y + "px)";
         var an = kit.anim(el, [

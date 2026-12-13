@@ -355,11 +355,18 @@ function ($, api, kit, player, comm, req) {
         var el = kit.mk(host, "left:" + (-a.cw * 4) + "px;width:" + (a.cw * 8) + "px;top:"
             + (-a.ch * (1.0 + 0.55 * pick.lines.length)) + "px;text-align:center;"
             + "font:bold " + fs + "px/1.15 'DejaVu Sans Mono',Menlo,monospace;white-space:nowrap;");
+        el.className = "sdc-pick-el";
         el.innerHTML = pick.lines.map(function (l) {
             return '<div class="fg' + (l.col | 0) + '" style="' + OUTLINE + '">+ '
                 + esc(l.name) + ' <span style="font-size:' + Math.max(10, Math.round(fs * 0.7))
                 + 'px;color:#d8d0e0;font-weight:normal">(' + esc(l.slot) + ')</span></div>';
         }).join("");
+        // gold picked up at the same time (goldpop.js): sit above it, or the
+        // two overlap and "+N gold" is hidden under the item's name
+        var gold = document.querySelector(".sdc-goldpop-el");
+        if (gold && gold.offsetHeight)
+            el.style.top = (Math.min(parseFloat(el.style.top),
+                                     gold.offsetTop - el.offsetHeight - 4)) + "px";
         kit.pin(host, p, { x: 0, y: 0, cw: a.cw, ch: a.ch }, 2400);
         host.style.transform = "translate(" + a.x + "px," + a.y + "px)";
         var an = kit.anim(el, [
