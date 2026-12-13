@@ -1,0 +1,74 @@
+diff --git a/crawl-ref/source/item-name.cc b/crawl-ref/source/item-name.cc
+index 3c426cf..c61a336 100644
+--- a/crawl-ref/source/item-name.cc
++++ b/crawl-ref/source/item-name.cc
+@@ -2088,6 +2088,13 @@ void check_if_everything_is_identified()
+     you.props[IDENTIFIED_ALL_KEY] = true;
+ }
+ 
++#ifdef USE_TILE_WEB
++// The real item being identified, when the caller knows it (items.cc
++// identify_item, item-prop.cc): the card then names it with its own plus
++// ("+6 ring of intelligence"), not a blank +0 stand-in of the type.
++const item_def* sdc_ident_src = nullptr;
++#endif
++
+ bool identify_item_type(object_class_type basetype, int subtype)
+ {
+     if (!item_type_has_ids(basetype))
+@@ -2130,7 +2137,14 @@ bool identify_item_type(object_class_type basetype, int subtype)
+ #ifdef USE_TILE_WEB
+     if (sdc_send)
+     {
+-        const string after = sdc_item.name(DESC_PLAIN, false, false, false);
++        item_def sdc_real = sdc_item;
++        if (sdc_ident_src && sdc_ident_src->base_type == basetype
++            && sdc_ident_src->sub_type == subtype)
++        {
++            sdc_real = *sdc_ident_src;
++            sdc_real.quantity = 1;
++        }
++        const string after = sdc_real.name(DESC_PLAIN, false, false, false);
+         string desc = getLongDescription(after);
+         const size_t stop = desc.find_first_of(".\n");
+         if (stop != string::npos)
+diff --git a/crawl-ref/source/item-prop.cc b/crawl-ref/source/item-prop.cc
+index 22d6a51..99b2005 100644
+--- a/crawl-ref/source/item-prop.cc
++++ b/crawl-ref/source/item-prop.cc
+@@ -3423,7 +3423,14 @@ void seen_item(item_def &item)
+         // Can't cull shop items here -- when called from view, we shouldn't
+         // access the UI. Old ziggurat prompts are a very minor case of what
+         // could go wrong.
++#ifdef USE_TILE_WEB
++        extern const item_def* sdc_ident_src;
++        sdc_ident_src = &item;
++#endif
+         identify_item_type(item.base_type, item.sub_type);
++#ifdef USE_TILE_WEB
++        sdc_ident_src = nullptr;
++#endif
+ 
+         // Possibly adjust the letter of a held item.
+         if (held)
+diff --git a/crawl-ref/source/items.cc b/crawl-ref/source/items.cc
+index 5d79bb7..59a30ff 100644
+--- a/crawl-ref/source/items.cc
++++ b/crawl-ref/source/items.cc
+@@ -980,7 +980,16 @@ void identify_item(item_def& item)
+     request_autoinscribe();
+ 
+     if (!is_artefact(item) && !crawl_state.game_is_arena())
++    {
++#ifdef USE_TILE_WEB
++        extern const item_def* sdc_ident_src;
++        sdc_ident_src = &item;
++#endif
+         identify_item_type(item.base_type, item.sub_type);
++#ifdef USE_TILE_WEB
++        sdc_ident_src = nullptr;
++#endif
++    }
+ 
+     if (in_inventory(item))
+         shopping_list.cull_identical_items(item);

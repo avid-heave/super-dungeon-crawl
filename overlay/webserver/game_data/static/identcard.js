@@ -109,10 +109,12 @@ function ($, api, kit, comm) {
     // word that tells this item apart is what the eye should land on
     function split_name(name)
     {
-        var m = /^(potions?|scrolls?|wands?|rings?|amulets?|staff|staves) of (.+)$/i
+        // a ring's plus stays with the small line: "+6 Ring of" / "Intelligence"
+        var m = /^([+-]\d+ )?(potions?|scrolls?|wands?|rings?|amulets?|staff|staves) of (.+)$/i
                 .exec(String(name || ""));
         if (!m) return { kind: "", key: cap(name) };
-        return { kind: cap(m[1].replace(/s$/i, "")) + " of", key: cap(m[2]) };
+        return { kind: (m[1] || "") + cap(m[2].replace(/s$/i, "")) + " of",
+                 key: cap(m[3]) };
     }
 
     function render(ids, fx, st)

@@ -1,0 +1,210 @@
+diff --git a/crawl-ref/source/item-use.cc b/crawl-ref/source/item-use.cc
+index ab739ac..4d0d544 100644
+--- a/crawl-ref/source/item-use.cc
++++ b/crawl-ref/source/item-use.cc
+@@ -2996,6 +2996,183 @@ static spret _run_read_scroll_uncancel(uncancellable_type kind,
+  * @param scroll The scroll to be read.
+  * @param target targeting information, used by the quiver API
+  */
++#ifdef USE_TILE_WEB
++// SDC scroll outlines (session 07): after a scroll with an effect on the
++// map, tell the page which cells it covered and which monsters it affected
++// ("sdc_scroll": kind, area / hit / un as flat x,y lists in the page's
++// numbering). Monsters and clouds in view are noted before the effect and
++// compared after it, so every scroll is handled the same way.
++struct sdc_scroll_mon
++{
++    mid_t mid;
++    coord_def pos;
++    int hp;
++    bool fear, flame, lowwl, unaware;
++};
++
++struct sdc_scroll_snap
++{
++    vector<sdc_scroll_mon> mons;
++    map<coord_def, cloud_type> clouds;
++};
++
++static sdc_scroll_snap _sdc_scroll_before()
++{
++    sdc_scroll_snap s;
++    for (monster_near_iterator mi(you.pos()); mi; ++mi)
++    {
++        if (!you.can_see(**mi))
++            continue;
++        s.mons.push_back({ mi->mid, mi->pos(), mi->hit_points,
++                           mi->has_ench(ENCH_FEAR),
++                           mi->has_ench(ENCH_INNER_FLAME),
++                           mi->has_ench(ENCH_LOWERED_WL),
++                           mi->behaviour == BEH_SLEEP
++                           || mi->behaviour == BEH_WANDER });
++    }
++    for (radius_iterator ri(you.pos(), LOS_DEFAULT); ri; ++ri)
++        if (cloud_struct* c = cloud_at(*ri))
++            s.clouds[*ri] = c->type;
++    return s;
++}
++
++// flat x,y lists; with ids (monsters), x,y,client id triples
++static void _sdc_write_cells(const char* name, const vector<coord_def>& v,
++                             const vector<int>* ids = nullptr)
++{
++    tiles.json_open_array(name);
++    for (const coord_def& c : v)
++    {
++        const coord_def p = tiles.sdc_client_pos(c);
++        tiles.json_write_int(p.x);
++        tiles.json_write_int(p.y);
++        if (ids)
++            tiles.json_write_int((*ids)[&c - &v[0]]);
++    }
++    tiles.json_close_array();
++}
++
++static void _sdc_scroll_after(const sdc_scroll_snap& s, scroll_type which)
++{
++    const char* kind = nullptr;
++    switch (which)
++    {
++    case SCR_FEAR:          kind = "fear"; break;
++    case SCR_IMMOLATION:    kind = "immolation"; break;
++    case SCR_VULNERABILITY: kind = "vulnerability"; break;
++    case SCR_TORMENT:       kind = "torment"; break;
++    case SCR_SILENCE:       kind = "silence"; break;
++    case SCR_NOISE:         kind = "noise"; break;
++    case SCR_FOG:           kind = "fog"; break;
++    case SCR_POISON:        kind = "poison"; break;
++    case SCR_SUMMONING:     kind = "summoning"; break;
++    case SCR_BUTTERFLIES:   kind = "butterflies"; break;
++    case SCR_FROG:          kind = "frog"; break;
++    default: return;
++    }
++    const bool los_area = which == SCR_FEAR || which == SCR_IMMOLATION
++                          || which == SCR_VULNERABILITY
++                          || which == SCR_TORMENT;
++    const bool has_un = los_area;
++
++    vector<coord_def> area, hit, un;
++    vector<int> hit_id, un_id;
++    set<coord_def> in_area;
++    for (radius_iterator ri(you.pos(), LOS_DEFAULT); ri; ++ri)
++    {
++        if (!you.see_cell(*ri))
++            continue;
++        bool in = false;
++        if (los_area)
++            in = you.see_cell_no_trans(*ri);
++        else if (which == SCR_SILENCE)
++            in = silenced(*ri);
++        else if (which == SCR_FOG || which == SCR_POISON)
++        {
++            const cloud_struct* c = cloud_at(*ri);
++            auto old = s.clouds.find(*ri);
++            in = c && (old == s.clouds.end() || old->second != c->type);
++        }
++        if (in)
++        {
++            area.push_back(*ri);
++            in_area.insert(*ri);
++        }
++    }
++
++    set<mid_t> before;
++    for (const sdc_scroll_mon& b : s.mons)
++    {
++        before.insert(b.mid);
++        monster* m = monster_by_mid(b.mid);
++        const bool alive = m && m->alive();
++        const coord_def at = alive ? m->pos() : b.pos;
++        bool affected = false;
++        switch (which)
++        {
++        case SCR_FEAR:
++            affected = alive && !b.fear && m->has_ench(ENCH_FEAR);
++            break;
++        case SCR_IMMOLATION:
++            affected = alive && !b.flame && m->has_ench(ENCH_INNER_FLAME);
++            break;
++        case SCR_VULNERABILITY:
++            affected = alive && m->has_ench(ENCH_LOWERED_WL);
++            break;
++        case SCR_TORMENT:
++            affected = !alive || m->hit_points < b.hp;
++            break;
++        case SCR_SILENCE:
++            affected = alive && silenced(at);
++            break;
++        case SCR_NOISE:
++            affected = alive && b.unaware && m->behaviour != BEH_SLEEP
++                       && m->behaviour != BEH_WANDER;
++            break;
++        case SCR_POISON:
++            affected = alive && in_area.count(at)
++                       && cloud_type_at(at) == CLOUD_POISON;
++            break;
++        default:
++            break;
++        }
++        if (affected)
++        {
++            hit.push_back(at);
++            hit_id.push_back(alive ? (int)m->client_id : 0);
++        }
++        else if (has_un && alive && !m->wont_attack()
++                 && you.see_cell_no_trans(at))
++        {
++            un.push_back(at);
++            un_id.push_back((int)m->client_id);
++        }
++    }
++    if (which == SCR_SUMMONING || which == SCR_BUTTERFLIES
++        || which == SCR_FROG)
++    {
++        for (monster_near_iterator mi(you.pos()); mi; ++mi)
++            if (you.can_see(**mi) && !before.count(mi->mid))
++            {
++                hit.push_back(mi->pos());
++                hit_id.push_back((int)mi->client_id);
++            }
++    }
++
++    tiles.json_open_object();
++    tiles.json_write_string("msg", "sdc_scroll");
++    tiles.json_write_string("kind", kind);
++    const coord_def yp = tiles.sdc_client_pos(you.pos());
++    tiles.json_write_int("px", yp.x);
++    tiles.json_write_int("py", yp.y);
++    _sdc_write_cells("area", area);
++    _sdc_write_cells("hit", hit, &hit_id);
++    _sdc_write_cells("un", un, &un_id);
++    tiles.json_close_object();
++    tiles.finish_message();
++}
++#endif
++
+ bool read(item_def* scroll, dist *target)
+ {
+     bool god_forbids = false;
+@@ -3114,6 +3291,9 @@ bool read(item_def* scroll, dist *target)
+     // ... but some scrolls may still be cancelled afterwards.
+     spret result = spret::success;
+     bool bad_effect = false; // for Xom: result is bad (or at least dangerous)
++#ifdef USE_TILE_WEB
++    const sdc_scroll_snap sdc_snap = _sdc_scroll_before();
++#endif
+ 
+     switch (which_scroll)
+     {
+@@ -3365,6 +3545,11 @@ bool read(item_def* scroll, dist *target)
+         result = spret::abort;
+     ASSERT(result != spret::seen_hups || has_uncancel());
+ 
++#ifdef USE_TILE_WEB
++    if (result == spret::success)
++        _sdc_scroll_after(sdc_snap, (scroll_type)which_scroll);
++#endif
++
+     handle_post_scroll_effects(scroll, result, original_pos,
+                                nearby_mons, alreadyknown, dangerous,
+                                bad_effect);
