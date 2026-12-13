@@ -350,19 +350,14 @@ diff --git a/crawl-ref/source/dat/descript/backgrounds.txt b/crawl-ref/source/da
 index 8cf277a..46ba3aa 100644
 --- a/crawl-ref/source/dat/descript/backgrounds.txt
 +++ b/crawl-ref/source/dat/descript/backgrounds.txt
-@@ -140,3 +140,13 @@ Warper
+@@ -140,3 +140,8 @@ Warper
  Warpers start with a weapon of their choice, a scroll of blinking, darts of
  disjunction, and some Translocation spells in their library.
  %%%%
 +Clown
 +
-+Clowns start with the Rubber Chicken, a squeaking club that leaves foes
-+bewildered, and a baggy, fire-retardant Clown Suit. Their real weapon is a
-+bag of slapstick tricks, used from the ability menu and powered by
-+Evocations: Honk Nose, Throw Pie, Squirting Flower and Banana Peel from the
-+start, then Juggle and the Cotton Candy Gun (level 3), the Whoopee Cushion
-+(level 5) and the Clown Car (level 7). Their enormous shoes make sneaking
-+hard, and every trick is loud.
++Clowns start with a squeaking rubber chicken and a bag of loud slapstick
++tricks, powered by Evocations. Nobody takes them seriously until the pies fly.
 +%%%%
 diff --git a/crawl-ref/source/dat/descript/features.txt b/crawl-ref/source/dat/descript/features.txt
 index 40894d7..faf7f42 100644
@@ -428,18 +423,14 @@ diff --git a/crawl-ref/source/dat/descript/species.txt b/crawl-ref/source/dat/de
 index 2d246c4..af4eb6d 100644
 --- a/crawl-ref/source/dat/descript/species.txt
 +++ b/crawl-ref/source/dat/descript/species.txt
-@@ -133,3 +133,12 @@ Vine Stalker
+@@ -133,3 +133,8 @@ Vine Stalker
  Frail symbionts, Vine Stalkers cannot regain health from potions. Their magical
  reserves absorb damage, and they pack a magic-restoring bite.
  %%%%
 +Leprechaun
 +
-+Tiny, lucky and incurably greedy, Leprechauns skip through the dungeon with
-+their pockets jingling. Gold heals them, and they can smell it on every level.
-+Fey luck makes attacks miss them outright, and they can buy their way out of
-+trouble: showering foes with fool's gold, bribing them to switch sides, and
-+later riding rainbows across the room. All that gold makes noise, though, and
-+they are too small for heavy armour or big weapons.
++Tiny, lucky and greedy, Leprechauns are healed by the gold they find, and can
++spend it to bribe or bewilder their foes. Their jingling pockets give them away.
 +%%%%
 diff --git a/crawl-ref/source/dat/descript/unrand.txt b/crawl-ref/source/dat/descript/unrand.txt
 index cdde90d..4424836 100644
