@@ -74,11 +74,19 @@ function ($, api, kit, comm) {
     {
         if (/^(you (drink|read|quaff|zap|evoke|put on)|as you read|it was an?\b)/i
             .test(s)) return true;
-        if (/^\(?[a-zA-Z] - /.test(s)) return true;           // "(a - 2 potions..."
+        // "(a - 2 potions...", and "p -> a - 2 potions..." when the item
+        // moves to another inventory letter (session 07: it showed up as
+        // the banner's effect line)
+        if (/^\(?[a-zA-Z] (-|->) /.test(s)) return true;
+        // names in either number: "potions of curing" for "potion of curing"
+        function sing(x) {
+            return String(x || "").toLowerCase()
+                .replace(/\b(potion|scroll|wand|ring|amulet)s\b/g, "$1");
+        }
+        var l = sing(s);
         return ids.some(function (d) {
-            var l = s.toLowerCase();
-            return l.indexOf(d.to.toLowerCase()) >= 0
-                   || (d.from && l.indexOf(d.from.toLowerCase()) >= 0);
+            return l.indexOf(sing(d.to)) >= 0
+                   || (d.from && l.indexOf(sing(d.from)) >= 0);
         });
     }
 

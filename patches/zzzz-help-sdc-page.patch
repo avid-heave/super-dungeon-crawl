@@ -1,9 +1,9 @@
 diff --git a/crawl-ref/docs/sdc_additions.txt b/crawl-ref/docs/sdc_additions.txt
 new file mode 100644
-index 0000000..c9d08be
+index 0000000..fa3e51a
 --- /dev/null
 +++ b/crawl-ref/docs/sdc_additions.txt
-@@ -0,0 +1,147 @@
+@@ -0,0 +1,159 @@
 +Super Dungeon Crawl additions
 +=============================
 +
@@ -37,6 +37,9 @@ index 0000000..c9d08be
 +
 +Main menu    Arrow keys move between the cards, Enter or Space opens one,
 +             Esc closes a name box, Tab and Shift+Tab step through.
++
++M, L         In a weapon or armour description: show the game's full text
++             (M) or the quote (L).
 +
 +Mouse        Hover a monster for its card (threat, health, awareness and
 +             your chances to hit each other). Hover a message in the log to
@@ -84,6 +87,15 @@ index 0000000..c9d08be
 +
 +Items
 +=====
++
++Weapon and armour sheet
++    Describing a weapon or armour shows a sheet: warnings first, then the
++    numbers in a fixed order (Damage, Swing time, Fastest, Accuracy, Skill;
++    AC, EV, SH, Encumbrance, Resist, Stealth), each next to what you have
++    now, with the difference marked (green ▲ better, red ▼ worse). Swing
++    time is the game's attack delay: lower is faster. Properties gained are
++    marked +, lost ones −. Nothing is left out: M shows the game's full
++    text ("Stat sheet for weapons and armour").
 +
 +Identified banner
 +    When you learn what an unknown potion, scroll, wand or piece of

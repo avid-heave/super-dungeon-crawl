@@ -1,0 +1,148 @@
+diff --git a/crawl-ref/source/describe.cc b/crawl-ref/source/describe.cc
+index db4e8f6..bad7443 100644
+--- a/crawl-ref/source/describe.cc
++++ b/crawl-ref/source/describe.cc
+@@ -4338,6 +4338,135 @@ void target_item(item_def &item)
+  *  @return an action to perform (if any was available or selected)
+  *
+  */
++#ifdef USE_TILE_WEB
++// Super Dungeon Crawl item sheet (session 07, the owner's layout A): with
++// a weapon or armour popup, send its numbers and those of what you have in
++// that slot ("sdc_item"), all from the game's own calculations. The page
++// draws a stat sheet with a "yours" column and keeps this text under More.
++static void _sdc_short_props(const item_def &item)
++{
++    tiles.json_open_array("props");
++    if (item.is_identified() && item.base_type == OBJ_ARMOUR)
++    {
++        auto lvl = [](const char *n, int v) {
++            if (v > 0)
++                tiles.json_write_string(string(n) + string(min(v, 3), '+'));
++            else if (v < 0)
++                tiles.json_write_string(string(n) + string(min(-v, 3), '-'));
++        };
++        lvl("rF", get_armour_res_fire(item, true));
++        lvl("rC", get_armour_res_cold(item, true));
++        lvl("rPois", get_armour_res_poison(item, true));
++        lvl("rElec", get_armour_res_elec(item, true));
++        lvl("rN", get_armour_life_protection(item, true));
++        lvl("Will", get_armour_willpower(item, true));
++        if (get_armour_res_corr(item, true))
++            tiles.json_write_string("rCorr");
++        if (get_armour_see_invisible(item, true))
++            tiles.json_write_string("SInv");
++        int stealth = get_armour_ego_type(item) == SPARM_STEALTH ? 1 : 0;
++        if (is_artefact(item))
++            stealth += artefact_property(item, ARTP_STEALTH);
++        lvl("Stlth", stealth);
++    }
++    tiles.json_close_array();
++}
++
++static void _sdc_weapon_json(const char *key, const item_def &w, bool with_desc)
++{
++    tiles.json_open_object(key);
++    tiles.json_write_string("name", w.name(DESC_PLAIN));
++    int dmg = 0;
++    damage_rating(&w, &dmg);
++    tiles.json_write_int("dmg", dmg);
++    item_def dummy = w;
++    if (!w.is_identified())
++    {
++        dummy.brand = SPWPN_NORMAL;
++        if (is_artefact(dummy))
++            artefact_set_property(dummy, ARTP_BRAND, SPWPN_NORMAL);
++    }
++    tiles.json_write_int("delay",
++        (int)round(you.attack_delay_with(&dummy).expected()));
++    tiles.json_write_int("min", weapon_min_delay(w, w.is_identified()));
++    tiles.json_write_int("minsk", _item_training_target(w) / 10);
++    tiles.json_write_int("plus", w.is_identified() ? w.plus : 0);
++    tiles.json_write_int("acc", property(w, PWPN_HIT)
++                                + (w.is_identified() ? w.plus : 0));
++    const skill_type sk = item_attack_skill(w);
++    tiles.json_write_string("sk", skill_name(sk));
++    tiles.json_write_int("skl", you.skill(sk, 10));
++    tiles.json_write_bool("two", you.hands_reqd(w) == HANDS_TWO);
++    if (with_desc)
++        tiles.json_write_string("desc", get_item_description(w));
++    tiles.json_close_object();
++}
++
++static void _sdc_armour_json(const char *key, const item_def &a, bool with_desc)
++{
++    tiles.json_open_object(key);
++    tiles.json_write_string("name", a.name(DESC_PLAIN));
++    tiles.json_write_int("base", property(a, PARM_AC));
++    tiles.json_write_int("plus", a.is_identified() ? a.plus : 0);
++    tiles.json_write_bool("known", a.is_identified());
++    if (get_armour_slot(a) == SLOT_BODY_ARMOUR || is_shield(a))
++        tiles.json_write_int("enc", -property(a, PARM_EVASION) / 10);
++    _sdc_short_props(a);
++    if (with_desc)
++        tiles.json_write_string("desc", get_item_description(a));
++    tiles.json_close_object();
++}
++
++static void _sdc_item_sheet(const item_def &item)
++{
++    const bool weapon = item.base_type == OBJ_WEAPONS;
++    const bool armour = item.base_type == OBJ_ARMOUR;
++    if (!weapon && !armour || !crawl_state.need_save)
++        return;
++    const bool equipped = item_is_equipped(item);
++    tiles.json_open_object();
++    tiles.json_write_string("msg", "sdc_item");
++    tiles.json_write_string("kind", weapon ? "weapon"
++                                    : is_shield(item) ? "shield" : "armour");
++    tiles.json_write_bool("equipped", equipped);
++    tiles.json_write_bool("useless", is_useless_item(item, false));
++    if (weapon)
++    {
++        _sdc_weapon_json("this", item, false);
++        const item_def *cur = you.weapon();
++        if (cur && !equipped && cur != &item)
++            _sdc_weapon_json("cur", *cur, true);
++    }
++    else
++    {
++        _sdc_armour_json("this", item, false);
++        const item_def *cur =
++            you.equipment.get_first_slot_item(get_armour_slot(item));
++        if (cur && !equipped && cur != &item)
++            _sdc_armour_json("cur", *cur, true);
++        // AC / EV / SH before and after, in hundredths, as the game's
++        // "If you switch" lines compute them
++        if (!is_useless_item(item, false))
++        {
++            const player_stats now = you.calc_stats(100);
++            const player_stats next = equipped
++                ? you.preview_stats_without_specific_item(100, item)
++                : you.preview_stats_with_specific_item(100, item);
++            tiles.json_open_object("stats");
++            tiles.json_write_int("ac0", now.ac);
++            tiles.json_write_int("ac1", next.ac);
++            tiles.json_write_int("ev0", now.ev);
++            tiles.json_write_int("ev1", next.ev);
++            tiles.json_write_int("sh0", now.sh);
++            tiles.json_write_int("sh1", next.sh);
++            tiles.json_close_object();
++        }
++    }
++    tiles.json_close_object();
++    tiles.finish_message();
++}
++#endif
++
+ command_type describe_item_popup(const item_def &item,
+                                  function<void (string&)> fixup_desc,
+                                  bool do_actions)
+@@ -4496,6 +4625,7 @@ command_type describe_item_popup(const item_def &item,
+     });
+ 
+ #ifdef USE_TILE_WEB
++    _sdc_item_sheet(item);
+     tiles.json_open_object();
+     tiles.json_write_string("title", name);
+     desc_without_spells += "SPELLSET_PLACEHOLDER";
