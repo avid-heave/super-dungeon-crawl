@@ -1,0 +1,300 @@
+diff --git a/crawl-ref/source/command.cc b/crawl-ref/source/command.cc
+index 90f80cf..f946a0e 100644
+--- a/crawl-ref/source/command.cc
++++ b/crawl-ref/source/command.cc
+@@ -955,12 +955,12 @@ static void _add_formatted_keyhelp(column_composer &cols)
+                          { CMD_READ });
+     _add_insert_commands(cols, 0, "<magenta>!</magenta> : potions (<w>%</w>uaff)",
+                          { CMD_QUAFF });
+-    _add_insert_commands(cols, 0, "<blue>=</blue> : rings (<w>%</w>ut on and <w>%</w>emove)",
+-                         { CMD_WEAR_JEWELLERY, CMD_REMOVE_JEWELLERY });
+-    _add_insert_commands(cols, 0, "<red>\"</red> : amulets (<w>%</w>ut on and <w>%</w>emove)",
+-                         { CMD_WEAR_JEWELLERY, CMD_REMOVE_JEWELLERY });
+-    _add_insert_commands(cols, 0, "<lightred>percent</lightred> : talismans (e<w>%</w>oke)",
+-                         { CMD_WEAR_JEWELLERY, CMD_REMOVE_JEWELLERY });
++    _add_insert_commands(cols, 0, "<blue>=</blue> : rings (<w>%</w>ear and <w>%</w>ake off)",
++                         { CMD_WEAR_ARMOUR, CMD_REMOVE_ARMOUR });
++    _add_insert_commands(cols, 0, "<red>\"</red> : amulets (<w>%</w>ear and <w>%</w>ake off)",
++                         { CMD_WEAR_ARMOUR, CMD_REMOVE_ARMOUR });
++    _add_insert_commands(cols, 0, "<lightred>percent</lightred> : talismans (<w>%</w>ear and <w>%</w>ake off)",
++                         { CMD_WEAR_ARMOUR, CMD_REMOVE_ARMOUR });
+     _add_insert_commands(cols, 0, "<lightgrey>/</lightgrey> : wands (e<w>%</w>oke)",
+                          { CMD_EVOKE });
+ 
+@@ -1130,9 +1130,9 @@ static void _add_formatted_keyhelp(column_composer &cols)
+ 
+     _add_insert_commands(cols, 1, "<w>%</w>/<w>%</w> : Equip or Unequip an item",
+                          { CMD_EQUIP, CMD_UNEQUIP });
+-    _add_insert_commands(cols, 1, "<w>%</w>/<w>%</w> : Wear or Take off armour",
++    _add_insert_commands(cols, 1, "<w>%</w>/<w>%</w> : Wear or Take off armour,",
+                          { CMD_WEAR_ARMOUR, CMD_REMOVE_ARMOUR });
+-    _add_insert_commands(cols, 1, "<w>%</w>/<w>%</w> : Put on or Remove jewellery",
++    _add_insert_commands(cols, 1, "      jewellery or talismans (also <w>%</w>/<w>%</w>)",
+                          { CMD_WEAR_JEWELLERY, CMD_REMOVE_JEWELLERY });
+ 
+     cols.add_formatted(
+@@ -1250,16 +1250,16 @@ static void _add_formatted_hints_help(column_composer &cols)
+                          { CMD_QUAFF });
+     _add_insert_commands(cols, 1,
+                          "<console><blue>=</blue> : </console>"
+-                         "rings (<w>%</w>ut on and <w>%</w>emove)",
+-                         { CMD_WEAR_JEWELLERY, CMD_REMOVE_JEWELLERY });
++                         "rings (<w>%</w>ear and <w>%</w>ake off)",
++                         { CMD_WEAR_ARMOUR, CMD_REMOVE_ARMOUR });
+     _add_insert_commands(cols, 1,
+                          "<console><red>\"</red> : </console>"
+-                         "amulets (<w>%</w>ut on and <w>%</w>emove)",
+-                         { CMD_WEAR_JEWELLERY, CMD_REMOVE_JEWELLERY });
++                         "amulets (<w>%</w>ear and <w>%</w>ake off)",
++                         { CMD_WEAR_ARMOUR, CMD_REMOVE_ARMOUR });
+     _add_insert_commands(cols, 1,
+                          "<console><lightred>percent</lightred> : </console>"
+-                         "talismans (e<w>%</w>oke)",
+-                         { CMD_EVOKE });
++                         "talismans (<w>%</w>ear and <w>%</w>ake off)",
++                         { CMD_WEAR_ARMOUR, CMD_REMOVE_ARMOUR });
+     _add_insert_commands(cols, 1,
+                          "<console><lightgrey>/</lightgrey> : </console>"
+                          "wands (e<w>%</w>oke)",
+diff --git a/crawl-ref/source/dat/descript/hints.txt b/crawl-ref/source/dat/descript/hints.txt
+index 3e5aad3..4982844 100644
+--- a/crawl-ref/source/dat/descript/hints.txt
++++ b/crawl-ref/source/dat/descript/hints.txt
+@@ -1302,8 +1302,8 @@ with your <w>left mouse button</w></tiles>.
+ %%%%
+ HINT_DESCRIBE_JEWELLERY
+ 
+-Jewellery can be <w>$cmd[CMD_WEAR_JEWELLERY]</w>ut on or
+-<w>$cmd[CMD_REMOVE_JEWELLERY]</w>emoved again<tiles>, though in Tiles, either
++Jewellery can be <w>$cmd[CMD_WEAR_ARMOUR]</w>orn or
++<w>$cmd[CMD_REMOVE_ARMOUR]</w>aken off again, like armour<tiles>, though in Tiles, either
+ can be done by clicking on the item in your inventory</tiles>.
+ %%%%
+ HINT_JEWELLERY_HAS_RESIST
+diff --git a/crawl-ref/source/describe.cc b/crawl-ref/source/describe.cc
+index bad7443..62fb6e2 100644
+--- a/crawl-ref/source/describe.cc
++++ b/crawl-ref/source/describe.cc
+@@ -4139,8 +4139,8 @@ static string _actions_desc(const vector<command_type>& actions)
+         { CMD_REMOVE_ARMOUR, "(t)ake off" },
+         { CMD_EVOKE, "e(v)oke" },
+         { CMD_READ, "(r)ead" },
+-        { CMD_WEAR_JEWELLERY, "(p)ut on" },
+-        { CMD_REMOVE_JEWELLERY, "(r)emove" },
++        { CMD_WEAR_JEWELLERY, "(w)ear" },         // SDC: same words
++        { CMD_REMOVE_JEWELLERY, "(t)ake off" },   // as for armour
+         { CMD_QUAFF, "(q)uaff" },
+         { CMD_PICKUP, "(g)et" },
+         { CMD_DROP, "(d)rop" },
+@@ -4176,8 +4176,8 @@ static command_type _get_action(int key, vector<command_type> actions)
+         { CMD_REMOVE_ARMOUR,    't' },
+         { CMD_EVOKE,            'v' },
+         { CMD_READ,             'r' },
+-        { CMD_WEAR_JEWELLERY,   'p' },
+-        { CMD_REMOVE_JEWELLERY, 'r' },
++        { CMD_WEAR_JEWELLERY,   'w' }, // SDC (p still works, below)
++        { CMD_REMOVE_JEWELLERY, 't' }, // SDC (r still works, below)
+         { CMD_QUAFF,            'q' },
+         { CMD_DROP,             'd' },
+         { CMD_INSCRIBE_ITEM,    'i' },
+@@ -4196,6 +4196,16 @@ static command_type _get_action(int key, vector<command_type> actions)
+     key = tolower_safe(key);
+     bool push_quiver = false;
+ 
++    // SDC: the old put on / remove letters still work on jewellery
++    for (auto cmd : actions)
++    {
++        if (key == 'p' && cmd == CMD_WEAR_JEWELLERY
++            || key == 'r' && cmd == CMD_REMOVE_JEWELLERY)
++        {
++            return cmd;
++        }
++    }
++
+     for (auto cmd : actions)
+     {
+         if (cmd == CMD_QUAFF) // quaff must come first
+diff --git a/crawl-ref/source/invent.cc b/crawl-ref/source/invent.cc
+index 8baabbc..3c1230d 100644
+--- a/crawl-ref/source/invent.cc
++++ b/crawl-ref/source/invent.cc
+@@ -629,7 +629,10 @@ string no_selectables_message(int item_selector)
+     case OSEL_WORN_JEWELLERY_OR_TALISMAN:
+         return "You aren't wearing any rings, amulets, or talismans.";
+     case OSEL_WORN_EQUIPABLE:
++    case OSEL_SDC_WORN_WEARABLE:
+         return "You aren't wearing anything.";
++    case OSEL_SDC_WEARABLE:
++        return "You aren't carrying anything you can wear.";
+     case OSEL_EQUIPABLE:
+         return "You aren't carrying anything that can be equipped.";
+     case OSEL_BRANDABLE_WEAPON:
+@@ -1366,6 +1369,14 @@ bool item_is_selected(const item_def &i, int selector)
+     case OSEL_JEWELLERY_OR_TALISMAN:
+         return i.base_type == OBJ_JEWELLERY || i.base_type == OBJ_TALISMANS;
+ 
++    case OSEL_SDC_WORN_WEARABLE:
++        if (!item_is_equipped(i))
++            return false;
++        // fallthrough
++    case OSEL_SDC_WEARABLE:
++        return itype == OBJ_ARMOUR || itype == OBJ_JEWELLERY
++            || itype == OBJ_TALISMANS;
++
+     case OSEL_GEAR:
+         return inventory_category_for(i) == INVENT_GEAR
+                 || i.base_type == OBJ_MISSILES;
+diff --git a/crawl-ref/source/item-use.cc b/crawl-ref/source/item-use.cc
+index 4d0d544..62ad137 100644
+--- a/crawl-ref/source/item-use.cc
++++ b/crawl-ref/source/item-use.cc
+@@ -162,6 +162,7 @@ static string _default_use_title(operation_types oper)
+         if (Options.equip_unequip)
+             return "Wear or take off which item?";
+         return "Wear which item?";
++    // SDC: OPER_WEAR and OPER_TAKEOFF cover armour, jewellery and talismans
+     case OPER_PUTON:
+         return Options.equip_unequip
+             ? "Put on or remove which piece of jewellery?"
+@@ -173,7 +174,7 @@ static string _default_use_title(operation_types oper)
+     case OPER_EVOKE:
+         return "Evoke which item?";
+     case OPER_TAKEOFF:
+-        return "Take off which piece of armour?";
++        return "Take off which item?";
+     case OPER_REMOVE:
+         return "Remove which piece of jewellery?";
+     case OPER_UNEQUIP:
+@@ -211,7 +212,7 @@ int default_osel(operation_types oper)
+     case OPER_WIELD:
+         return OSEL_WIELD; // XX is this different from OBJ_WEAPONS any more?
+     case OPER_WEAR:
+-        return OBJ_ARMOUR;
++        return OSEL_SDC_WEARABLE;
+     case OPER_PUTON:
+         return OSEL_JEWELLERY_OR_TALISMAN;
+     case OPER_QUAFF:
+@@ -223,7 +224,7 @@ int default_osel(operation_types oper)
+     case OPER_EQUIP:
+         return OSEL_EQUIPABLE;
+     case OPER_TAKEOFF:
+-        return OSEL_WORN_ARMOUR;
++        return OSEL_SDC_WORN_WEARABLE;
+     case OPER_REMOVE:
+         return OSEL_WORN_JEWELLERY_OR_TALISMAN;
+     case OPER_UNEQUIP:
+@@ -236,9 +237,9 @@ int default_osel(operation_types oper)
+ static vector<operation_types> _oper_to_mode(operation_types o)
+ {
+     static const vector<operation_types> wearables
+-        = {OPER_EQUIP, OPER_WIELD, OPER_WEAR, OPER_PUTON};
++        = {OPER_EQUIP, OPER_WIELD, OPER_WEAR};
+     static const vector<operation_types> removables
+-        = {OPER_UNEQUIP, OPER_TAKEOFF, OPER_REMOVE};
++        = {OPER_UNEQUIP, OPER_TAKEOFF};
+     static const vector<operation_types> usables
+         = {OPER_READ, OPER_QUAFF, OPER_EVOKE};
+ 
+@@ -1005,33 +1006,40 @@ static bool _can_generically_use(operation_types oper)
+ 
+ bool use_an_item(operation_types oper, item_def *target)
+ {
+-    if (!_can_generically_use(oper))
+-        return false;
+-
+-    // if the player is wearing one piece of jewellery, under some circumstances
+-    // autoselect instead of prompt.
+-    if (!target && oper == OPER_REMOVE && !Options.jewellery_prompt)
++    // SDC: wear (W, P) and take off (T, R) cover armour, jewellery and
++    // talismans alike, and always show the menu, even for a single item.
++    // The specific checks run once the item is chosen.
++    if (oper == OPER_PUTON)
++        oper = OPER_WEAR;
++    else if (oper == OPER_REMOVE)
++        oper = OPER_TAKEOFF;
++    const bool sdc_wear_any = oper == OPER_WEAR || oper == OPER_TAKEOFF;
++    if (sdc_wear_any)
+     {
+-        vector<item_def*> jewellery = you.equipment.get_slot_items(SLOT_ALL_JEWELLERY);
+-        if (jewellery.size() == 1 && !you.active_talisman())
+-            target = jewellery[0];
++        if (you.berserk())
++        {
++            canned_msg(MSG_TOO_BERSERK);
++            return false;
++        }
+     }
++    else if (!_can_generically_use(oper))
++        return false;
+ 
+     const operation_types requested_oper = oper;
+     spret result = use_an_item_menu(target, oper);
+     if (result != spret::success)
+         return false;
+ 
+-    if (oper == OPER_EQUIP)
++    if (oper == OPER_EQUIP || oper == OPER_WEAR && target)
+         oper = item_to_oper(target);
+-    else if (oper == OPER_UNEQUIP)
++    else if (oper == OPER_UNEQUIP || oper == OPER_TAKEOFF && target)
+     {
+         oper = _item_to_removal(target);
+         if (oper == OPER_WIELD)
+             target = nullptr; // unwield
+     }
+ 
+-    if (oper != requested_oper && !_can_generically_use(oper))
++    if ((sdc_wear_any || oper != requested_oper) && !_can_generically_use(oper))
+         return false;
+ 
+     ASSERT(oper == OPER_WIELD || target);
+diff --git a/crawl-ref/source/main.cc b/crawl-ref/source/main.cc
+index 7007e48..c215410 100644
+--- a/crawl-ref/source/main.cc
++++ b/crawl-ref/source/main.cc
+@@ -2268,13 +2268,13 @@ void process_command(command_type cmd, command_type prev_cmd)
+     case CMD_READ:                 use_an_item(OPER_READ);   break;
+     case CMD_UNEQUIP:              use_an_item(OPER_UNEQUIP); break;
+     case CMD_REMOVE_ARMOUR:        use_an_item(OPER_TAKEOFF); break;
+-    case CMD_REMOVE_JEWELLERY:     use_an_item(OPER_REMOVE); break;
++    case CMD_REMOVE_JEWELLERY:     use_an_item(OPER_TAKEOFF); break; // SDC
+     case CMD_SHOUT:                issue_orders();           break;
+     case CMD_FIRE_ITEM_NO_QUIVER:  fire_item_no_quiver();    break;
+     case CMD_WEAPON_SWAP:          auto_wield();             break;
+     case CMD_EQUIP:                use_an_item(OPER_EQUIP);  break;
+     case CMD_WEAR_ARMOUR:          use_an_item(OPER_WEAR);   break;
+-    case CMD_WEAR_JEWELLERY:       use_an_item(OPER_PUTON);  break;
++    case CMD_WEAR_JEWELLERY:       use_an_item(OPER_WEAR);   break; // SDC
+     case CMD_WIELD_WEAPON:         use_an_item(OPER_WIELD);  break;
+     case CMD_EVOKE:                use_an_item(OPER_EVOKE);  break;
+     case CMD_ZAP_WAND:             zap_wand();               break;
+diff --git a/crawl-ref/source/object-selector-type.h b/crawl-ref/source/object-selector-type.h
+index f8e9a75..7b929dd 100644
+--- a/crawl-ref/source/object-selector-type.h
++++ b/crawl-ref/source/object-selector-type.h
+@@ -26,4 +26,7 @@ enum object_selector
+     OSEL_JEWELLERY_OR_TALISMAN   = -23,
+     OSEL_GEAR                    = -24, // Equippable items + throwables
+     OSEL_EVOKABLE_ALL            = -25, // All wands/baubles/misc, regardless of usability
++    // SDC: one wear / take off pair for armour, jewellery and talismans
++    OSEL_SDC_WEARABLE            = -26,
++    OSEL_SDC_WORN_WEARABLE       = -27,
+ };
+diff --git a/crawl-ref/source/tilereg-inv.cc b/crawl-ref/source/tilereg-inv.cc
+index 855b71d..e5e0d56 100644
+--- a/crawl-ref/source/tilereg-inv.cc
++++ b/crawl-ref/source/tilereg-inv.cc
+@@ -383,11 +383,11 @@ bool InventoryRegion::update_tip_text(string& tip)
+                 cmd.push_back(CMD_REMOVE_ARMOUR);
+                 break;
+             case OBJ_JEWELLERY:
+-                tmp += "Put on (%)";
++                tmp += "Wear (%)"; // SDC
+                 cmd.push_back(CMD_WEAR_JEWELLERY);
+                 break;
+             case OBJ_JEWELLERY + EQUIP_OFFSET:
+-                tmp += "Remove (%)";
++                tmp += "Take off (%)"; // SDC
+                 cmd.push_back(CMD_REMOVE_JEWELLERY);
+                 break;
+             case OBJ_MISSILES:

@@ -1,9 +1,9 @@
 diff --git a/crawl-ref/docs/sdc_additions.txt b/crawl-ref/docs/sdc_additions.txt
 new file mode 100644
-index 0000000..7f0d794
+index 0000000..37da3fb
 --- /dev/null
 +++ b/crawl-ref/docs/sdc_additions.txt
-@@ -0,0 +1,187 @@
+@@ -0,0 +1,192 @@
 +Super Dungeon Crawl additions
 +=============================
 +
@@ -91,6 +91,11 @@ index 0000000..7f0d794
 +Damage this turn
 +    HP lost in the last moments adds up into a "-N" badge above the HP bar
 +    ("Damage this turn on the HP bar").
++
++Spell you are aiming
++    While you aim a spell, a banner at the top of the map names it, with
++    the game's icon for it, its schools, and its MP cost, chance to fail,
++    range and power ("Banner for the spell you are aiming").
 +
 +Items
 +=====

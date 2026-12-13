@@ -557,6 +557,11 @@ stops the build; `SDC_ALLOW_PATCH_FAIL=1` builds without it instead.
   its powers), `sdc_mut` (a mutation gained), `sdc_pick` (an item picked up)
   and `sdc_here` (standing on a pile). Applied after the `zzzz-` patches
   (it changes `items.cc` after `zzzz-ident-real-item.patch`).
+- `zzzzzz-spell-plate.patch` (`spl-cast.cc`, `directn.cc`): while a spell
+  is aimed, sends `sdc_cast` (the spell's name, icon, schools, MP cost,
+  failure chance, range and power; again with `on: false` when aiming ends)
+  and `sdc_aim` (the target square as it moves), for the page's spell
+  banner (`spellplate.js`).
 
 To revert them, `git checkout` those files in `$SDC_BUILD/crawl` and rebuild.
 

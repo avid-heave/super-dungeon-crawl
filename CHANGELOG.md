@@ -107,6 +107,10 @@
     piety and new powers; a new mutation shows its name and what it does.
   The older splash text no longer repeats the level-up and piety messages
   while these banners are on.
+- While you aim a spell, a banner at the top of the map shows which one:
+  the game's own icon for it, its name in its school's colour, its schools,
+  and its MP cost, chance to fail, range and power ("Banner for the spell
+  you are aiming", Alt+O, Interface).
 
 ### Changed
 - Attack lines show only while a busy turn replays (Effects > "Attack

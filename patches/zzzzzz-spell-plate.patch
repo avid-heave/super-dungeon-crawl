@@ -1,0 +1,86 @@
+diff --git a/crawl-ref/source/directn.cc b/crawl-ref/source/directn.cc
+index be0d8d3..05686bb 100644
+--- a/crawl-ref/source/directn.cc
++++ b/crawl-ref/source/directn.cc
+@@ -2222,6 +2222,18 @@ void direction_chooser::do_redraws()
+         // This is by design, since we don't want to use the mouse cursor for
+         // the overview map.
+         tiles.place_cursor(CURSOR_MOUSE, target());
++        // SDC: while a spell is aimed, tell the spell plate where
++        extern bool sdc_aiming_spell;
++        if (sdc_aiming_spell && in_bounds(target()))
++        {
++            const coord_def cp = tiles.sdc_client_pos(target());
++            tiles.json_open_object();
++            tiles.json_write_string("msg", "sdc_aim");
++            tiles.json_write_int("x", cp.x);
++            tiles.json_write_int("y", cp.y);
++            tiles.json_close_object();
++            tiles.finish_message();
++        }
+ #endif
+         need_cursor_redraw = false;
+     }
+diff --git a/crawl-ref/source/spl-cast.cc b/crawl-ref/source/spl-cast.cc
+index 7b4db0a..c938d69 100644
+--- a/crawl-ref/source/spl-cast.cc
++++ b/crawl-ref/source/spl-cast.cc
+@@ -86,6 +86,12 @@
+ #include "view.h"
+ #include "viewchar.h" // stringize_glyph
+ #include "xom.h"
++#ifdef USE_TILE_WEB
++#include "tileweb.h"
++#endif
++#ifdef USE_TILE_WEB
++bool sdc_aiming_spell = false; // SDC: read by directn.cc
++#endif
+ 
+ static int _spell_enhancement(spell_type spell);
+ static int _apply_enhancement(const int initial_power,
+@@ -2345,8 +2351,45 @@ spret your_spells(spell_type spell, int powc, bool actual_spell,
+         else
+             args.self = confirm_prompt_type::none;
+         args.get_desc_func = additional_desc;
++#ifdef USE_TILE_WEB
++        // SDC: tell the page which spell is being aimed ("sdc_cast"), and
++        // when aiming ends (on false), for the on-screen spell plate.
++        auto sdc_cast_msg = [&](bool on)
++        {
++            if (!actual_spell || !crawl_state.game_started)
++                return;
++            tiles.json_open_object();
++            tiles.json_write_string("msg", "sdc_cast");
++            tiles.json_write_bool("on", on);
++            if (on)
++            {
++                tiles.json_write_string("name", spell_title(spell));
++                tiles.json_write_int("tile", tileidx_spell(spell));
++                tiles.json_write_string("schools", spell_schools_string(spell));
++                tiles.json_write_int("mp", spell_mana(spell));
++                tiles.json_write_int("fail",
++                                     failure_rate_to_int(raw_spell_fail(spell)));
++                tiles.json_write_string("risk",
++                                        _spell_failure_rate_description(spell));
++                tiles.json_write_int("range", range);
++                tiles.json_write_int("pow", powc);
++                tiles.json_write_int("powmax", spell_power_cap(spell));
++                tiles.json_write_bool("useless", useless);
++            }
++            tiles.json_close_object();
++            tiles.finish_message();
++        };
++        sdc_cast_msg(true);
++        sdc_aiming_spell = actual_spell;
++        const bool sdc_aimed = spell_direction(*target, beam, &args);
++        sdc_aiming_spell = false;
++        sdc_cast_msg(false);
++        if (!sdc_aimed)
++            return spret::abort;
++#else
+         if (!spell_direction(*target, beam, &args))
+             return spret::abort;
++#endif
+ 
+         if (testbits(flags, spflag::not_self) && target->isMe())
+         {
