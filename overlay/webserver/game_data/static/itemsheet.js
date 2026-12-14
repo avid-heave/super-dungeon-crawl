@@ -19,7 +19,8 @@
 // after the sheet, the sheet is put on again. If no sheet can be made, a
 // small grey "stat sheet: ..." line at the bottom says why (the owner's Mac
 // showed the plain text at random in session 08; cause not found yet).
-// Debug: window.sdc_itemsheet_last() (data shown), window.sdc_itemsheet_diag().
+// Debug: window.sdc_itemsheet_last() (data shown), window.sdc_itemsheet_diag(),
+// window.sdc_itemsheet_feed(msg) (hand it a message, for tests).
 define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
     "use strict";
 
@@ -29,6 +30,7 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
 
     var msgs = [];            // recent sdc_item messages: { d, t }
     var diag = [];            // what happened, for window.sdc_itemsheet_diag()
+    var n_msgs = 0;           // sdc_item messages since the page loaded
     function note(t) { diag.push(Math.round(kit_now()) + " " + t); diag = diag.slice(-40); }
     var C = { lab: "#8f8f8f", val: "#f0f0f0", dim: "#6c6c6c", head: "#d9b45a",
               good: "#78e07a", bad: "#ff8a7a", same: "#9a9a9a", warn: "#ff6a5a" };
@@ -380,37 +382,91 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
         {
             r = document.createElement("div");
             r.className = "sdc-is-why";
-            r.style.cssText = "margin-top:6px;color:#555;font-size:11px";
-            (pop.querySelector(".describe-item .body") || box).appendChild(r);
+            r.style.cssText = "margin:2px 0 6px;color:#9a9a9a;font-size:11px;"
+                + "font-style:italic";
+            // under the item's name: always in view, outside the text that
+            // the sheet replaces
+            var h = pop.querySelector(".describe-item .header");
+            if (h && h.parentNode) h.parentNode.insertBefore(r, h.nextSibling);
+            else (box || pop).appendChild(r);
         }
         if (r.textContent !== "stat sheet: " + why)   // no observer loop
             r.textContent = "stat sheet: " + why;
+    }
+
+    function clear_reason(pop)
+    {
+        var r = pop.querySelector(".sdc-is-why");
+        if (r) r.parentNode.removeChild(r);
+    }
+
+    function secs(ms) { return (Math.round(ms / 100) / 10) + " s"; }
+    function q(t) { return "\u201c" + String(t).replace(/\.$/, "") + "\u201d"; }
+
+    // a weapon or armour description, by the game's own lines
+    function is_gear_text(t)
+    {
+        return /Base (accuracy|attack delay|armour rating|shield rating)|Encumbrance rating/i.test(t);
+    }
+
+    // why there is no sheet, after the retries
+    function give_up_reason(pop)
+    {
+        var title = title_of(pop), t0 = pop.sdc_is_t0, now = kit_now();
+        if (pop.sdc_is_fail === "no body")
+            return "couldn't find the popup's text (page layout changed?)";
+        if (pop.sdc_is_fail === "empty body")
+            return "the popup's text was empty";
+        if (!n_msgs)
+            return "no stat-sheet data has come from the game since the page loaded"
+                + " (the game side of the fork may be missing)";
+        var near = msgs.filter(function (m) { return Math.abs(m.t - t0) < 3000; });
+        if (near.length)
+            return "data came, but for a different item: "
+                + q(plain(near[near.length - 1].d.this && near[near.length - 1].d.this.name))
+                + "; this is " + q(title);
+        var m = msgs[msgs.length - 1];
+        return "the game sent no data for this item (" + n_msgs + " since the page loaded"
+            + (m ? "; the last, " + secs(now - m.t) + " ago, was for "
+                   + q(plain(m.d.this && m.d.this.name)) : "") + ")";
     }
 
     function apply(pop)
     {
         if (!api.get("item_sheet")) return true;
         var box = content_el(pop);
-        if (!box) { note("no body"); return false; }
+        if (!box) { note("no body"); pop.sdc_is_fail = "no body"; return false; }
         if (box.querySelector(".sdc-itemsheet")) return true;
         if (active && active.pop === pop && active.spell) return true;
         var d = active && active.pop === pop ? active.d : data_for(pop);
         if (!d) { note("no data for " + title_of(pop)); return false; }
         var original = active && active.pop === pop ? active.text : text_of(box);
-        if (!/\S/.test(original)) { note("empty body"); return false; }
+        if (!/\S/.test(original))
+        {
+            note("empty body"); pop.sdc_is_fail = "empty body"; return false;
+        }
+        pop.sdc_is_fail = "";
         var html;
         try { html = build(d, parse_text(original)); }
         catch (err)
         {
             note("build failed: " + err);
             api.warn("item sheet", err);
-            set_reason(pop, box, "could not build (" + String(err && err.message || err).slice(0, 80) + ")");
+            set_reason(pop, box, "couldn't build the sheet for " + q(title_of(pop)) + ": "
+                       + String(err && err.message || err).slice(0, 100));
             return true;
         }
         var keep = active && active.pop === pop ? active.keep : box.innerHTML;
         box.innerHTML = html;
+        var late = pop.sdc_is_t0 ? kit_now() - pop.sdc_is_t0 : 0;
         if (active && active.pop === pop) note("re-applied " + title_of(pop));
-        else note("applied " + title_of(pop));
+        else note("applied " + title_of(pop) + " after " + secs(late));
+        // late data is the likeliest cause of the plain text on the Mac:
+        // say so when it happens, even though the sheet made it
+        if (!(active && active.pop === pop) && late > 400)
+            set_reason(pop, box, "data came " + secs(late) + " after the popup opened");
+        else if (!(active && active.pop === pop))
+            clear_reason(pop);
         active = { pop: pop, box: box, keep: keep, d: d, text: original, spell: false };
         $(box).off("click.sdcis")
               .on("click.sdcis", ".sdc-is-more", function () { toggle("more"); })
@@ -435,28 +491,44 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
 
     function scan()
     {
-        if (active && !document.body.contains(active.pop)) active = null;
-        var stack = document.querySelectorAll("#ui-stack > .ui-popup");
-        var top = stack[stack.length - 1];
-        if (!top || !top.querySelector(".describe-item")) return;
-        if (apply(top)) return;
-        if (!top.sdc_is_t0) top.sdc_is_t0 = kit_now();
-        window.clearTimeout(retry_timer);
-        if (kit_now() - top.sdc_is_t0 < 2500)
-            retry_timer = window.setTimeout(scan, 120);
-        else
+        var target = null;
+        try
         {
-            var box = content_el(top);
-            if (box && is_gear_title(title_of(top)))
-                set_reason(top, box, "no data from the game (" + (msgs.length
-                    ? "last for " + plain(msgs[msgs.length - 1].d.this.name) : "none yet") + ")");
+            if (active && !document.body.contains(active.pop)) active = null;
+            // the newest description in the stack, even under another popup
+            var stack = document.querySelectorAll("#ui-stack > .ui-popup");
+            for (var i = stack.length - 1; i >= 0 && !target; i--)
+                if (stack[i].querySelector(".describe-item")) target = stack[i];
+            if (!target) return;
+            if (!target.sdc_is_t0) target.sdc_is_t0 = kit_now();
+            if (apply(target)) return;
+            window.clearTimeout(retry_timer);
+            if (kit_now() - target.sdc_is_t0 < 2500)
+                retry_timer = window.setTimeout(scan, 120);
+            else
+            {
+                var box = content_el(target);
+                var txt = box ? text_of(box) : "";
+                if (target.sdc_is_fail || is_gear_text(txt))
+                    set_reason(target, box || target, give_up_reason(target));
+            }
+        }
+        catch (err)
+        {
+            note("scan failed: " + err);
+            if (target)
+                set_reason(target, content_el(target) || target,
+                           "page error while checking: " + String(err && err.message || err).slice(0, 100));
         }
     }
 
-    // only weapons and armour get a sheet: don't label other items
-    function is_gear_title(t)
+    function on_item(d)
     {
-        return !/(potion|scroll|wand|ring|amulet|talisman|staff|book|stone|dart|arrow|bolt|javelin|boomerang|bauble|manual|rune|orb|gold|corpse|skeleton|box of|deck|horn|disc|lamp|phial|figurine|sack|condenser|tin|phantom|lightning rod|gravitambourine)/.test(t);
+        msgs.push({ d: d, t: kit_now() });
+        n_msgs++;
+        msgs = msgs.slice(-8);
+        note("data for " + (d.this && d.this.name));
+        window.setTimeout(scan, 0);
     }
 
     var obs = new MutationObserver(function () { scan(); });
@@ -482,17 +554,13 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
     }, true);
 
     try {
-        comm.register_handlers({ sdc_item: function (d) {
-            msgs.push({ d: d, t: kit_now() });
-            msgs = msgs.slice(-8);
-            note("data for " + (d.this && d.this.name));
-            window.setTimeout(scan, 0);
-        } });
+        comm.register_handlers({ sdc_item: on_item });
     }
     catch (err) { api.warn("sdc_item handler", err); }
 
     window.sdc_itemsheet_last = function () { return active && active.d; };
     window.sdc_itemsheet_diag = function () { return diag.join("\n"); };
+    window.sdc_itemsheet_feed = function (d) { on_item(d); };   // tests
     window.sdc_itemsheet_parse = parse_text;
 
     return {};
