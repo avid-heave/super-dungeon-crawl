@@ -16,7 +16,7 @@ index 3c426cf..c61a336 100644
  bool identify_item_type(object_class_type basetype, int subtype)
  {
      if (!item_type_has_ids(basetype))
-@@ -2130,7 +2137,14 @@ bool identify_item_type(object_class_type basetype, int subtype)
+@@ -2130,7 +2137,16 @@ bool identify_item_type(object_class_type basetype, int subtype)
  #ifdef USE_TILE_WEB
      if (sdc_send)
      {
@@ -29,7 +29,10 @@ index 3c426cf..c61a336 100644
 +            sdc_real.quantity = 1;
 +        }
 +        const string after = sdc_real.name(DESC_PLAIN, false, false, false);
-         string desc = getLongDescription(after);
+-        string desc = getLongDescription(after);
++        // the type's plain name: "wand of flame", not "wand of flame (11)",
++        // which the description lookup doesn't know
++        string desc = getLongDescription(sdc_item.name(DESC_DBNAME, true));
          const size_t stop = desc.find_first_of(".\n");
          if (stop != string::npos)
 diff --git a/crawl-ref/source/item-prop.cc b/crawl-ref/source/item-prop.cc

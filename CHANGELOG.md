@@ -124,9 +124,10 @@
   the time on a Mac).
 - The "Identified" banner only shows an effect line when you used the item
   (drank, read or put it on). An item identified by picking it up, seeing
-  it or by elimination shows what it is instead (its description's first
-  sentence), so unrelated log lines ("There is an open door here.") no
-  longer appear under its name. Lines about your surroundings are also
+  it or by elimination shows what it does instead ("Increases the power of
+  ice spells..." under STAFF OF COLD: the description's first sentence
+  without "A staff that"), so unrelated log lines ("There is an open door
+  here.") no longer appear under its name. Wands now get this line too. Lines about your surroundings are also
   left out after using an item.
 
 ### Changed

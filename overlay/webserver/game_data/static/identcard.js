@@ -135,6 +135,20 @@ function ($, api, kit, comm) {
                  key: cap(m[3]) };
     }
 
+    // the description's first sentence without "A staff that" / "A magical
+    // device which": the banner's headline already names the item
+    // ("STAFF OF COLD" over "Increases the power of ice spells...")
+    function tidy_desc(t)
+    {
+        var o = String(t || "").trim(), r = o;
+        if (/^an? \w+ with no special properties/i.test(r))
+            return "No special properties.";
+        r = r.replace(/^an? \w+ containing\s+/i, "Contains ")
+             .replace(/^an? [^,]{1,40}, which\s+/i, "")
+             .replace(/^(?:an?|the)\s+(?:[\w'-]+\s+){0,2}[\w'-]+,?\s+(?:that|which)\s+/i, "");
+        return r === o ? o : r.charAt(0).toUpperCase() + r.slice(1);
+    }
+
     function render(ids, fx, st, not_used)
     {
         close_card();
@@ -172,7 +186,7 @@ function ($, api, kit, comm) {
             var line = fx[0] || (st.length ? "Now: " + st.map(function (x) {
                 return kit.strip(x); }).join(", ") : "");
             // not used: what the item is, dimmed, instead of an effect
-            var what = !line && not_used && d.desc ? d.desc : "";
+            var what = !line && not_used && d.desc ? tidy_desc(d.desc) : "";
             html = '<div class="sdc-ic-kind">' + esc(nm.kind || "Identified")
                 + '</div><div class="sdc-ic-key">' + esc(nm.key) + '</div>'
                 + (line ? '<div class="sdc-ic-fx">' + esc(line) + '</div>' : "")
