@@ -226,8 +226,27 @@ jobs:
                 done
               done
             done
-            sleep 2
+            # session 09: after saving to the main menu and resuming, the
+            # page watched the old popup area and the sheet showed at random.
+            # Save (Ctrl+S), resume from the main menu (Enter on the first
+            # card), and open items again.
             plog="$data/crawl/sdc-page.log"
+            sleep 1
+            osascript -e 'tell application "System Events" to keystroke "s" using control down'
+            sleep 6
+            osascript -e 'tell application "System Events" to key code 36'
+            sleep 10
+            screencapture -x "$RUNNER_TEMP/shots/6-resumed.png" || true
+            crawl1="$(pgrep -x crawl | head -1)"
+            mark="$(wc -l < "$plog" 2>/dev/null || echo 0)"
+            for round in 1 2 3 4; do
+              for it in a b c; do
+                k i; sleep 0.6; k "$it"; sleep 0.8
+                n=$((n + 1))
+                sleep 0.6; esc; sleep 0.3; esc; sleep 0.3
+              done
+            done
+            sleep 2
             echo "opened $n descriptions; $plog:"
             cat "$plog" 2>/dev/null || echo "(no sdc-page.log)"
             shown="$(grep -c 'sheet: shown on' "$plog" 2>/dev/null || true)"
@@ -236,6 +255,12 @@ jobs:
             pops="$(grep -c 'game description popup' "$plog" 2>/dev/null || true)"
             data_n="$(grep -c 'game item data' "$plog" 2>/dev/null || true)"
             echo "SHEET RESULT: descriptions $pops, with item data $data_n, shown $shown (late $late), not shown $missed"
+            r_data="$(tail -n +"$((mark + 1))" "$plog" | grep -c 'game item data' || true)"
+            r_shown="$(tail -n +"$((mark + 1))" "$plog" | grep -c 'sheet: shown on' || true)"
+            echo "SHEET RESULT after resuming from the main menu: item data $r_data, shown $r_shown"
+            if [ "${r_data:-0}" = 0 ]; then
+              echo "::warning::no item data after resuming: the resume step may not have worked (see 6-resumed.png)"
+            fi
             if [ "${missed:-0}" != 0 ] || [ "${shown:-0}" -lt "${data_n:-0}" ]; then
               echo "::warning::stat sheet missing: item data $data_n, shown $shown, not shown $missed"
             fi

@@ -960,17 +960,38 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
             note("no sheet for popup " + d.gen);
         else
             report("got data for popup " + d.gen + " " + q(plain(d.this && d.this.name)));
-        window.setTimeout(scan, 0);
+        // the popup usually comes just after its data: keep looking for it
+        // for a while, whether or not the page is being watched
+        if (d.kind === "none") { window.setTimeout(scan, 0); return; }
+        var t0 = kit_now();
+        (function look() {
+            scan();
+            var pops = document.querySelectorAll("#ui-stack > .ui-popup");
+            var mine = d.gen === undefined
+                || Array.prototype.some.call(pops, function (p) { return gen_of(p) === d.gen; });
+            if (!mine && kit_now() - t0 < 2500) window.setTimeout(look, 100);
+        })();
     }
 
-    var obs = new MutationObserver(function () { scan(); });
+    // Starting or resuming a game from the main menu rebuilds the game
+    // screen, #ui-stack included, but this module isn't loaded again: watch
+    // the new one (session 09: the old one was watched forever, so a popup
+    // was only caught when its data happened to come after it, the
+    // owner's "random" sheets with no reason line).
+    var obs = new MutationObserver(function () { scan(); }), observed = null;
     function watch()
     {
         var st = document.getElementById("ui-stack");
-        if (!st) { window.setTimeout(watch, 500); return; }
+        if (!st || st === observed) return;
+        obs.disconnect();
+        observed = st;
         obs.observe(st, { childList: true, subtree: true });
+        report("watching the popup area" + (n_watch++ ? " again (game screen rebuilt)" : ""));
     }
+    var n_watch = 0;
     watch();
+    api.on("game_init", watch);
+    window.setInterval(watch, 1000);
 
     // M inside a sheet: toggle More (the game ignores it)
     document.addEventListener("keydown", function (ev) {
@@ -991,7 +1012,10 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
     catch (err) { api.warn("sdc_item handler", err); }
 
     window.sdc_itemsheet_last = function () { return active && active.d; };
-    window.sdc_itemsheet_diag = function () { return diag.join("\n"); };
+    window.sdc_itemsheet_diag = function () {
+        return diag.join("\n") + "\nwatching the current popup area: "
+            + (!!observed && observed === document.getElementById("ui-stack"));
+    };
     window.sdc_itemsheet_feed = function (d) { on_item(d); };   // tests
     window.sdc_itemsheet_parse = parse_text;
 

@@ -160,6 +160,9 @@
   are now evenly spaced.
 
 ### Fixed
+- Stat sheets showed only at random (and without the grey reason line) after
+  saving to the main menu and resuming, or starting a new game, in the same
+  window: the page kept watching the old game screen's popups.
 - Damage numbers for spells whose log lines carry none (Freeze, Airstrike,
   Shatter...) appear on the monster: they were sent with raw map positions,
   which the page numbers differently, so they landed off target.
