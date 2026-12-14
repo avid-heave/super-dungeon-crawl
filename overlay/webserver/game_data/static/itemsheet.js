@@ -576,11 +576,13 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
             var span = Math.max(27, hi + 2), L = 150, R = 60;
             var frac = function (v) { return Math.max(0, Math.min(v, span)) / span; };
             var x = function (v) { return "calc(" + L + "px + (100% - " + (L + R) + "px) * " + frac(v).toFixed(4) + ")"; };
-            // marks at the same skill are drawn as one ("YOU, FULL · 0.0"),
-            // so labels and values never print over each other
+            // FULL only while your skill is below it (once reached, its values
+            // are yours: owner, session 09); marks at the same skill are
+            // drawn as one ("YOU, MAX · 7.0")
             var marks = [];
             [[you, "YOU", tab.rows.Cur, "#ffd84a"], [lo, "FULL", tab.rows.Min, "#9c9"],
              [hi, "MAX", tab.rows.Max, "#9c9"]].forEach(function (k, i) {
+                if (i === 1 && you >= lo - 0.05) return;
                 var same = marks.filter(function (m) { return Math.abs(m.v - k[0]) < 0.05; })[0];
                 if (same) { same.name += ", " + k[1]; return; }
                 marks.push({ v: k[0], name: k[1], vals: k[2], col: k[3], you: i === 0 });
@@ -836,40 +838,60 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
         return true;
     }
 
-    // skill-bar marks close together (not at the same skill): measure what
-    // was drawn. A label that would touch the one to its left goes up a line,
-    // still over its mark; a value that would touch moves right just enough.
+    // skill-bar marks close together: measure what was drawn. When two
+    // would touch, the left one ends at its mark and the right one starts at
+    // its mark. If that still touches, a label goes up a line (over its mark)
+    // and a value moves right just enough.
     function space_marks(box)
     {
         var rows = box.querySelectorAll(".sdc-is-mk");
         if (!rows.length) return;
         var i, r, spans = box.querySelectorAll(".sdc-is-mk span[data-k]");
-        for (i = 0; i < spans.length; i++) { spans[i].style.marginLeft = ""; spans[i].style.top = ""; }
-        rows[0].style.marginTop = "";
-        var by_left = function (row) {
-            return Array.prototype.slice.call(row.querySelectorAll("span[data-k]"))
-                .filter(function (e) { return e.textContent; })
-                .map(function (e) { var b = e.getBoundingClientRect(); return { e: e, l: b.left, r: b.right }; })
-                .sort(function (x, y) { return x.l - y.l; });
-        };
-        // labels: up to two lines
-        var ends = [-1e9, -1e9], up = false;
-        by_left(rows[0]).forEach(function (k) {
-            var line = k.l >= ends[0] + 10 ? 0 : 1;
-            if (line === 1) { k.e.style.top = "-18px"; up = true; }
-            ends[line] = k.r;
-        });
-        if (up) rows[0].style.marginTop = "22px";
-        // values: shift right
-        for (r = 1; r < rows.length; r++)
+        for (i = 0; i < spans.length; i++)
         {
-            var end = -1e9;
-            by_left(rows[r]).forEach(function (k) {
-                var d = Math.max(0, end + 10 - k.l);
-                if (d) k.e.style.marginLeft = Math.ceil(d) + "px";
-                end = k.r + d;
+            var e0 = spans[i];
+            e0.style.marginLeft = ""; e0.style.top = "";
+            if (e0.sdc_tf == null) e0.sdc_tf = e0.style.transform;
+            e0.style.transform = e0.sdc_tf;
+        }
+        rows[0].style.marginTop = "";
+        var rect = function (e) { return e.getBoundingClientRect(); };
+        var up = false;
+        for (r = 0; r < rows.length; r++)
+        {
+            var items = Array.prototype.slice.call(rows[r].querySelectorAll("span[data-k]"))
+                .filter(function (e) { return e.textContent; })
+                .sort(function (x, y) { return rect(x).left - rect(y).left; });
+            // the row's name (values rows) is the floor nothing may cross
+            var name = rows[r].querySelector("span:not([data-k])");
+            var floor = name ? rect(name).right : -1e9;
+            var end = floor, ends2 = -1e9, prev = null;
+            items.forEach(function (e) {
+                if (rect(e).left < end + 10 && prev && !prev.sdc_flip)
+                {
+                    // left one ends at its mark, this one starts at its mark
+                    var keep = [prev.style.transform, e.style.transform];
+                    prev.style.transform = "translateX(-100%)";
+                    e.style.transform = "translateX(0)";
+                    var p0 = prev.sdc_prev_end;
+                    if (rect(prev).left < p0 + 10 || rect(e).left < rect(prev).right + 10)
+                    { prev.style.transform = keep[0]; e.style.transform = keep[1]; }
+                    else { prev.sdc_flip = true; end = rect(prev).right; }
+                }
+                if (rect(e).left < end + 10)
+                {
+                    if (r === 0 && rect(e).left >= ends2 + 10)
+                    { e.style.top = "-18px"; up = true; ends2 = rect(e).right; e.sdc_prev_end = -1e9; prev = null; return; }
+                    var d = Math.ceil(end + 10 - rect(e).left);
+                    e.style.marginLeft = d + "px";
+                }
+                e.sdc_prev_end = end;
+                e.sdc_flip = false;
+                end = rect(e).right;
+                prev = e;
             });
         }
+        if (up) rows[0].style.marginTop = "22px";
     }
     window.addEventListener("resize", function () {
         if (active && document.body.contains(active.pop)) space_marks(active.box);
