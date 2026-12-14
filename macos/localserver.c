@@ -584,12 +584,12 @@ extern char **environ;
 /* the environment for crawl and crawlhost: ours with LANG set to a UTF-8
  * locale (crawl refuses webtiles without one, and an app started from the
  * Finder has no LANG at all) */
-static char **make_env(void)
+static char **make_env(const char *work_dir)
 {
     size_t n = 0;
     while (environ[n])
         n++;
-    char **env = calloc(n + 2, sizeof(char *));
+    char **env = calloc(n + 3, sizeof(char *));
     if (!env)
         abort();
     size_t k = 0;
@@ -601,6 +601,11 @@ static char **make_env(void)
 #else
     env[k++] = "LANG=C.UTF-8";
 #endif
+    /* crawl copies each save it writes into <saves folder>/Backups (the
+     * fork's sdc-backups patch; normal games only) */
+    sb b = {0};
+    sb_printf(&b, "SDC_BACKUP_DIR=%s/Backups", work_dir);
+    env[k++] = b.p;
     env[k] = NULL;
     return env;
 }
@@ -616,7 +621,7 @@ sdc_server *sdc_server_new(const char *web_dir, const char *host_exe,
     s->crawl_exe = xstrdup(crawl_exe);
     s->work_dir = xstrdup(work_dir);
     random_token(s->token);
-    s->envp = make_env();
+    s->envp = make_env(s->work_dir);
     s->listen_fd = -1;
     s->game_pid = -1;
     s->game_in = -1;
@@ -1077,6 +1082,376 @@ static void saved_characters(sdc_server *s, sb *out)
     sb_addc(out, ']');
 }
 
+/* ---- save backups (session 09) ----
+ * crawl copies each save it writes to Backups/NAME/"YYYY-MM-DD HH-MM PLACE
+ * XLn SpBg.cs" with a .json label (place, xl, turn, why, time). Here: tidy
+ * them when a game ends, mark characters that died, list them for the main
+ * menu, and restore one. Normal games only. */
+
+static int is_before_restore(const char *f) { return strstr(f, " before restore.") != NULL; }
+
+static void backup_path(sdc_server *s, sb *out, const char *name, const char *file)
+{
+    sb_printf(out, "%s/Backups/%s%s%s", s->work_dir, name, file ? "/" : "", file ? file : "");
+}
+
+/* the label file of a backup: "X.cs" -> "X.json" */
+static void label_path(const char *cs, sb *out)
+{
+    size_t n = strlen(cs);
+    sb_addn(out, cs, n > 3 ? n - 3 : n);
+    sb_add(out, ".json");
+}
+
+static void remove_backup(const char *dir, const char *file)
+{
+    sb p = {0}, l = {0};
+    sb_printf(&p, "%s/%s", dir, file);
+    label_path(p.p, &l);
+    unlink(p.p);
+    unlink(l.p);
+    sb_free(&p);
+    sb_free(&l);
+}
+
+/* keep, per character: the newest 30 copies, the newest of each of the
+ * last 14 days, and the newest 10 "before restore" copies */
+static void prune_backups(sdc_server *s, const char *name)
+{
+    sb dir = {0};
+    backup_path(s, &dir, name, NULL);
+    size_t n;
+    char **list = list_saves(dir.p, &n);   /* sorted: oldest first */
+    char days[14][11];
+    int ndays = 0, kept = 0, kept_br = 0;
+    time_t now = time(NULL);
+    for (size_t i = n; i-- > 0;)
+    {
+        const char *f = list[i];
+        int keep;
+        if (is_before_restore(f))
+            keep = kept_br++ < 10;
+        else
+        {
+            keep = kept++ < 30;
+            /* "YYYY-MM-DD ..." : the newest of each recent day */
+            struct tm tm = {0};
+            if (strlen(f) > 10 && sscanf(f, "%4d-%2d-%2d", &tm.tm_year, &tm.tm_mon, &tm.tm_mday) == 3)
+            {
+                tm.tm_year -= 1900;
+                tm.tm_mon -= 1;
+                tm.tm_isdst = -1;
+                double age = difftime(now, mktime(&tm));
+                int seen = 0;
+                for (int d = 0; d < ndays; d++)
+                    if (!strncmp(days[d], f, 10))
+                        seen = 1;
+                if (!seen && age < 14 * 86400.0 && ndays < 14)
+                {
+                    memcpy(days[ndays], f, 10);
+                    days[ndays++][10] = 0;
+                    keep = 1;
+                }
+            }
+        }
+        if (!keep)
+            remove_backup(dir.p, f);
+        free(list[i]);
+    }
+    free(list);
+    /* leftovers of an interrupted copy */
+    DIR *d = opendir(dir.p);
+    struct dirent *e;
+    while (d && (e = readdir(d)))
+    {
+        size_t len = strlen(e->d_name);
+        if (len > 4 && !strcmp(e->d_name + len - 4, ".tmp"))
+        {
+            sb t = {0};
+            sb_printf(&t, "%s/%s", dir.p, e->d_name);
+            unlink(t.p);
+            sb_free(&t);
+        }
+    }
+    if (d)
+        closedir(d);
+    sb_free(&dir);
+}
+
+/* after a normal game ends: note how (died / quit / won) and tidy */
+static void backups_game_ended(sdc_server *s, const char *last_played, const char *reason)
+{
+    if (!last_played || strncmp(last_played, "normal~", 7))
+        return;
+    const char *name = last_played + 7;
+    if (!good_name(name))
+        return;
+    sb dir = {0}, mark = {0};
+    backup_path(s, &dir, name, NULL);
+    struct stat st;
+    if (stat(dir.p, &st) == 0)
+    {
+        sb_printf(&mark, "%s/.ended", dir.p);
+        if (reason && (!strcmp(reason, "dead") || !strcmp(reason, "quit")
+                       || !strcmp(reason, "won") || !strcmp(reason, "bailed out")))
+        {
+            FILE *f = fopen(mark.p, "w");
+            if (f)
+            {
+                fprintf(f, "{\"how\":\"%s\",\"time\":%ld}\n", reason, (long)time(NULL));
+                fclose(f);
+            }
+        }
+        else if (reason && !strcmp(reason, "saved"))
+            unlink(mark.p);
+        prune_backups(s, name);
+    }
+    sb_free(&dir);
+    sb_free(&mark);
+}
+
+static char *read_small_file(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return NULL;
+    sb b = {0};
+    char buf[2048];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0 && b.len < 65536)
+        sb_addn(&b, buf, n);
+    fclose(f);
+    return b.p ? b.p : xstrdup("");
+}
+
+/* a number member of a small JSON object, or def */
+static long j_num(const char *obj, const char *key, long def)
+{
+    const char *v = obj ? j_find(obj, key) : NULL;
+    if (!v)
+        return def;
+    char *e;
+    long r = strtol(v, &e, 10);
+    return e == v ? def : r;
+}
+
+/* the lobby's "backups": [{name, saved, ended, ended_time, points:[{file,
+ * place, xl, turn, time, why, desc, before}]}], newest points first; a
+ * character's points only while it has any */
+static void backups_list(sdc_server *s, sb *out)
+{
+    sb root = {0};
+    sb_printf(&root, "%s/Backups", s->work_dir);
+    sb_addc(out, '[');
+    DIR *d = opendir(root.p);
+    struct dirent *e;
+    char **names = NULL;
+    size_t nn = 0, cap = 0;
+    while (d && (e = readdir(d)))
+    {
+        if (!good_name(e->d_name))
+            continue;
+        if (nn == cap)
+        {
+            cap = cap ? cap * 2 : 8;
+            names = realloc(names, cap * sizeof(char *));
+            if (!names)
+                abort();
+        }
+        names[nn++] = xstrdup(e->d_name);
+    }
+    if (d)
+        closedir(d);
+    if (nn)
+        qsort(names, nn, sizeof(char *), cmp_str);
+    int first = 1;
+    for (size_t i = 0; i < nn; i++)
+    {
+        sb dir = {0}, save = {0}, mark = {0};
+        backup_path(s, &dir, names[i], NULL);
+        sb_printf(&save, "%s/saves/%s.cs", s->work_dir, names[i]);
+        sb_printf(&mark, "%s/.ended", dir.p);
+        size_t n;
+        char **list = list_saves(dir.p, &n);
+        if (n)
+        {
+            struct stat st;
+            int saved = stat(save.p, &st) == 0;
+            char *ended = saved ? NULL : read_small_file(mark.p);
+            sb how = {0};
+            if (ended)
+                j_get_string(ended, "how", &how);
+            if (!first)
+                sb_addc(out, ',');
+            first = 0;
+            sb_add(out, "{\"name\":");
+            sb_json(out, names[i]);
+            sb_printf(out, ",\"saved\":%s,\"ended\":", saved ? "true" : "false");
+            sb_json(out, sb_str(&how));
+            sb_printf(out, ",\"ended_time\":%ld,\"points\":[", ended ? j_num(ended, "time", 0) : 0L);
+            for (size_t j = n; j-- > 0;)
+            {
+                sb cs = {0}, lp = {0};
+                sb_printf(&cs, "%s/%s", dir.p, list[j]);
+                label_path(cs.p, &lp);
+                char *lab = read_small_file(lp.p);
+                sb place = {0}, why = {0}, desc = {0};
+                if (lab)
+                {
+                    j_get_string(lab, "place", &place);
+                    j_get_string(lab, "why", &why);
+                    j_get_string(lab, "desc", &desc);
+                }
+                sb_add(out, "{\"file\":");
+                sb_json(out, list[j]);
+                sb_add(out, ",\"place\":");
+                sb_json(out, sb_str(&place));
+                sb_add(out, ",\"why\":");
+                sb_json(out, sb_str(&why));
+                sb_add(out, ",\"desc\":");
+                sb_json(out, sb_str(&desc));
+                sb_printf(out, ",\"xl\":%ld,\"turn\":%ld,\"time\":%ld,\"before\":%s}",
+                          j_num(lab, "xl", 0), j_num(lab, "turn", 0), j_num(lab, "time", 0),
+                          is_before_restore(list[j]) ? "true" : "false");
+                if (j)
+                    sb_addc(out, ',');
+                free(lab);
+                sb_free(&cs); sb_free(&lp); sb_free(&place); sb_free(&why); sb_free(&desc);
+                free(list[j]);
+            }
+            sb_add(out, "]}");
+            free(ended);
+            sb_free(&how);
+        }
+        free(list);
+        sb_free(&dir); sb_free(&save); sb_free(&mark);
+        free(names[i]);
+    }
+    free(names);
+    sb_addc(out, ']');
+    sb_free(&root);
+}
+
+static int copy_file(const char *from, const char *to)
+{
+    sb tmp = {0};
+    sb_printf(&tmp, "%s.tmp", to);
+    int ok = 0;
+    FILE *in = fopen(from, "rb"), *out = in ? fopen(tmp.p, "wb") : NULL;
+    if (in && out)
+    {
+        char buf[65536];
+        size_t n;
+        ok = 1;
+        while ((n = fread(buf, 1, sizeof(buf), in)) > 0)
+            if (fwrite(buf, 1, n, out) != n)
+                ok = 0;
+        if (ferror(in) || fflush(out) != 0)
+            ok = 0;
+        fsync(fileno(out));
+    }
+    if (in)
+        fclose(in);
+    if (out && fclose(out) != 0)
+        ok = 0;
+    if (!ok || rename(tmp.p, to) != 0)
+    {
+        unlink(tmp.p);
+        ok = 0;
+    }
+    sb_free(&tmp);
+    return ok;
+}
+
+/* the page's "sdc_restore" {name, file}: put a backup back as the
+ * character's save. Refused while a game runs or if this build can't load
+ * the copy; the save it replaces is kept as "... before restore". Returns
+ * the message for the main menu. */
+static char *restore_backup(sdc_server *s, const char *name, const char *file)
+{
+    size_t fl = file ? strlen(file) : 0;
+    if (!name || !good_name(name) || fl < 4 || fl > 200 || strchr(file, '/')
+        || file[0] == '.' || strcmp(file + fl - 3, ".cs"))
+        return xstrdup("That backup wasn't found.");
+    pthread_mutex_lock(&s->gate);
+    int running = s->game_pid > 0;
+    pthread_mutex_unlock(&s->gate);
+    if (running)
+        return xstrdup("Leave the game before restoring a backup.");
+
+    sb src = {0}, save = {0}, saves = {0}, type = {0}, desc = {0};
+    backup_path(s, &src, name, file);
+    sb_printf(&saves, "%s/saves", s->work_dir);
+    sb_printf(&save, "%s/%s.cs", saves.p, name);
+    char *msg = NULL;
+    int loadable = 0;
+    struct stat st;
+    if (stat(src.p, &st) != 0)
+        msg = xstrdup("That backup wasn't found.");
+    else if (!read_save_info(s, src.p, &type, &desc, &loadable) || !loadable)
+        msg = xstrdup("This version of the game can't load that backup.");
+    else
+    {
+        /* keep the save being replaced */
+        if (stat(save.p, &st) == 0)
+        {
+            sb ct = {0}, cd = {0}, br = {0}, bl = {0};
+            int cl = 0;
+            read_save_info(s, save.p, &ct, &cd, &cl);
+            time_t now = time(NULL);
+            struct tm tm;
+            localtime_r(&now, &tm);
+            char stamp[32];
+            strftime(stamp, sizeof(stamp), "%Y-%m-%d %H-%M-%S", &tm);
+            sb_printf(&br, "%s/Backups/%s/%s before restore.cs", s->work_dir, name, stamp);
+            label_path(br.p, &bl);
+            if (copy_file(save.p, br.p))
+            {
+                FILE *f = fopen(bl.p, "w");
+                if (f)
+                {
+                    sb j = {0};
+                    sb_add(&j, "{\"why\":\"before restore\",\"desc\":");
+                    sb_json(&j, sb_str(&cd));
+                    sb_printf(&j, ",\"time\":%ld}\n", (long)now);
+                    fputs(j.p, f);
+                    fclose(f);
+                    sb_free(&j);
+                }
+            }
+            else
+                msg = xstrdup("Couldn't keep a copy of the current save, so nothing was restored.");
+            sb_free(&ct); sb_free(&cd); sb_free(&br); sb_free(&bl);
+        }
+        if (!msg)
+        {
+            mkdirs(saves.p);
+            if (copy_file(src.p, save.p))
+            {
+                /* "Restored Grimble to D:4, XL6." from the copy's label */
+                sb m = {0}, lp = {0}, place = {0};
+                label_path(src.p, &lp);
+                char *lab = read_small_file(lp.p);
+                if (is_before_restore(file))
+                    sb_printf(&m, "Restored %s to the save from before an earlier restore.", name);
+                else if (lab && j_get_string(lab, "place", &place) && place.len)
+                    sb_printf(&m, "Restored %s to %s, XL%ld.", name, place.p, j_num(lab, "xl", 0));
+                else
+                    sb_printf(&m, "Restored %s.", name);
+                free(lab);
+                sb_free(&lp);
+                sb_free(&place);
+                msg = m.p;
+                plog(s, "server", "restored %s from %s", name, file);
+            }
+            else
+                msg = xstrdup("Couldn't copy the backup into the saves folder.");
+        }
+    }
+    sb_free(&src); sb_free(&save); sb_free(&saves); sb_free(&type); sb_free(&desc);
+    return msg;
+}
+
 static void send_lobby(sdc_server *s, const char *error)
 {
     char *banner = Q("<div class=\"sdc-banner\"><img class=\"sdc-banner-title\""
@@ -1102,12 +1477,19 @@ static void send_lobby(sdc_server *s, const char *error)
         sb_add(&data, ",\"rc\":false}");
     }
     sb_addc(&data, ']');
+    sb_add(&data, ",\"backups\":");
+    backups_list(s, &data);
     if (s->version)
     {
         sb_add(&data, ",\"version\":");
         sb_json(&data, s->version);
     }
-    if (error)
+    if (error && !strncmp(error, "notice:", 7))
+    {
+        sb_add(&data, ",\"notice\":");
+        sb_json(&data, error + 7);
+    }
+    else if (error)
     {
         sb_add(&data, ",\"error\":");
         sb_json(&data, error);
@@ -1275,9 +1657,14 @@ static void *pump_thread(void *arg)
         s->game_in = -1;
     }
     char *reason = Q(s->exit_reason ? s->exit_reason : "unknown");
+    char *played = s->last_played ? xstrdup(s->last_played) : NULL;
+    char *how = s->exit_reason ? xstrdup(s->exit_reason) : NULL;
     int stopping = s->stopping;
     pthread_cond_broadcast(&s->game_cond);
     pthread_mutex_unlock(&s->gate);
+    backups_game_ended(s, played, how);
+    free(played);
+    free(how);
 
     /* quitting: no lobby, whose save descriptions run crawl again and would
      * outlive the app */
@@ -1478,6 +1865,20 @@ static void client_message(sdc_server *s, const char *text)
         to_host(s, line.p, line.len);
         sb_free(&line);
         sb_free(&data);
+    }
+    else if (!strcmp(t, "sdc_restore"))
+    {
+        sb name = {0}, file = {0};
+        j_get_string(p, "name", &name);
+        j_get_string(p, "file", &file);
+        char *msg = restore_backup(s, name.p, file.p);
+        sb note = {0};
+        sb_printf(&note, "%s%s", !strncmp(msg, "Restored ", 9) ? "notice:" : "", msg);
+        send_lobby_async(s, note.p);
+        sb_free(&note);
+        free(msg);
+        sb_free(&name);
+        sb_free(&file);
     }
     else if (!strcmp(t, "sdc_log"))
     {

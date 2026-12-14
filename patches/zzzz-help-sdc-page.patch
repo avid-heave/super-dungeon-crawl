@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..3c60775
 --- /dev/null
 +++ b/crawl-ref/docs/sdc_additions.txt
-@@ -0,0 +1,204 @@
+@@ -0,0 +1,221 @@
 +Super Dungeon Crawl additions
 +=============================
 +
@@ -179,6 +179,23 @@ index 0000000..3c60775
 +CRT filter
 +    "Keep HUD sharp with CRT" keeps the filter's scanlines off the HUD and
 +    menus.
++
++Save backups (Mac app)
++======================
++
++Copies
++    Each time the game saves (changing floor, every 10 minutes of play,
++    saving and quitting), a copy of the character's save goes to the
++    Backups folder (app menu: Open Backups Folder). Normal games only.
++
++Restoring
++    The main menu lists each character's backups under Backups, also for
++    characters that died. Open one, pick a point and press Restore. The
++    save it replaces is kept as a "before restore" copy.
++
++Tidying
++    Kept per character: the newest 30 copies, one a day for 14 days, and
++    the newest 10 "before restore" copies.
 +
 +New species and background
 +==========================

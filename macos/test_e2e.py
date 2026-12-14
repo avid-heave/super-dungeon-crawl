@@ -307,6 +307,23 @@ def main():
         fail("lobby lists %s without a description (crawl -save-json failed?)" % a.name)
     ok("lobby lists the save: %r" % mine[0]["desc"])
 
+    # 4b. save backups (the Mac app's server sends "backups"): crawl copied
+    # the save with a label, and the lobby lists it
+    if "backups" in lobby:
+        copies = sorted(glob.glob(os.path.join(a.work_dir, "Backups", a.name, "*.cs")))
+        labels = sorted(glob.glob(os.path.join(a.work_dir, "Backups", a.name, "*.json")))
+        if not copies or not labels:
+            fail("no backup of %s under %s/Backups (copies %s, labels %s)"
+                 % (a.name, a.work_dir, copies, labels))
+        lab = json.load(open(labels[-1]))
+        if not lab.get("place") or not lab.get("xl"):
+            fail("backup label without place / XL: %s" % lab)
+        listed = [b for b in lobby["backups"] if b.get("name") == a.name]
+        if not listed or not listed[0].get("points"):
+            fail("lobby does not list the backups of %s: %s" % (a.name, lobby["backups"]))
+        ok("backup made: %s (%s), listed with %d restore point(s)"
+           % (os.path.basename(copies[-1]), lab.get("why"), len(listed[0]["points"])))
+
     # 5. load it again
     mtime = os.path.getmtime(saves[0])
     ws.send({"msg": "play", "game_id": "normal~" + a.name})
@@ -321,9 +338,37 @@ def main():
         # keep the socket open: the caller quits the app now
         sess.drain(5.0)
         return
+    # restoring is refused while a game runs
+    backups = "backups" in lobby
+    if backups:
+        point = listed[0]["points"][0]["file"]
+        ws.send({"msg": "sdc_restore", "name": a.name, "file": point})
+        refused = sess.lobby(30)
+        if "error" not in refused:
+            fail("restore during a game was not refused: %s" % refused.get("notice"))
+        ok("restore refused while playing: %r" % refused["error"])
     ws.send({"msg": "go_lobby"})
     sess.wait(lambda m: m.get("msg") == "game_ended", 30, "game_ended")
     sess.lobby(60)
+    if backups:
+        # restore the first copy: the current save is kept as "before restore"
+        ws.send({"msg": "sdc_restore", "name": a.name, "file": point})
+        done = sess.lobby(60)
+        if "Restored" not in done.get("notice", ""):
+            fail("restore failed: %s" % (done.get("error") or done))
+        kept = glob.glob(os.path.join(a.work_dir, "Backups", a.name, "* before restore.cs"))
+        if not kept:
+            fail("restore did not keep the replaced save")
+        if not save_files(a.work_dir, a.name):
+            fail("no save after the restore")
+        ok("restored: %r; replaced save kept as %s" % (done["notice"], os.path.basename(kept[0])))
+        ws.send({"msg": "play", "game_id": "normal~" + a.name})
+        sess.wait(lambda m: m.get("msg") == "game_client", 60, "game_client after restore")
+        p = sess.wait(in_game, 60, "the restored character")
+        ok("restored save plays: %s, HP %s" % (p.get("name"), p.get("hp")))
+        ws.send({"msg": "go_lobby"})
+        sess.wait(lambda m: m.get("msg") == "game_ended", 30, "game_ended")
+        sess.lobby(60)
     ws.close()
     print("PASS", flush=True)
 

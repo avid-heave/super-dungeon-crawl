@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Added
+- Save backups in the Mac app: every save the game writes (changing floor,
+  every 10 minutes of play, saving and quitting) is copied to a Backups
+  folder, per character. The main menu's Backups section lists each
+  character's restore points, also after death, and restores one with a
+  click; the save it replaces is kept. App menu: Open Backups Folder.
 - A macOS app for Apple silicon Macs (M1 and later):
   `super-dungeon-crawl-macos-arm64.dmg`. Like the Windows exe it runs
   everything on your Mac, in its own window, and saves when you close it.

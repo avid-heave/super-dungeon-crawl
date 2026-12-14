@@ -141,6 +141,8 @@ static BOOL prepare_work_dir(NSString *gameDir, NSString *workDir, NSError **err
     [app addItem:NSMenuItem.separatorItem];
     [app addItemWithTitle:@"Open Saves Folder" action:@selector(openDataFolder:)
             keyEquivalent:@""];
+    [app addItemWithTitle:@"Open Backups Folder" action:@selector(openBackupsFolder:)
+            keyEquivalent:@""];
     [app addItem:NSMenuItem.separatorItem];
     [app addItemWithTitle:[@"Hide " stringByAppendingString:kTitle]
                    action:@selector(hide:) keyEquivalent:@"h"];
@@ -312,6 +314,16 @@ static BOOL prepare_work_dir(NSString *gameDir, NSString *workDir, NSError **err
 {
     [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:
         [self.dataDir stringByAppendingPathComponent:@"crawl"]]];
+}
+
+/* the save backups (localserver.c; made by crawl's sdc-backups patch) */
+- (void)openBackupsFolder:(id)sender
+{
+    NSString *dir = [[self.dataDir stringByAppendingPathComponent:@"crawl"]
+                     stringByAppendingPathComponent:@"Backups"];
+    [NSFileManager.defaultManager createDirectoryAtPath:dir
+                            withIntermediateDirectories:YES attributes:nil error:NULL];
+    [NSWorkspace.sharedWorkspace openURL:[NSURL fileURLWithPath:dir]];
 }
 
 /* only ever the local server; other links open in the default browser */

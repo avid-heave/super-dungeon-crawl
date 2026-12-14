@@ -10,6 +10,11 @@
 //     "chars": [{"name", "mode", "game", "desc", "playing"}],
 //     "modes": [{"game", "mode", "label", "rc"}],
 //     "error": "optional message",
+//     "notice": "optional message that isn't an error" (e.g. "Restored ..."),
+//     "backups": Mac app only: [{"name", "saved", "ended" ("dead", "quit",
+//                "won", "bailed out" or ""), "ended_time", "points": [{"file",
+//                "place", "xl", "turn", "time", "why", "desc", "before"}]}],
+//                points newest first (see macos/localserver.c)
 //     "local": true for the Windows / Android apps (no accounts),
 //     "version": optional label for the bottom-right corner (the Mac app
 //                sends its build number, e.g. "1.7.1-mac.4 · Stone Soup 0.35.0")
@@ -174,6 +179,150 @@
         return card;
     }
 
+    // ---- save backups (Mac app, session 09) --------------------------------
+
+    var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug",
+                  "Sep", "Oct", "Nov", "Dec"];
+    var ENDED = { dead: "Died", quit: "Quit", won: "Won",
+                  "bailed out": "Left the dungeon" };
+
+    function when(t)
+    {
+        if (!t)
+            return "";
+        var d = new Date(t * 1000), now = new Date();
+        var hm = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+        if (d.toDateString() === now.toDateString())
+            return hm;
+        return MONTHS[d.getMonth()] + " " + d.getDate() + " " + hm;
+    }
+
+    function plural(n, w) { return n + " " + w + (n === 1 ? "" : "s"); }
+
+    function backup_card(b, panel)
+    {
+        var card = el("div", "sdc-game sdc-game-backup");
+        var a = el("a", "sdc-game-play");
+        a.href = "javascript:";
+        var head = el("span", "sdc-game-head");
+        head.appendChild(el("span", "sdc-game-name", b.name));
+        // the tag says how the character ended; none while it has a save
+        if (!b.saved && b.ended)
+            head.appendChild(el("span", "sdc-game-tag sdc-bk-ended",
+                                (ENDED[b.ended] || cap(b.ended)) + " " + when(b.ended_time)));
+        a.appendChild(head);
+        a.appendChild(el("span", "sdc-game-desc",
+                         plural((b.points || []).length, "restore point")));
+        card.appendChild(a);
+        a.addEventListener("click", function (ev) {
+            ev.preventDefault();
+            if (panel.sdc_for === b.name && !panel.hidden)
+            {
+                panel.hidden = true;
+                return;
+            }
+            show_points(b, panel, a);
+        });
+        return card;
+    }
+
+    function show_points(b, panel, from)
+    {
+        panel.textContent = "";
+        panel.sdc_for = b.name;
+        panel.sdc_from = from;
+        panel.hidden = false;
+        var last = !b.saved && b.ended === "dead";
+        (b.points || []).forEach(function (pt, i) {
+            var row = el("div", "sdc-bk-row");
+            var a = el("a", "sdc-game-play sdc-bk-point");
+            a.href = "javascript:";
+            a.appendChild(el("span", "sdc-bk-time", when(pt.time)));
+            if (pt.before)
+            {
+                a.appendChild(el("span", "sdc-bk-note", "before restore"));
+                var d = pt.desc || "";
+                if (d.toLowerCase().indexOf(b.name.toLowerCase() + ", ") === 0)
+                    d = d.slice(b.name.length + 2);
+                a.appendChild(el("span", "sdc-bk-desc", cap(d)));
+            }
+            else
+            {
+                a.appendChild(el("span", "sdc-bk-place", pt.place));
+                a.appendChild(el("span", "sdc-bk-xl", "XL" + pt.xl));
+                a.appendChild(el("span", "sdc-bk-turn",
+                                 "turn " + Number(pt.turn).toLocaleString("en-US")));
+                if (last && i === 0)
+                    a.appendChild(el("span", "sdc-bk-note", "last before death"));
+            }
+            row.appendChild(a);
+            var ask = el("div", "sdc-bk-ask");
+            ask.hidden = true;
+            row.appendChild(ask);
+            a.addEventListener("click", function (ev) {
+                ev.preventDefault();
+                panel.querySelectorAll(".sdc-bk-ask").forEach(function (q) { q.hidden = true; });
+                ask.textContent = "";
+                ask.appendChild(el("span", "sdc-bk-q",
+                    b.saved ? "Restore? Your current save is kept as a backup."
+                            : "Restore " + b.name + " to this point?"));
+                var yes = el("a", "sdc-game-play sdc-bk-btn", "Restore");
+                yes.href = "javascript:";
+                var no = el("a", "sdc-game-play sdc-bk-btn sdc-bk-cancel", "Cancel");
+                no.href = "javascript:";
+                ask.appendChild(yes);
+                ask.appendChild(no);
+                ask.hidden = false;
+                yes.addEventListener("click", function (e2) {
+                    e2.preventDefault();
+                    ask.textContent = "";
+                    ask.appendChild(el("span", "sdc-bk-q", "Restoring…"));
+                    try
+                    {
+                        window.socket.send(JSON.stringify({ msg: "sdc_restore",
+                                                            name: b.name, file: pt.file }));
+                    }
+                    catch (err)
+                    {
+                        ask.textContent = "Couldn't reach the game's server.";
+                    }
+                });
+                no.addEventListener("click", function (e2) {
+                    e2.preventDefault();
+                    ask.hidden = true;
+                    a.focus();
+                });
+                yes.focus();
+            });
+            panel.appendChild(row);
+        });
+        var first = panel.querySelector(".sdc-bk-point");
+        if (first)
+            first.focus();
+    }
+
+    // Escape inside the backups list: close the question, then the list
+    function backups_escape()
+    {
+        var panel = document.querySelector("#play_now .sdc-bk-panel");
+        if (!panel || panel.hidden)
+            return false;
+        var open = Array.prototype.filter.call(panel.querySelectorAll(".sdc-bk-ask"),
+                                               function (q) { return !q.hidden; })[0];
+        if (open)
+        {
+            open.hidden = true;
+            var p = open.parentNode.querySelector(".sdc-bk-point");
+            if (p)
+                p.focus();
+            return true;
+        }
+        panel.hidden = true;
+        if (panel.sdc_from && panel.sdc_from.isConnected)
+            panel.sdc_from.focus();
+        return true;
+    }
+
     function rc_link(m)
     {
         var a = el("a", "edit_rc_link sdc-rc-link", "Edit options (RC)");
@@ -219,6 +368,8 @@
 
         if (data.error)
             root.appendChild(el("div", "sdc-lobby-error", data.error));
+        if (data.notice)
+            root.appendChild(el("div", "sdc-lobby-notice", data.notice));
 
         var chars = data.chars || [];
         if (chars.length)
@@ -227,6 +378,20 @@
             var grid = el("div", "sdc-games");
             chars.forEach(function (c) { grid.appendChild(char_card(c)); });
             root.appendChild(grid);
+        }
+
+        var backups = (data.backups || []).filter(function (b) {
+            return b.points && b.points.length;
+        });
+        if (backups.length)
+        {
+            root.appendChild(el("h2", "sdc-section-title", "Backups"));
+            var bgrid = el("div", "sdc-games");
+            var panel = el("div", "sdc-bk-panel");
+            panel.hidden = true;
+            backups.forEach(function (b) { bgrid.appendChild(backup_card(b, panel)); });
+            root.appendChild(bgrid);
+            root.appendChild(panel);
         }
 
         root.appendChild(el("h2", "sdc-section-title", "New game"));
@@ -350,6 +515,11 @@
         var list = cards();
         if (!list.length || typing(ev.target) || dialog_open())
             return;
+        if (ev.key === "Escape" && backups_escape())
+        {
+            ev.preventDefault();
+            return;
+        }
         var cur = list.indexOf(document.activeElement);
         var next = null;
         if (DIRS[ev.key])
