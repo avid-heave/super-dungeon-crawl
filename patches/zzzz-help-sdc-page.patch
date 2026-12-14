@@ -1,9 +1,9 @@
 diff --git a/crawl-ref/docs/sdc_additions.txt b/crawl-ref/docs/sdc_additions.txt
 new file mode 100644
-index 0000000..60808d0
+index 0000000..3c60775
 --- /dev/null
 +++ b/crawl-ref/docs/sdc_additions.txt
-@@ -0,0 +1,194 @@
+@@ -0,0 +1,204 @@
 +Super Dungeon Crawl additions
 +=============================
 +
@@ -109,7 +109,17 @@ index 0000000..60808d0
 +    now, with the difference marked (green ▲ better, red ▼ worse). Swing
 +    time is the game's attack delay: lower is faster. Properties gained are
 +    marked +, lost ones −. Nothing is left out: M shows the game's full
-+    text ("Stat sheet for weapons and armour").
++    text ("Stat sheet for weapons, armour, rings and talismans").
++
++Ring, amulet and talisman sheet
++    A ring or amulet shows your stats now and with it on. With both ring
++    hands full there is a column for each ring it could replace ("vs" and
++    the ring's name). A worn one shows what taking it off would change.
++    Only stats that change are listed; unchanged values are dimmed.
++    A talisman shows your stats now and transformed at your Shapeshifting
++    skill, what you only have in the form (green +), what stops working
++    (melded gear, suppressed mutations), and how the form grows from your
++    skill to full power and the maximum.
 +
 +Identified banner
 +    When you learn what an unknown potion, scroll, wand or piece of

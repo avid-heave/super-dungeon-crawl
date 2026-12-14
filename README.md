@@ -562,6 +562,11 @@ stops the build; `SDC_ALLOW_PATCH_FAIL=1` builds without it instead.
   failure chance, range and power; again with `on: false` when aiming ends)
   and `sdc_aim` (the target square as it moves), for the page's spell
   banner (`spellplate.js`).
+- `zzzzzzz-gear-sheet.patch` (`describe.cc`): for rings, amulets and
+  talismans, `sdc_item` carries the player's stats now and in each case the
+  sheet compares (with it; instead of each item that would come off;
+  without it; in the talisman's form), worked out by briefly changing the
+  equipment and form as the game's own previews do.
 - `zzzzzz-ident-use.patch` (`item-name.cc`, `potion.cc`, `item-use.cc`,
   `player-equip.cc`): `sdc_ident` carries `use`, true when the item was
   identified by drinking, reading or putting it on; the "Identified" banner

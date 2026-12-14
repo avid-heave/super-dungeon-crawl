@@ -129,6 +129,14 @@
   without "A staff that"), so unrelated log lines ("There is an open door
   here.") no longer appear under its name. Wands now get this line too. Lines about your surroundings are also
   left out after using an item.
+- Rings, amulets and talismans get a stat sheet too. A ring or amulet
+  shows your stats now and with it on; with both ring hands full, a column
+  for each ring it could replace ("vs +3 ring of strength"); a worn one,
+  what taking it off would change. A talisman shows your stats now and
+  transformed at your Shapeshifting skill (worked out by the game, so a
+  melded item's bonuses are counted), what the form adds, what stops
+  working, and how the form grows with skill. The game's numbers come from
+  the same preview behind its "If you switch" lines.
 
 ### Changed
 - Attack lines show only while a busy turn replays (Effects > "Attack

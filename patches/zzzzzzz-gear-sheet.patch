@@ -1,0 +1,235 @@
+diff --git a/crawl-ref/source/describe.cc b/crawl-ref/source/describe.cc
+index e3e3bab..04567c6 100644
+--- a/crawl-ref/source/describe.cc
++++ b/crawl-ref/source/describe.cc
+@@ -4417,12 +4417,230 @@ static void _sdc_armour_json(const char *key, const item_def &a, bool with_desc)
+     tiles.json_close_object();
+ }
+ 
++// SDC: rings, amulets and talismans. The player's stats now and in each
++// case the sheet compares (with the item, or with it instead of each item
++// that would come off, or without it; for a talisman, in its form at the
++// player's skill), worked out the way the game's own "If you switch" lines
++// are: briefly change the equipment (and form) and read the stats, then
++// put everything back.
++struct sdc_snap
++{
++    int str, intl, dex, ac, ev, sh, hp, mp, will, stealth;
++    int rf, rc, re, rp, rn, rcorr, slay, delay;
++    bool sinv;
++};
++
++static sdc_snap _sdc_snap()
++{
++    sdc_snap s;
++    const player_stats st = you.calc_stats(100);
++    s.ac = st.ac;
++    s.ev = st.ev;
++    s.sh = st.sh;
++    s.delay = st.delay;
++    s.str = you.strength(false);
++    s.intl = you.intel(false);
++    s.dex = you.dex(false);
++    s.hp = get_real_hp(true, true);
++    s.mp = get_real_mp(true);
++    s.will = player_willpower(false, true);
++    s.stealth = player_stealth();
++    s.rf = player_res_fire(false, false, true);
++    s.rc = player_res_cold(false, false, true);
++    s.re = player_res_electricity(false, false, true);
++    s.rp = player_res_poison(false, false, true);
++    s.rn = player_prot_life(false, false, true);
++    s.rcorr = player_res_corrosion(false, false, true);
++    s.slay = you.slaying(false, false);
++    s.sinv = you.can_see_invisible();
++    return s;
++}
++
++static void _sdc_snap_json(const sdc_snap &s)
++{
++    tiles.json_write_int("str", s.str);
++    tiles.json_write_int("int", s.intl);
++    tiles.json_write_int("dex", s.dex);
++    tiles.json_write_int("ac", s.ac);
++    tiles.json_write_int("ev", s.ev);
++    tiles.json_write_int("sh", s.sh);
++    tiles.json_write_int("hp", s.hp);
++    tiles.json_write_int("mp", s.mp);
++    tiles.json_write_int("will", s.will);
++    tiles.json_write_int("stealth", s.stealth);
++    tiles.json_write_int("rF", s.rf);
++    tiles.json_write_int("rC", s.rc);
++    tiles.json_write_int("rElec", s.re);
++    tiles.json_write_int("rPois", s.rp);
++    tiles.json_write_int("rN", s.rn);
++    tiles.json_write_int("rCorr", s.rcorr);
++    tiles.json_write_int("slay", s.slay);
++    tiles.json_write_int("delay", s.delay);
++    tiles.json_write_bool("sinv", s.sinv);
++}
++
++// the item as the preview slot holds it (it may be on the floor)
++static item_def &_sdc_preview_item(const item_def &item)
++{
++    if (in_inventory(item))
++        return you.inv[item.link];
++    you.inv[ENDOFPACK] = item;
++    you.inv[ENDOFPACK].pos = ITEM_IN_INVENTORY;
++    you.inv[ENDOFPACK].link = ENDOFPACK;
++    return you.inv[ENDOFPACK];
++}
++
++// stats with `item` put on, after taking `out` off (if any)
++static sdc_snap _sdc_snap_with(const item_def &item, const item_def *out)
++{
++    unwind_var<player_equip_set> rewind_eq(you.equipment);
++    item_def &it = _sdc_preview_item(item);
++    if (out)
++        you.equipment.remove(*out);
++    bool replace = false;
++    equipment_slot slot = you.equipment.find_slot_to_equip_item(it, replace, true);
++    if (slot == SLOT_UNUSED)
++        slot = get_all_item_slots(it)[0];
++    you.equipment.add(it, slot);
++    you.equipment.meld_equipment(get_form()->blocked_slots, true);
++    you.equipment.update();
++    const sdc_snap s = _sdc_snap();
++    you.inv[ENDOFPACK].clear();
++    return s;
++}
++
++static sdc_snap _sdc_snap_without(const item_def &item)
++{
++    unwind_var<player_equip_set> rewind_eq(you.equipment);
++    you.equipment.remove(item);
++    you.equipment.update();
++    return _sdc_snap();
++}
++
++// stats in the talisman's form at the player's skill; `melds` gets the
++// names of the worn items that stop working (melded or forced off)
++static sdc_snap _sdc_snap_form(const item_def &talisman, vector<string> &melds)
++{
++    unwind_var<player_equip_set> unwind_eq(you.equipment);
++    unwind_var<int8_t> unwind_talisman(you.cur_talisman);
++    unwind_var<transformation> unwind_default_form(you.default_form);
++    unwind_var<transformation> unwind_form(you.form);
++    item_def &tal = _sdc_preview_item(talisman);
++    const transformation which = form_for_talisman(tal);
++    you.default_form = which;
++    you.form = which;
++    you.cur_talisman = tal.link;
++    you.equipment.unmeld_all_equipment(true);
++    you.equipment.meld_equipment(get_form(which)->blocked_slots, true);
++    for (const player_equip_entry &e : you.equipment.items)
++        if (e.melded && !e.is_overflow)
++            melds.push_back(e.get_item().name(DESC_PLAIN, false, true));
++    for (item_def *off : you.equipment.get_forced_removal_list())
++    {
++        melds.push_back(off->name(DESC_PLAIN, false, true));
++        you.equipment.remove(*off);
++    }
++    you.equipment.update();
++    const sdc_snap s = _sdc_snap();
++    you.inv[ENDOFPACK].clear();
++    return s;
++}
++
++static void _sdc_gear_sheet(const item_def &item)
++{
++    const bool talisman = item.base_type == OBJ_TALISMANS;
++    const bool equipped = talisman
++        ? you.cur_talisman >= 0 && in_inventory(item) && you.cur_talisman == item.link
++        : item_is_equipped(item);
++    const bool useless = is_useless_item(item, false);
++    tiles.json_open_object();
++    tiles.json_write_string("msg", "sdc_item");
++    tiles.json_write_int("gen", ui::layout_generation_id());
++    tiles.json_write_string("kind", talisman ? "talisman"
++                                    : jewellery_is_amulet(item) ? "amulet" : "ring");
++    tiles.json_write_bool("equipped", equipped);
++    tiles.json_write_bool("useless", useless);
++    tiles.json_open_object("this");
++    tiles.json_write_string("name", item.name(DESC_PLAIN, false, true));
++    tiles.json_close_object();
++    tiles.json_open_object("now");
++    _sdc_snap_json(_sdc_snap());
++    tiles.json_close_object();
++
++    // the cases to compare: { title item name or "", stats }
++    tiles.json_open_array("cases");
++    if (!useless)
++    {
++        if (talisman)
++        {
++            if (!equipped)
++            {
++                vector<string> melds;
++                const sdc_snap s = _sdc_snap_form(item, melds);
++                tiles.json_open_object();
++                tiles.json_write_string("case", "form");
++                _sdc_snap_json(s);
++                tiles.json_open_array("melds");
++                for (const string &m : melds)
++                    tiles.json_write_string(m);
++                tiles.json_close_array();
++                tiles.json_close_object();
++            }
++        }
++        else if (equipped)
++        {
++            const sdc_snap s = _sdc_snap_without(item);
++            tiles.json_open_object();
++            tiles.json_write_string("case", "without");
++            _sdc_snap_json(s);
++            tiles.json_close_object();
++        }
++        else
++        {
++            bool replace = false;
++            const equipment_slot slot
++                = you.equipment.find_slot_to_equip_item(item, replace, true);
++            vector<item_def*> out;
++            if (replace || slot == SLOT_UNUSED)
++                for (equipment_slot sl : get_all_item_slots(item))
++                    you.equipment.find_removable_items_for_slot(sl, out, true);
++            sort(out.begin(), out.end());
++            out.erase(unique(out.begin(), out.end()), out.end());
++            if (out.empty())
++            {
++                const sdc_snap s = _sdc_snap_with(item, nullptr);
++                tiles.json_open_object();
++                tiles.json_write_string("case", "with");
++                _sdc_snap_json(s);
++                tiles.json_close_object();
++            }
++            for (const item_def *o : out)
++            {
++                const sdc_snap s = _sdc_snap_with(item, o);
++                tiles.json_open_object();
++                tiles.json_write_string("case", "vs");
++                tiles.json_write_string("name", o->name(DESC_PLAIN, false, true));
++                _sdc_snap_json(s);
++                tiles.json_close_object();
++            }
++        }
++    }
++    tiles.json_close_array();
++    tiles.json_close_object();
++    tiles.finish_message();
++}
++
+ static void _sdc_item_sheet(const item_def &item)
+ {
+     if (!crawl_state.need_save)
+         return;
+     const bool weapon = item.base_type == OBJ_WEAPONS;
+     const bool armour = item.base_type == OBJ_ARMOUR;
++    if (item.base_type == OBJ_JEWELLERY || item.base_type == OBJ_TALISMANS)
++    {
++        _sdc_gear_sheet(item);
++        return;
++    }
+     if (!weapon && !armour)
+     {
+         // no sheet for this kind of item: say so, so the page knows not

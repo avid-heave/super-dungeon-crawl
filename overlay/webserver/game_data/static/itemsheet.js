@@ -25,7 +25,7 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
     "use strict";
 
     api.register_option({ key: "item_sheet",
-                          label: "Stat sheet for weapons and armour",
+                          label: "Stat sheet for weapons, armour, rings and talismans",
                           default: true });
 
     var msgs = [];            // recent sdc_item messages: { d, t }
@@ -272,6 +272,350 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
     // "+3 Rubber Chicken {Squeak *Noise}" -> "+3 Rubber Chicken"
     function plain(n) { return String(n || "").replace(/\s*\{[^}]*\}\s*$/, ""); }
 
+    // Rings, amulets and talismans (session 08) -------------------------------
+    // The game sends the player's stats now and in each case: with the item,
+    // or with it instead of each item that would come off ("vs <name>"),
+    // or without it (worn), or in the talisman's form at your skill.
+
+    function dec1(v) { return (Math.floor(v / 10) / 10).toFixed(1); }
+    function pips(v, per) { var n = Math.floor(v / per); return n > 0 ? new Array(n + 1).join("+") : (n < 0 ? new Array(-n + 1).join("-") : "0"); }
+
+    // label, key, format, which way is better (+1 higher, -1 lower)
+    var GEAR_ROWS = [
+        ["Str", "str", String, 1], ["Int", "int", String, 1], ["Dex", "dex", String, 1],
+        ["Max HP", "hp", String, 1], ["Max MP", "mp", String, 1],
+        ["AC", "ac", dec1, 1], ["EV", "ev", dec1, 1], ["SH", "sh", dec1, 1],
+        ["Slay", "slay", signed, 1],
+        ["Will", "will", function (v) { return v >= 5000 ? "∞" : pips(v, 40); }, 1],
+        ["Stealth", "stealth", function (v) { return pips(v, 50); }, 1],
+        ["Swing time", "delay", function (v) { return (v / 1000).toFixed(1); }, -1]
+    ];
+    var RES = [["rF", "rF"], ["rC", "rC"], ["rElec", "rElec"], ["rPois", "rPois"],
+               ["rN", "rN"], ["rCorr", "rCorr"]];
+
+    function res_label(k, n)
+    {
+        if (!n) return "";
+        if (k === "rPois" || k === "rElec" || k === "rCorr")
+            return n > 0 ? k + (k === "rPois" && n > 1 ? "∞" : "") : k + "-";
+        return k + (n > 0 ? new Array(n + 1).join("+") : new Array(-n + 1).join("-"));
+    }
+    // what changed between two snapshots, per resistance: [gained, lost]
+    function res_changes(a, b)
+    {
+        var up = [], down = [];
+        RES.forEach(function (r) {
+            var x = a[r[0]] || 0, y = b[r[0]] || 0;
+            if (y > x) up.push(res_label(r[0], y));
+            else if (y < x) down.push(y ? res_label(r[0], y) : "no " + r[0]);
+        });
+        if (b.sinv && !a.sinv) up.push("SInv");
+        if (a.sinv && !b.sinv) down.push("no SInv");
+        return [up, down];
+    }
+
+    function res_list(s)
+    {
+        var l = [];
+        RES.forEach(function (r) {
+            var n = s[r[0]] || 0;
+            if (!n) return;
+            l.push(res_label(r[0], n));
+        });
+        if (s.sinv) l.push("SInv");
+        return l;
+    }
+
+    function mark(good, t) { return sp(good ? C.good : C.bad, (good ? "▲ " : "▼ ") + t); }
+
+    // one cell pair: value, and its change from now ("" = unchanged: dimmed)
+    function change_cell(row, now, v)
+    {
+        var a = now[row[1]], b = v[row[1]];
+        if (a === b) return [row[2](b), ""];
+        var shown_a = row[2](a), shown_b = row[2](b);
+        if (shown_a === shown_b) return [shown_b, ""];
+        var good = row[3] > 0 ? b > a : b < a;
+        var txt;
+        if (row[1] === "delay")
+            txt = ((Math.abs(b - a)) / 1000).toFixed(1) + (b < a ? " faster" : " slower");
+        else if (row[1] === "will" || row[1] === "stealth")
+            txt = (b > a ? "+" : "−") + Math.abs(Math.floor(b / (row[1] === "will" ? 40 : 50))
+                                               - Math.floor(a / (row[1] === "will" ? 40 : 50)));
+        else if (row[1] === "ac" || row[1] === "ev" || row[1] === "sh")
+            txt = (b > a ? "+" : "−") + dec1(Math.abs(Math.floor(b / 10) * 10 - Math.floor(a / 10) * 10));
+        else
+            txt = (b > a ? "+" : "−") + Math.abs(b - a);
+        return [shown_b, mark(good, txt)];
+    }
+
+    // groups: [{title, n}] with n 1 (plain) or 2 (value + change); the
+    // first two columns are fixed; each compared column is as wide as its
+    // title needs, its change column taking the rest
+    function gear_table(groups, rows)
+    {
+        var o = '<table style="border-collapse:collapse;margin-top:2px;table-layout:auto">'
+            + '<colgroup><col style="width:112px"><col style="width:70px"></colgroup><tr><td></td>';
+        groups.forEach(function (g) {
+            o += '<td colspan="' + g.n + '" style="padding:2px 24px 3px 0;font-size:12px;color:' + C.dim
+                + ';letter-spacing:0.06em;vertical-align:bottom;line-height:1.25">'
+                + '<div style="white-space:nowrap;max-width:330px;overflow:hidden;text-overflow:ellipsis">'
+                + g.title + '</div></td>';
+        });
+        o += '</tr>';
+        rows.forEach(function (r) {
+            o += '<tr><td style="padding:1px 0;color:' + C.lab + ';white-space:nowrap">' + r[0] + '</td>';
+            r.slice(1).forEach(function (c, i) {
+                if (Array.isArray(c))
+                {
+                    var changed = c[1] !== "";
+                    o += '<td style="padding:1px 0;white-space:nowrap;width:62px;min-width:62px;color:'
+                        + (changed ? "#d8d8d8" : "#666") + '">' + c[0] + '</td>'
+                        + '<td style="padding:1px 24px 1px 0;white-space:nowrap">' + (c[1] || "") + '</td>';
+                }
+                else
+                    o += '<td style="padding:1px 0;white-space:nowrap;' + (i === 0
+                        ? 'color:' + C.val + ';font-weight:bold' : 'color:#bbb') + '">' + c + '</td>';
+            });
+            o += '</tr>';
+        });
+        return o + '</table>';
+    }
+
+    // a talisman leads with what the form changes most: HP and defences
+    var TAL_ORDER = ["hp", "mp", "ac", "ev", "sh", "str", "int", "dex", "delay", "slay", "will", "stealth"];
+
+    function gear_rows(now, cases, only_changed, order)
+    {
+        var rows = [];
+        var list = order ? order.map(function (k) {
+            return GEAR_ROWS.filter(function (r) { return r[1] === k; })[0]; }) : GEAR_ROWS;
+        list.forEach(function (row) {
+            if (now[row[1]] == null) return;
+            var differs = cases.some(function (c) { return row[2](c[row[1]]) !== row[2](now[row[1]]); });
+            if (only_changed && !differs) return;
+            rows.push([row[0], row[2](now[row[1]])].concat(cases.map(function (c) {
+                return change_cell(row, now, c); })));
+        });
+        // resistances as one row: the list, and what is gained or lost
+        var rn = res_list(now);
+        var any = cases.some(function (c) { return res_list(c).join(" ") !== rn.join(" "); });
+        if (any)
+            rows.push(["Resist", rn.join(" ") || "none"].concat(cases.map(function (c) {
+                var rc = res_list(c), ch = res_changes(now, c);
+                var t = (ch[0].length ? sp(C.good, "▲ " + ch[0].join(" ")) : "")
+                    + (ch[1].length ? (ch[0].length ? " " : "") + sp(C.bad, "▼ " + ch[1].join(" ")) : "");
+                return [rc.join(" ") || "none", t];
+            })));
+        return rows;
+    }
+
+    // "A ring that increases ..." -> "Increases ..." (the title names it)
+    function tidy_first(t)
+    {
+        var o = String(t || "").trim(), r = o;
+        r = r.replace(/^an? \w+ containing\s+/i, "Contains ")
+             .replace(/^(?:an?|the)\s+(?:[\w'-]+\s+){0,2}[\w'-]+,?\s+(?:that|which)\s+/i, "");
+        return r === o ? o : r.charAt(0).toUpperCase() + r.slice(1);
+    }
+    function first_sentence(t) { var m = /^.*?[.!?](?=\s|$)/.exec(String(t || "").trim()); return m ? m[0] : String(t || "").trim(); }
+
+    function footer(info)
+    {
+        var o = '<div class="sdc-is-more" style="margin-top:12px;color:' + C.dim
+            + ';cursor:pointer">▸ More  ' + sp("#888", "(M)") + '   '
+            + sp(C.dim, "the game's full text" + (info.found ? ", where found" : ""))
+            + '</div><div class="sdc-is-moretext" style="display:none;margin-top:6px;'
+            + 'white-space:pre-wrap;color:#aaa;font-size:14px">' + esc(info.more) + '</div>';
+        if (info.lore)
+            o += '<div class="sdc-is-lore" style="margin-top:6px;color:#5c5c5c;'
+                + 'font-style:italic;white-space:nowrap;overflow:hidden;'
+                + 'text-overflow:ellipsis;cursor:pointer">'
+                + esc(info.lore.split("\n")[0]) + ' '
+                + sp("#777", "(L) read", "font-style:normal") + '</div>'
+                + '<div class="sdc-is-loretext" style="display:none;margin-top:6px;'
+                + 'white-space:pre-wrap;color:#8a8a8a;font-style:italic;font-size:14px">'
+                + esc(info.lore) + '</div>';
+        return o;
+    }
+
+    function warn_html(info, d)
+    {
+        if (!(info.warn || d.useless && info.warn !== "")) return "";
+        return '<div style="margin:0 0 10px;padding:5px 10px;border-left:3px solid '
+            + C.warn + ';background:rgba(255,90,70,0.10);color:' + C.warn + '">⚠ '
+            + esc(info.warn || "Useless to you.") + '</div>';
+    }
+
+    // short property names from the game's search tags: {Dex+5} {rF+}
+    function short_props(t)
+    {
+        var m = /Stash search prefixes:([^\n]*)/.exec(t || "");
+        if (!m) return [];
+        return (m[1].match(/\{[^}]+\}/g) || []).map(function (x) { return x.slice(1, -1); })
+            .filter(function (x) { return !/^(inventory|jewellery|talisman|artefact|unidentified|identified)$/i.test(x); });
+    }
+
+    function build_jewellery(d, info)
+    {
+        var o = warn_html(info, d);
+        o += '<div style="color:#cfcfcf">' + esc(tidy_first(first_sentence(info.first))) + '</div>';
+        o += tags([d.kind === "amulet" ? "Amulet" : "Ring"].concat(short_props(info.raw)));
+        var cases = d.cases || [];
+        if (cases.length)
+        {
+            o += hdr(d.equipped ? "IF YOU TAKE IT OFF" : "IF YOU PUT IT ON");
+            var groups = [{ title: "NOW", n: 1 }].concat(cases.map(function (c) {
+                if (c.case === "vs")
+                    return { n: 2, title: '<span style="color:#5c5c5c;letter-spacing:0">vs </span>'
+                             + '<span style="color:#a8a8a8">' + esc(plain(c.name)).toUpperCase() + '</span>' };
+                return { n: 2, title: c.case === "without" ? "WITHOUT IT" : "WITH THIS" };
+            }));
+            var rows = gear_rows(d.now, cases, true);
+            if (rows.length)
+                o += gear_table(groups, rows);
+            else
+                o += '<div style="color:#999">No change to your stats.</div>';
+        }
+        // properties the table can't show (randarts: Fly, *Contam ...)
+        var shown = /^(rF|rC|rElec|rPois|rN|rCorr|SInv|Str|Int|Dex|AC|EV|SH|Slay|Will|Stlth|HP|MP)/;
+        var other = (info.props || []).filter(function (p) { return !shown.test(p.name); });
+        if (other.length)
+        {
+            o += hdr("PROPERTIES");
+            other.forEach(function (p) {
+                o += '<div>' + sp(C.val, esc(p.name)) + '  ' + sp(C.dim, esc(p.short)) + '</div>';
+            });
+        }
+        o += footer(info);
+        return '<div class="sdc-itemsheet" style="padding:2px 4px 4px;font-size:15px;line-height:1.45">' + o + '</div>';
+    }
+
+    // the game's talisman table: header, then Min / Max / Cur rows
+    function talisman_table(t)
+    {
+        var lines = String(t || "").split("\n"), out = null;
+        for (var i = 0; i < lines.length; i++)
+        {
+            if (/^-{10,}\s*$/.test(lines[i]) && i > 0)
+            {
+                var head = lines[i - 1].trim().split(/\s{2,}/);
+                var rows = {};
+                for (var j = i + 1; j < lines.length && j < i + 5; j++)
+                {
+                    var c = lines[j].trim().split(/\s{2,}/);
+                    if (/^(Min|Max|Cur)$/.test(c[0])) rows[c[0]] = c.slice(1);
+                }
+                if (rows.Min && rows.Max && rows.Cur) out = { head: head, rows: rows };
+                break;
+            }
+        }
+        return out;
+    }
+
+    var TAL_NAMES = { "HP": "Max HP", "UC Base Dmg": "Unarmed damage", "Breath Dmg": "Breath attack" };
+
+    function build_talisman(d, info, full)
+    {
+        // the game frames its skill table with ____ lines, which parse_text
+        // takes for the quote's separator: read the full text here
+        var t = String(full || info.raw).replace(/\r/g, ""), o = warn_html(info, d), m;
+        var parts = t.split(/\n_{6,}\n?/);
+        info.lore = parts.length > 3 ? parts.slice(3).join("\n").trim() : "";
+        info.more = t.split("\n").filter(function (l) {
+            return !/^(Stash search prefixes|Menu\/colouring prefixes):/.test(l) && !/^_{6,}\s*$/.test(l);
+        }).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+        var para = (parts[0].split(/\n\s*\n/).filter(function (x) { return /\S/.test(x); })[0] || "")
+            .replace(/\s+/g, " ");
+        var tr = /Transforms the wearer[^.]*\./.exec(para);
+        o += '<div style="color:#cfcfcf">' + esc(tr ? tr[0] : first_sentence(para)) + '</div>';
+        var tg = ["Talisman"];
+        if ((m = /Size:\s*(\w+)/.exec(t))) tg.push(m[1]);
+        if ((m = /Melds:\s*([^\n]+)/.exec(t))) tg.push("Melds " + m[1].trim().toLowerCase());
+        o += tags(tg);
+
+        var tab = talisman_table(t);
+        var form = (d.cases || []).filter(function (c) { return c.case === "form"; })[0];
+        if (form)
+        {
+            o += hdr("TRANSFORMED");
+            var rows = gear_rows(d.now, [form], true, TAL_ORDER).filter(function (r) { return r[0] !== "Resist"; });
+            if (rows.length)
+                o += gear_table([{ title: "NOW", n: 1 }, { title: "AT YOUR SKILL", n: 2 }], rows);
+            // what you only have in the form, and resistances gained or lost
+            var plus = [], minus = [];
+            if (tab)
+                tab.head.slice(1).forEach(function (h, i) {
+                    if (/\bHP\b|\bAC\b/.test(h)) return;
+                    plus.push((TAL_NAMES[h] || h) + " " + tab.rows.Cur[i + 1]);
+                });
+            var ch = res_changes(d.now, form);
+            if (ch[0].length) plus.push(ch[0].join(" "));
+            if (ch[1].length) minus.push(ch[1].join(" "));
+            if (plus.length || minus.length)
+                o += '<div style="margin-top:8px">'
+                    + plus.map(function (x) { return '<div>' + sp(C.good, "+ ") + esc(x) + '</div>'; }).join("")
+                    + minus.map(function (x) { return '<div>' + sp(C.bad, "− ") + esc(x) + '</div>'; }).join("")
+                    + '</div>';
+        }
+
+        var melds = form && form.melds && form.melds.length ? form.melds.map(plain) : [];
+        var supp = (m = /Mutations Suppressed:\s*([^\n]+)/i.exec(t)) ? m[1].trim().toLowerCase() : "";
+        if (melds.length || supp)
+        {
+            o += hdr("WHILE TRANSFORMED");
+            if (melds.length)
+                o += '<div>' + sp(C.lab, "Melds: ") + esc(melds.join(", ")) + '</div>';
+            if (supp)
+                o += '<div>' + sp(C.lab, "Mutations suppressed: ") + esc(supp) + '</div>';
+        }
+
+        if (tab)
+        {
+            o += hdr("WITH MORE SHAPESHIFTING");
+            var you = parseFloat(tab.rows.Cur[0]), lo = parseFloat(tab.rows.Min[0]),
+                hi = parseFloat(tab.rows.Max[0]);
+            // marks placed as a share of the popup's width (minus the label
+            // column and room for the last label), so they always fit
+            var span = Math.max(27, hi + 2), L = 150, R = 60;
+            var frac = function (v) { return Math.max(0, Math.min(v, span)) / span; };
+            var x = function (v) { return "calc(" + L + "px + (100% - " + (L + R) + "px) * " + frac(v).toFixed(4) + ")"; };
+            var marks = [[you, "YOU · " + tab.rows.Cur[0], "#ffd84a"],
+                         [lo, "FULL · " + tab.rows.Min[0], "#9c9"],
+                         [hi, "MAX · " + tab.rows.Max[0], "#9c9"]];
+            o += '<div style="position:relative;height:40px;margin-top:4px">';
+            marks.forEach(function (k, i) {
+                o += '<span style="position:absolute;left:' + x(k[0]) + ';top:0;font-size:12px;'
+                    + 'letter-spacing:0.06em;white-space:nowrap;color:' + k[2]
+                    + ';transform:translateX(' + (i === 0 ? '0' : '-50%') + ')">' + k[1] + '</span>';
+            });
+            o += '<div style="position:absolute;left:' + L + 'px;top:24px;right:' + R + 'px;height:4px;background:#333"></div>'
+                + '<div style="position:absolute;left:' + x(lo) + ';top:24px;width:calc((100% - ' + (L + R)
+                + 'px) * ' + (frac(hi) - frac(lo)).toFixed(4) + ');height:4px;background:#5a7a3a"></div>';
+            marks.forEach(function (k) {
+                o += '<div style="position:absolute;left:calc(' + x(k[0]) + ' - 1px);top:19px;width:3px;'
+                    + 'height:14px;background:' + k[2] + '"></div>';
+            });
+            o += '</div>';
+            tab.head.slice(1).forEach(function (h, i) {
+                var v = [tab.rows.Cur[i + 1], tab.rows.Min[i + 1], tab.rows.Max[i + 1]];
+                o += '<div style="position:relative;height:24px"><span style="position:absolute;left:0;color:'
+                    + C.lab + '">' + esc(TAL_NAMES[h] || h) + '</span>';
+                v.forEach(function (val, k) {
+                    var col = k === 0 ? (/^-/.test(val) ? "#ff8a7a" : C.val) : "#cfe8c0";
+                    o += '<span style="position:absolute;left:' + x(marks[k][0]) + ';transform:translateX('
+                        + (k === 0 ? '0' : '-50%') + ');white-space:nowrap;color:' + col
+                        + (k === 0 ? ';font-weight:bold' : '') + '">' + esc(val || "") + '</span>';
+                });
+                o += '</div>';
+            });
+            if ((m = /(At 100% training you would reach [^\n]*?XLs\.)/.exec(t)))
+                o += '<div style="color:#aaa;margin-top:4px">' + esc(m[1]) + '</div>';
+        }
+        o += footer(info);
+        return '<div class="sdc-itemsheet" style="padding:2px 4px 4px;font-size:15px;line-height:1.45">' + o + '</div>';
+    }
+
     function build(d, info)
     {
         var a = d.this, b = d.cur;
@@ -470,7 +814,13 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
         }
         pop.sdc_is_fail = "";
         var html;
-        try { html = build(d, parse_text(original)); }
+        try
+        {
+            var info0 = parse_text(original);
+            html = d.kind === "ring" || d.kind === "amulet" ? build_jewellery(d, info0)
+                 : d.kind === "talisman" ? build_talisman(d, info0, original)
+                 : build(d, info0);
+        }
         catch (err)
         {
             report("build failed on popup " + gen_of(pop) + ": " + err);
