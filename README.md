@@ -377,11 +377,20 @@ it falls back to an Edge/Chrome `--app` window.
 
 ### macOS app
 
-On a Mac with the Xcode Command Line Tools (`xcode-select --install`):
+Easiest: double-click `build-mac-app.command` in Finder. It checks for the
+Xcode Command Line Tools (and offers to install them), updates the checkout,
+builds Stone Soup 0.35.0 with a progress bar, and opens the finished disk
+image. Build files go to `sdc-build/` next to the checkout.
+
+By hand, on a Mac with the Xcode Command Line Tools (`xcode-select --install`):
 
 ```bash
-bash scripts/build-macos.sh all       # everything -> dist/super-dungeon-crawl-macos-arm64.dmg
+SDC_CRAWL_REF=0.35.0 bash scripts/build-macos.sh all   # everything -> dist/super-dungeon-crawl-macos-arm64.dmg
 ```
+
+(Without `SDC_CRAWL_REF` it builds crawl's development head. Building for
+the Mac's own chip needs nothing else; `SDC_MAC_ARCH=universal` or the other
+chip also needs Homebrew's `pkg-config` and `libpng`.)
 
 or step by step:
 

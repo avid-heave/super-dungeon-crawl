@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Build the standalone macOS app: crawl (native, webtiles) + crawlhost + the
 # Super Dungeon Crawl client + a small launcher (macos/), no server needed.
-# Run it on a Mac with the Xcode Command Line Tools (xcode-select --install).
+# Run it on a Mac with the Xcode Command Line Tools (xcode-select --install);
+# nothing else for the Mac's own chip. Building for the other chip or both
+# (SDC_MAC_ARCH) also needs Homebrew's pkg-config and libpng.
 #
 #   build-macos.sh init      one time: Python venv with PyYAML and tornado
 #   build-macos.sh build     crawl, crawlhost, then stage (~10 min)
@@ -60,6 +62,45 @@ use_venv() {
   export PATH="$VENV/bin:$PATH"
 }
 
+# "==> [3/6] Compiling Stone Soup" for build-macos.sh all
+STEP=0 STEPS=0
+step() {
+  [ "$STEPS" -gt 0 ] || return 0
+  STEP=$((STEP + 1))
+  printf '\n==> [%d/%d] %s\n' "$STEP" "$STEPS" "$*"
+}
+
+# Run make (its output goes to LOG) and show how far it got: compiled files
+# out of the source files, as a bar on a terminal ("\r" redraws it) or a
+# line a minute elsewhere (CI logs). Returns make's exit status.
+make_with_progress() { # LOG make-args...
+  local log="$1"; shift
+  local total done_n pct bar w=30 start=$SECONDS last=-60 el
+  total=$( (ls ./*.cc 2>/dev/null || true) | wc -l | tr -d ' ')
+  [ "$total" -gt 0 ] || total=1
+  make "$@" > "$log" 2>&1 &
+  local pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    done_n=$( (ls ./*.o 2>/dev/null || true) | wc -l | tr -d ' ')
+    [ "$done_n" -le "$total" ] || done_n=$total
+    pct=$((done_n * 100 / total))
+    el=$((SECONDS - start))
+    if [ -t 1 ]; then
+      bar=$(printf '%*s' $((pct * w / 100)) '' | tr ' ' '#')
+      printf '\r  [%-*s] %3d%%  %d of %d files  %dm%02ds ' "$w" "$bar" "$pct" \
+        "$done_n" "$total" $((el / 60)) $((el % 60))
+    elif [ $((el - last)) -ge 60 ]; then
+      last=$el
+      echo "  compiling: $done_n of $total files ($pct%), $((el / 60)) min"
+    fi
+    sleep 2
+  done
+  local rc=0
+  wait "$pid" || rc=$?
+  [ -t 1 ] && printf '\n'
+  return "$rc"
+}
+
 init() {
   need_mac
   mkdir -p "$ROOT"
@@ -86,16 +127,23 @@ build_crawl() {
   # Lua, SQLite, zlib and PCRE from crawl's contribs: the binary needs only
   # macOS's own libraries (ncurses, libc++)
   local flags=(WEBTILES=y BUILD_LUA=y BUILD_SQLITE=y BUILD_ZLIB=y BUILD_PCRE=y)
-  # crawl's own mac targets; each names its binary after itself
-  local target
+  # For this Mac's own chip, crawl's plain build: it uses crawl's bundled
+  # libpng for its tile tool. crawl's named mac targets (for another chip,
+  # or both) make that tool look for libpng through pkg-config, i.e.
+  # Homebrew: fine on GitHub's Macs, but a Mac with only the Command Line
+  # Tools stopped with "_png_... referenced from tile.o" (session 09).
+  local target host
+  host="$(uname -m)"
   case "$ARCH" in
     arm64)     target=crawl-arm64-apple-macos11 ;;
     x86_64)    target=crawl-x86_64-apple-macos10.7 ;;
     universal) target=crawl-universal ;;
   esac
-  echo "Building crawl ($(git describe), $ARCH) - this takes a few minutes..."
-  make -j"$JOBS" "${flags[@]}" "$target" > "$ROOT/mac-crawl.log" 2>&1 \
-    || { tail -40 "$ROOT/mac-crawl.log"; exit 1; }
+  [ "$ARCH" != "$host" ] || target=crawl
+  echo "Building crawl ($(git describe), $ARCH) - this takes a few minutes."
+  echo "  (every compiler line: $ROOT/mac-crawl.log)"
+  make_with_progress "$ROOT/mac-crawl.log" -j"$JOBS" "${flags[@]}" "$target" \
+    || { echo "The build stopped. The last lines of the log:"; tail -40 "$ROOT/mac-crawl.log"; exit 1; }
   mkdir -p "$GAME/bin"
   cp "$target" "$GAME/bin/crawl"
   strip -x "$GAME/bin/crawl"
@@ -200,6 +248,12 @@ case "${1:-}" in
   app)     need_mac; build_app ;;
   package) need_mac; package ;;
   run)     shift; run_app "$@" ;;
-  all)     need_mac; use_venv; prepare_tree; build_crawl; stage; build_app; package ;;
+  all)     need_mac; STEPS=6
+           step "Python helpers"; use_venv
+           step "Stone Soup source and the fork's patches"; prepare_tree
+           step "Compiling Stone Soup (the long part)"; build_crawl
+           step "Game data and the game page"; stage
+           step "The app"; build_app
+           step "The disk image"; package ;;
   *) echo "usage: build-macos.sh init|build|stage|app|package|run|all  (work dir: $ROOT)" >&2; exit 2 ;;
 esac
