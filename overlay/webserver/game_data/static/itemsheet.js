@@ -5,9 +5,9 @@
 //   - labelled rows in a fixed order with this item's value, the value with
 //     what you have now, and the difference (▲ better / ▼ worse),
 //   - properties: "+" gained, "−" lost compared with your current item,
-//   - enchantment and notes, then "More (M)": the game's full text (nothing
-//     is dropped, only the search / colouring tag lines), and the quote
-//     folded to one line ("(L) read").
+//   - enchantment and notes, the game's quote in full (session 09, owner's
+//     wish: no one-line excerpt), then "More (M)": the game's full text
+//     (nothing is dropped, only the search / colouring tag lines).
 // Numbers come from the patched crawl's "sdc_item" message (describe.cc
 // _sdc_item_sheet), sent just before the popup: for weapons damage rating,
 // swing time, fastest swing and the skill for it, accuracy and skill, for
@@ -420,22 +420,18 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
     }
     function first_sentence(t) { var m = /^.*?[.!?](?=\s|$)/.exec(String(t || "").trim()); return m ? m[0] : String(t || "").trim(); }
 
+    // the game's quote in full, last in the sheet; More (M) after it
     function footer(info)
     {
-        var o = '<div class="sdc-is-more" style="margin-top:12px;color:' + C.dim
+        var o = "";
+        if (info.lore)
+            o += '<div class="sdc-is-quote" style="margin-top:12px;white-space:pre-wrap;'
+                + 'color:#8a8a8a;font-style:italic;font-size:14px">' + esc(info.lore) + '</div>';
+        o += '<div class="sdc-is-more" style="margin-top:12px;color:' + C.dim
             + ';cursor:pointer">▸ More  ' + sp("#888", "(M)") + '   '
             + sp(C.dim, "the game's full text" + (info.found ? ", where found" : ""))
             + '</div><div class="sdc-is-moretext" style="display:none;margin-top:6px;'
             + 'white-space:pre-wrap;color:#aaa;font-size:14px">' + esc(info.more) + '</div>';
-        if (info.lore)
-            o += '<div class="sdc-is-lore" style="margin-top:6px;color:#5c5c5c;'
-                + 'font-style:italic;white-space:nowrap;overflow:hidden;'
-                + 'text-overflow:ellipsis;cursor:pointer">'
-                + esc(info.lore.split("\n")[0]) + ' '
-                + sp("#777", "(L) read", "font-style:normal") + '</div>'
-                + '<div class="sdc-is-loretext" style="display:none;margin-top:6px;'
-                + 'white-space:pre-wrap;color:#8a8a8a;font-style:italic;font-size:14px">'
-                + esc(info.lore) + '</div>';
         return o;
     }
 
@@ -580,32 +576,39 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
             var span = Math.max(27, hi + 2), L = 150, R = 60;
             var frac = function (v) { return Math.max(0, Math.min(v, span)) / span; };
             var x = function (v) { return "calc(" + L + "px + (100% - " + (L + R) + "px) * " + frac(v).toFixed(4) + ")"; };
-            var marks = [[you, "YOU · " + tab.rows.Cur[0], "#ffd84a"],
-                         [lo, "FULL · " + tab.rows.Min[0], "#9c9"],
-                         [hi, "MAX · " + tab.rows.Max[0], "#9c9"]];
-            o += '<div style="position:relative;height:40px;margin-top:4px">';
+            // marks at the same skill are drawn as one ("YOU, FULL · 0.0"),
+            // so labels and values never print over each other
+            var marks = [];
+            [[you, "YOU", tab.rows.Cur, "#ffd84a"], [lo, "FULL", tab.rows.Min, "#9c9"],
+             [hi, "MAX", tab.rows.Max, "#9c9"]].forEach(function (k, i) {
+                var same = marks.filter(function (m) { return Math.abs(m.v - k[0]) < 0.05; })[0];
+                if (same) { same.name += ", " + k[1]; return; }
+                marks.push({ v: k[0], name: k[1], vals: k[2], col: k[3], you: i === 0 });
+            });
+            o += '<div class="sdc-is-mk" style="position:relative;height:40px;margin-top:4px">';
             marks.forEach(function (k, i) {
-                o += '<span style="position:absolute;left:' + x(k[0]) + ';top:0;font-size:12px;'
-                    + 'letter-spacing:0.06em;white-space:nowrap;color:' + k[2]
-                    + ';transform:translateX(' + (i === 0 ? '0' : '-50%') + ')">' + k[1] + '</span>';
+                o += '<span data-k="' + i + '" style="position:absolute;left:' + x(k.v) + ';top:0;font-size:12px;'
+                    + 'letter-spacing:0.06em;white-space:nowrap;color:' + k.col
+                    + ';transform:translateX(' + (k.you ? '0' : '-50%') + ')">'
+                    + k.name + " · " + esc(k.vals[0]) + '</span>';
             });
             o += '<div style="position:absolute;left:' + L + 'px;top:24px;right:' + R + 'px;height:4px;background:#333"></div>'
                 + '<div style="position:absolute;left:' + x(lo) + ';top:24px;width:calc((100% - ' + (L + R)
                 + 'px) * ' + (frac(hi) - frac(lo)).toFixed(4) + ');height:4px;background:#5a7a3a"></div>';
             marks.forEach(function (k) {
-                o += '<div style="position:absolute;left:calc(' + x(k[0]) + ' - 1px);top:19px;width:3px;'
-                    + 'height:14px;background:' + k[2] + '"></div>';
+                o += '<div style="position:absolute;left:calc(' + x(k.v) + ' - 1px);top:19px;width:3px;'
+                    + 'height:14px;background:' + k.col + '"></div>';
             });
             o += '</div>';
             tab.head.slice(1).forEach(function (h, i) {
-                var v = [tab.rows.Cur[i + 1], tab.rows.Min[i + 1], tab.rows.Max[i + 1]];
-                o += '<div style="position:relative;height:24px"><span style="position:absolute;left:0;color:'
+                o += '<div class="sdc-is-mk" style="position:relative;height:24px"><span style="position:absolute;left:0;color:'
                     + C.lab + '">' + esc(TAL_NAMES[h] || h) + '</span>';
-                v.forEach(function (val, k) {
-                    var col = k === 0 ? (/^-/.test(val) ? "#ff8a7a" : C.val) : "#cfe8c0";
-                    o += '<span style="position:absolute;left:' + x(marks[k][0]) + ';transform:translateX('
-                        + (k === 0 ? '0' : '-50%') + ');white-space:nowrap;color:' + col
-                        + (k === 0 ? ';font-weight:bold' : '') + '">' + esc(val || "") + '</span>';
+                marks.forEach(function (k, j) {
+                    var val = k.vals[i + 1] || "";
+                    var col = k.you ? (/^-/.test(val) ? "#ff8a7a" : C.val) : "#cfe8c0";
+                    o += '<span data-k="' + j + '" style="position:absolute;left:' + x(k.v) + ';transform:translateX('
+                        + (k.you ? '0' : '-50%') + ');white-space:nowrap;color:' + col
+                        + (k.you ? ';font-weight:bold' : '') + '">' + esc(val) + '</span>';
                 });
                 o += '</div>';
             });
@@ -657,22 +660,7 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
         notes = notes.concat(info.notes || []);
         if (notes.length)
             o += '<div style="margin-top:10px;color:#aaa">' + esc(notes.join("  ")) + '</div>';
-        o += '<div class="sdc-is-more" style="margin-top:12px;color:' + C.dim
-            + ';cursor:pointer">▸ More  ' + sp("#888", "(M)") + '   '
-            + sp(C.dim, "the game's full text" + (info.found ? ", where found" : ""))
-            + '</div><div class="sdc-is-moretext" style="display:none;margin-top:6px;'
-            + 'white-space:pre-wrap;color:#aaa;font-size:14px">' + esc(info.more) + '</div>';
-        if (info.lore)
-        {
-            o += '<div class="sdc-is-lore" style="margin-top:6px;color:#5c5c5c;'
-                + 'font-style:italic;white-space:nowrap;overflow:hidden;'
-                + 'text-overflow:ellipsis;cursor:pointer">'
-                + esc(info.lore.split("\n")[0]) + ' '
-                + sp("#777", "(L) read", "font-style:normal") + '</div>'
-                + '<div class="sdc-is-loretext" style="display:none;margin-top:6px;'
-                + 'white-space:pre-wrap;color:#8a8a8a;font-style:italic;font-size:14px">'
-                + esc(info.lore) + '</div>';
-        }
+        o += footer(info);
         return '<div class="sdc-itemsheet" style="padding:2px 4px 4px;font-size:15px;'
             + 'line-height:1.45">' + o + '</div>';
     }
@@ -831,6 +819,7 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
         }
         var keep = active && active.pop === pop ? active.keep : box.innerHTML;
         box.innerHTML = html;
+        space_marks(box);
         var late = pop.sdc_is_t0 ? kit_now() - pop.sdc_is_t0 : 0;
         if (active && active.pop === pop) report("put back on popup " + gen_of(pop));
         else report("shown on popup " + gen_of(pop) + " " + q(title_of(pop)) + ", "
@@ -843,10 +832,48 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
             clear_reason(pop);
         active = { pop: pop, box: box, keep: keep, d: d, text: original, spell: false };
         $(box).off("click.sdcis")
-              .on("click.sdcis", ".sdc-is-more", function () { toggle("more"); })
-              .on("click.sdcis", ".sdc-is-lore", function () { toggle("lore"); });
+              .on("click.sdcis", ".sdc-is-more", function () { toggle("more"); });
         return true;
     }
+
+    // skill-bar marks close together (not at the same skill): measure what
+    // was drawn. A label that would touch the one to its left goes up a line,
+    // still over its mark; a value that would touch moves right just enough.
+    function space_marks(box)
+    {
+        var rows = box.querySelectorAll(".sdc-is-mk");
+        if (!rows.length) return;
+        var i, r, spans = box.querySelectorAll(".sdc-is-mk span[data-k]");
+        for (i = 0; i < spans.length; i++) { spans[i].style.marginLeft = ""; spans[i].style.top = ""; }
+        rows[0].style.marginTop = "";
+        var by_left = function (row) {
+            return Array.prototype.slice.call(row.querySelectorAll("span[data-k]"))
+                .filter(function (e) { return e.textContent; })
+                .map(function (e) { var b = e.getBoundingClientRect(); return { e: e, l: b.left, r: b.right }; })
+                .sort(function (x, y) { return x.l - y.l; });
+        };
+        // labels: up to two lines
+        var ends = [-1e9, -1e9], up = false;
+        by_left(rows[0]).forEach(function (k) {
+            var line = k.l >= ends[0] + 10 ? 0 : 1;
+            if (line === 1) { k.e.style.top = "-18px"; up = true; }
+            ends[line] = k.r;
+        });
+        if (up) rows[0].style.marginTop = "22px";
+        // values: shift right
+        for (r = 1; r < rows.length; r++)
+        {
+            var end = -1e9;
+            by_left(rows[r]).forEach(function (k) {
+                var d = Math.max(0, end + 10 - k.l);
+                if (d) k.e.style.marginLeft = Math.ceil(d) + "px";
+                end = k.r + d;
+            });
+        }
+    }
+    window.addEventListener("resize", function () {
+        if (active && document.body.contains(active.pop)) space_marks(active.box);
+    });
 
     function toggle(which)
     {
@@ -923,13 +950,13 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
     }
     watch();
 
-    // M / L inside a sheet: toggle More and the quote (the game ignores them)
+    // M inside a sheet: toggle More (the game ignores it)
     document.addEventListener("keydown", function (ev) {
         if (!active || !document.body.contains(active.pop)
             || ev.altKey || ev.ctrlKey || ev.metaKey) return;
         var k = (ev.key || "").toLowerCase();
         if (k === "!") active.spell = true;
-        if ((k === "m" && toggle("more")) || (k === "l" && toggle("lore")))
+        if (k === "m" && toggle("more"))
         {
             ev.preventDefault();
             ev.stopImmediatePropagation();

@@ -83,8 +83,8 @@
   Damage, Swing time, Fastest, Accuracy and Skill (weapons) or AC, EV, SH,
   Encumbrance, Resist and Stealth (armour), each next to what you have now
   with the difference marked (green ▲ better, red ▼ worse); properties
-  gained (+) and lost (−); the game's full text under More (M) and the quote
-  under L. Option: Interface > "Stat sheet for weapons and armour".
+  gained (+) and lost (−); the game's quote in full at the end, then the
+  game's full text under More (M). Option: Interface > "Stat sheet for weapons and armour".
 - Reading a scroll that affects the map shows what it did: the area it
   covered, faint marks on the monsters it affected (dotted grey on those it
   didn't) and a count ("Scroll of fear · 5 scared, 1 unaffected"). Option:
