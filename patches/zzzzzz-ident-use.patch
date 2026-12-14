@@ -1,0 +1,112 @@
+diff --git a/crawl-ref/source/item-name.cc b/crawl-ref/source/item-name.cc
+index c61a336..c51f452 100644
+--- a/crawl-ref/source/item-name.cc
++++ b/crawl-ref/source/item-name.cc
+@@ -2093,6 +2093,12 @@ void check_if_everything_is_identified()
+ // identify_item, item-prop.cc): the card then names it with its own plus
+ // ("+6 ring of intelligence"), not a blank +0 stand-in of the type.
+ const item_def* sdc_ident_src = nullptr;
++// SDC: non-zero while the player is drinking, reading or putting on the item
++// being identified (set by those callers); the banner then shows the log
++// lines that followed as the item's effect. Picked up, seen, or worked out
++// by elimination: no effect lines (they would be unrelated, e.g. "There is
++// an open door here.").
++int sdc_ident_by_use = 0;
+ #endif
+ 
+ bool identify_item_type(object_class_type basetype, int subtype)
+@@ -2159,6 +2165,7 @@ bool identify_item_type(object_class_type basetype, int subtype)
+                                        : basetype == OBJ_JEWELLERY ? "jewellery"
+                                        : "item");
+         tiles.json_write_string("desc", desc);
++        tiles.json_write_bool("use", sdc_ident_by_use > 0);
+         tiles.json_close_object();
+         tiles.finish_message();
+     }
+diff --git a/crawl-ref/source/item-use.cc b/crawl-ref/source/item-use.cc
+index 4d0d544..cb1d9fe 100644
+--- a/crawl-ref/source/item-use.cc
++++ b/crawl-ref/source/item-use.cc
+@@ -3344,7 +3344,14 @@ bool read(item_def* scroll, dist *target)
+ 
+         // included in default force_more_message
+         // Identify it early in case the player checks the '\' screen.
++#ifdef USE_TILE_WEB
++        extern int sdc_ident_by_use;
++        ++sdc_ident_by_use;
++#endif
+         identify_item(*scroll);
++#ifdef USE_TILE_WEB
++        --sdc_ident_by_use;
++#endif
+ 
+         if (feat_eliminates_items(env.grid(you.pos())))
+         {
+@@ -3468,7 +3475,14 @@ bool read(item_def* scroll, dist *target)
+             mpr("It is a scroll of identify.");
+             // included in default force_more_message (to show it before menu)
+             // Do this here so it doesn't turn up in the ID menu.
++#ifdef USE_TILE_WEB
++            extern int sdc_ident_by_use;
++            ++sdc_ident_by_use;
++#endif
+             identify_item(*scroll);
++#ifdef USE_TILE_WEB
++            --sdc_ident_by_use;
++#endif
+ 
+             result = _run_read_scroll_uncancel(UNC_IDENTIFY, *scroll);
+         }
+@@ -3568,7 +3582,14 @@ void handle_post_scroll_effects(item_def* scroll, spret read_result,
+     if (read_result != spret::abort)
+         you.turn_is_over = true;
+ 
++#ifdef USE_TILE_WEB
++    extern int sdc_ident_by_use;
++    ++sdc_ident_by_use;
++#endif
+     identify_item(*scroll);
++#ifdef USE_TILE_WEB
++    --sdc_ident_by_use;
++#endif
+ 
+     string scroll_name = scroll->name(DESC_QUALNAME);
+     const bool is_loud = you.has_mutation(MUT_BOOMING_VOICE) && nearby_mons;
+diff --git a/crawl-ref/source/player-equip.cc b/crawl-ref/source/player-equip.cc
+index 1cc1a77..b26e134 100644
+--- a/crawl-ref/source/player-equip.cc
++++ b/crawl-ref/source/player-equip.cc
+@@ -1682,7 +1682,14 @@ void equip_effect(int item_slot, bool unmeld, bool msg)
+ 
+     const interrupt_block block_unmeld_interrupts(unmeld);
+ 
++#ifdef USE_TILE_WEB
++    extern int sdc_ident_by_use;
++    ++sdc_ident_by_use;
++#endif
+     identify_item(item);
++#ifdef USE_TILE_WEB
++    --sdc_ident_by_use;
++#endif
+ 
+     if (is_artefact(item))
+         equip_artefact_effect(item, &msg, unmeld);
+diff --git a/crawl-ref/source/potion.cc b/crawl-ref/source/potion.cc
+index eb14499..68c2785 100644
+--- a/crawl-ref/source/potion.cc
++++ b/crawl-ref/source/potion.cc
+@@ -1119,7 +1119,14 @@ bool quaff_potion(item_def &potion, bool force)
+ 
+     if (!was_known)
+     {
++#ifdef USE_TILE_WEB
++        extern int sdc_ident_by_use;
++        ++sdc_ident_by_use;
++#endif
+         identify_item(potion);
++#ifdef USE_TILE_WEB
++        --sdc_ident_by_use;
++#endif
+         mprf("It was %s.", article_a(potion.name(DESC_QUALNAME)).c_str());
+     }
+ 

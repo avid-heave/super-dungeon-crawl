@@ -562,6 +562,10 @@ stops the build; `SDC_ALLOW_PATCH_FAIL=1` builds without it instead.
   failure chance, range and power; again with `on: false` when aiming ends)
   and `sdc_aim` (the target square as it moves), for the page's spell
   banner (`spellplate.js`).
+- `zzzzzz-ident-use.patch` (`item-name.cc`, `potion.cc`, `item-use.cc`,
+  `player-equip.cc`): `sdc_ident` carries `use`, true when the item was
+  identified by drinking, reading or putting it on; the "Identified" banner
+  only treats the log lines around it as the item's effect then.
 
 To revert them, `git checkout` those files in `$SDC_BUILD/crawl` and rebuild.
 

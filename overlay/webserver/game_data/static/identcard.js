@@ -78,6 +78,10 @@ function ($, api, kit, comm) {
         // moves to another inventory letter (session 07: it showed up as
         // the banner's effect line)
         if (/^\(?[a-zA-Z] (-|->) /.test(s)) return true;
+        // the surroundings, not the item (session 08: "There is an open door
+        // here." under a staff picked up)
+        if (/^(there (is|are) .* here|you see here|things that are here|items here|there are \d+ items here|you now have \d+ gold|you have \d+ gold)/i.test(s)
+            || /\b(comes?|come) into view\b/i.test(s)) return true;
         // names in either number: "potions of curing" for "potion of curing"
         function sing(x) {
             return String(x || "").toLowerCase()
@@ -96,14 +100,20 @@ function ($, api, kit, comm) {
         pending = null;
         if (!p || !api.get("ident_card")) return;
         var t0 = p.t - 700, t1 = now();
-        var fx = lines.filter(function (l) {
+        // the game says whether the item was used (drunk, read, put on):
+        // only then are the lines around it its effect. Picked up, seen or
+        // worked out by elimination: no effect line (games without the
+        // "use" field: as before)
+        var told = p.ids.some(function (d) { return d.use !== undefined; });
+        var used = p.ids.some(function (d) { return d.use === true; });
+        var fx = told && !used ? [] : lines.filter(function (l) {
             return l.t >= t0 && l.t <= t1 && !noise(l.s, p.ids);
         }).map(function (l) { return l.s; });
         // the same sentence twice (stock repeats) once
         fx = fx.filter(function (s, i) { return fx.indexOf(s) === i; }).slice(0, 3);
-        var st = lights.filter(function (l) { return l.t >= t0 && l.t <= t1; })
-                       .map(function (l) { return l.light; });
-        render(p.ids, fx, st);
+        var st = told && !used ? [] : lights.filter(function (l) {
+            return l.t >= t0 && l.t <= t1; }).map(function (l) { return l.light; });
+        render(p.ids, fx, st, told && !used);
     }
 
     function view_box()
@@ -125,7 +135,7 @@ function ($, api, kit, comm) {
                  key: cap(m[3]) };
     }
 
-    function render(ids, fx, st)
+    function render(ids, fx, st, not_used)
     {
         close_card();
         var d = ids[0];
@@ -161,9 +171,13 @@ function ($, api, kit, comm) {
             // (owner's call); a status only shows here when no line came
             var line = fx[0] || (st.length ? "Now: " + st.map(function (x) {
                 return kit.strip(x); }).join(", ") : "");
+            // not used: what the item is, dimmed, instead of an effect
+            var what = !line && not_used && d.desc ? d.desc : "";
             html = '<div class="sdc-ic-kind">' + esc(nm.kind || "Identified")
                 + '</div><div class="sdc-ic-key">' + esc(nm.key) + '</div>'
                 + (line ? '<div class="sdc-ic-fx">' + esc(line) + '</div>' : "")
+                + (what ? '<div class="sdc-ic-fx" style="opacity:0.6;font-style:italic">'
+                          + esc(what) + '</div>' : "")
                 + also + more.replace('<div class="sdc-ic-foot">',
                                                was + '<div class="sdc-ic-foot">');
         }

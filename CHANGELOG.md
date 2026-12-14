@@ -122,6 +122,12 @@
   folder: when the game sent item data and description popups, and what the
   page did with each (for tracking down a sheet that showed only some of
   the time on a Mac).
+- The "Identified" banner only shows an effect line when you used the item
+  (drank, read or put it on). An item identified by picking it up, seeing
+  it or by elimination shows what it is instead (its description's first
+  sentence), so unrelated log lines ("There is an open door here.") no
+  longer appear under its name. Lines about your surroundings are also
+  left out after using an item.
 
 ### Changed
 - Attack lines show only while a busy turn replays (Effects > "Attack
