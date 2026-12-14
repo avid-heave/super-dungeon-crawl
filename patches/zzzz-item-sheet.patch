@@ -2,7 +2,7 @@ diff --git a/crawl-ref/source/describe.cc b/crawl-ref/source/describe.cc
 index db4e8f6..bad7443 100644
 --- a/crawl-ref/source/describe.cc
 +++ b/crawl-ref/source/describe.cc
-@@ -4338,6 +4338,135 @@ void target_item(item_def &item)
+@@ -4338,6 +4338,138 @@ void target_item(item_def &item)
   *  @return an action to perform (if any was available or selected)
   *
   */
@@ -94,6 +94,9 @@ index db4e8f6..bad7443 100644
 +    const bool equipped = item_is_equipped(item);
 +    tiles.json_open_object();
 +    tiles.json_write_string("msg", "sdc_item");
++    // the number the description popup will get (its data-generation-id on
++    // the page), so the page pairs data and popup exactly
++    tiles.json_write_int("gen", ui::layout_generation_id());
 +    tiles.json_write_string("kind", weapon ? "weapon"
 +                                    : is_shield(item) ? "shield" : "armour");
 +    tiles.json_write_bool("equipped", equipped);
@@ -138,7 +141,7 @@ index db4e8f6..bad7443 100644
  command_type describe_item_popup(const item_def &item,
                                   function<void (string&)> fixup_desc,
                                   bool do_actions)
-@@ -4496,6 +4625,7 @@ command_type describe_item_popup(const item_def &item,
+@@ -4496,6 +4628,7 @@ command_type describe_item_popup(const item_def &item,
      });
  
  #ifdef USE_TILE_WEB

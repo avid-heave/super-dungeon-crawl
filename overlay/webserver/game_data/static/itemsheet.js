@@ -32,6 +32,13 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
     var diag = [];            // what happened, for window.sdc_itemsheet_diag()
     var n_msgs = 0;           // sdc_item messages since the page loaded
     function note(t) { diag.push(Math.round(kit_now()) + " " + t); diag = diag.slice(-40); }
+    // also into sdc-page.log in the saves folder (the Mac app's server
+    // writes it; other servers pass it to crawl, which ignores it)
+    function report(t)
+    {
+        note(t);
+        try { comm.send_message("sdc_log", { text: "sheet: " + t }); } catch (e) {}
+    }
     var C = { lab: "#8f8f8f", val: "#f0f0f0", dim: "#6c6c6c", head: "#d9b45a",
               good: "#78e07a", bad: "#ff8a7a", same: "#9a9a9a", warn: "#ff6a5a" };
 
@@ -361,14 +368,24 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
         return h ? h.textContent.toLowerCase() : "";
     }
 
-    // the message for this popup: the newest whose item name is in the
-    // popup's title ("c - a +0 dagger."); never another item's
+    // the game's number for a popup (ui.js puts it on the wrapper)
+    function gen_of(pop) { return +pop.getAttribute("data-generation-id") || 0; }
+
+    // the message for this popup: the one stamped with its number; from a
+    // game without the stamp, the newest whose item name is in the popup's
+    // title ("c - a +0 dagger."); never another item's
     function data_for(pop)
     {
-        var title = title_of(pop), now = kit_now();
+        var title = title_of(pop), now = kit_now(), gen = gen_of(pop);
         msgs = msgs.filter(function (m) { return now - m.t < 60000; });
         for (var i = msgs.length - 1; i >= 0; i--)
         {
+            if (msgs[i].d.gen === undefined || !gen) continue;
+            if (msgs[i].d.gen === gen) return msgs[i].d;
+        }
+        for (var i = msgs.length - 1; i >= 0; i--)
+        {
+            if (msgs[i].d.gen !== undefined && gen) continue;
             var n = plain(msgs[i].d.this && msgs[i].d.this.name).toLowerCase();
             if (n && title.indexOf(n) >= 0) return msgs[i].d;
         }
@@ -412,7 +429,13 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
     // why there is no sheet, after the retries
     function give_up_reason(pop)
     {
-        var title = title_of(pop), t0 = pop.sdc_is_t0, now = kit_now();
+        var title = title_of(pop), t0 = pop.sdc_is_t0, now = kit_now(), gen = gen_of(pop);
+        function who(m)
+        {
+            return (m.d.gen !== undefined ? "popup " + m.d.gen + ", " : "")
+                + q(plain(m.d.this && m.d.this.name));
+        }
+        var me = (gen ? "popup " + gen + ", " : "") + q(title);
         if (pop.sdc_is_fail === "no body")
             return "couldn't find the popup's text (page layout changed?)";
         if (pop.sdc_is_fail === "empty body")
@@ -422,13 +445,10 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
                 + " (the game side of the fork may be missing)";
         var near = msgs.filter(function (m) { return Math.abs(m.t - t0) < 3000; });
         if (near.length)
-            return "data came, but for a different item: "
-                + q(plain(near[near.length - 1].d.this && near[near.length - 1].d.this.name))
-                + "; this is " + q(title);
+            return "data came, but for " + who(near[near.length - 1]) + "; this is " + me;
         var m = msgs[msgs.length - 1];
-        return "the game sent no data for this item (" + n_msgs + " since the page loaded"
-            + (m ? "; the last, " + secs(now - m.t) + " ago, was for "
-                   + q(plain(m.d.this && m.d.this.name)) : "") + ")";
+        return "the game sent no data for " + me + " (" + n_msgs + " since the page loaded"
+            + (m ? "; the last, " + secs(now - m.t) + " ago, was for " + who(m) : "") + ")";
     }
 
     function apply(pop)
@@ -450,7 +470,7 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
         try { html = build(d, parse_text(original)); }
         catch (err)
         {
-            note("build failed: " + err);
+            report("build failed on popup " + gen_of(pop) + ": " + err);
             api.warn("item sheet", err);
             set_reason(pop, box, "couldn't build the sheet for " + q(title_of(pop)) + ": "
                        + String(err && err.message || err).slice(0, 100));
@@ -459,8 +479,9 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
         var keep = active && active.pop === pop ? active.keep : box.innerHTML;
         box.innerHTML = html;
         var late = pop.sdc_is_t0 ? kit_now() - pop.sdc_is_t0 : 0;
-        if (active && active.pop === pop) note("re-applied " + title_of(pop));
-        else note("applied " + title_of(pop) + " after " + secs(late));
+        if (active && active.pop === pop) report("put back on popup " + gen_of(pop));
+        else report("shown on popup " + gen_of(pop) + " " + q(title_of(pop)) + ", "
+                    + secs(late) + " after it opened");
         // late data is the likeliest cause of the plain text on the Mac:
         // say so when it happens, even though the sheet made it
         if (!(active && active.pop === pop) && late > 400)
@@ -509,13 +530,19 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
             {
                 var box = content_el(target);
                 var txt = box ? text_of(box) : "";
-                if (target.sdc_is_fail || is_gear_text(txt))
-                    set_reason(target, box || target, give_up_reason(target));
+                if ((target.sdc_is_fail || is_gear_text(txt)) && !target.sdc_is_told)
+                {
+                    target.sdc_is_told = true;
+                    var why = give_up_reason(target);
+                    report("NOT shown on popup " + gen_of(target) + " " + q(title_of(target))
+                           + ": " + why);
+                    set_reason(target, box || target, why);
+                }
             }
         }
         catch (err)
         {
-            note("scan failed: " + err);
+            report("page error while checking: " + err);
             if (target)
                 set_reason(target, content_el(target) || target,
                            "page error while checking: " + String(err && err.message || err).slice(0, 100));
@@ -527,7 +554,7 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
         msgs.push({ d: d, t: kit_now() });
         n_msgs++;
         msgs = msgs.slice(-8);
-        note("data for " + (d.this && d.this.name));
+        report("got data for popup " + d.gen + " " + q(plain(d.this && d.this.name)));
         window.setTimeout(scan, 0);
     }
 

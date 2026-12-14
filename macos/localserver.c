@@ -469,6 +469,44 @@ static void dlog(sdc_server *s, const char *fmt, ...)
     fputc('\n', stderr);
 }
 
+/* sdc-page.log in the saves folder: when the game sends item data and
+ * description popups, and what the page did with them (its "sdc_log"
+ * messages). For finding why the stat sheet sometimes doesn't show on a
+ * Mac (session 08). Kept small: moved to .old past 512 KB. */
+static pthread_mutex_t plog_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static void plog(sdc_server *s, const char *who, const char *fmt, ...)
+{
+    if (!s->work_dir)
+        return;
+    pthread_mutex_lock(&plog_lock);
+    char path[4096], old[4200];
+    snprintf(path, sizeof(path), "%s/sdc-page.log", s->work_dir);
+    struct stat st;
+    if (stat(path, &st) == 0 && st.st_size > 512 * 1024)
+    {
+        snprintf(old, sizeof(old), "%s.old", path);
+        rename(path, old);
+    }
+    FILE *f = fopen(path, "a");
+    if (f)
+    {
+        struct timeval tv;
+        gettimeofday(&tv, NULL);
+        struct tm tm;
+        localtime_r(&tv.tv_sec, &tm);
+        fprintf(f, "%02d:%02d:%02d.%03d %s ", tm.tm_hour, tm.tm_min, tm.tm_sec,
+                (int)(tv.tv_usec / 1000), who);
+        va_list ap;
+        va_start(ap, fmt);
+        vfprintf(f, fmt, ap);
+        va_end(ap);
+        fputc('\n', f);
+        fclose(f);
+    }
+    pthread_mutex_unlock(&plog_lock);
+}
+
 static char *xstrdup(const char *s)
 {
     char *d = strdup(s ? s : "");
@@ -1192,7 +1230,30 @@ static void *pump_thread(void *arg)
         if (line[0] == '*')
             special(s, line + 1);
         else if (*j_ws(line))
+        {
+            /* the stat sheet's two messages (see plog) */
+            if (!strncmp(j_ws(line), "{\"msg\":\"sdc_item\"", 17))
+            {
+                const char *g = j_find(line, "gen");
+                plog(s, "game", "item data, popup %ld", g ? strtol(g, NULL, 10) : -1L);
+            }
+            else if (strstr(line, "\"describe-item\""))
+            {
+                /* crawl writes "msg" last in a ui-push */
+                sb ty = {0}, mt = {0};
+                if (j_get_string(line, "msg", &mt) && mt.p && !strcmp(mt.p, "ui-push")
+                    && j_get_string(line, "type", &ty) && ty.p
+                    && !strcmp(ty.p, "describe-item"))
+                {
+                    const char *g = j_find(line, "generation_id");
+                    plog(s, "game", "description popup %ld",
+                         g ? strtol(g, NULL, 10) : -1L);
+                }
+                sb_free(&ty);
+                sb_free(&mt);
+            }
             send_text(s, line);
+        }
     }
     free(line);
     if (f) fclose(f); else close(j->out);
@@ -1412,6 +1473,13 @@ static void client_message(sdc_server *s, const char *text)
         to_host(s, line.p, line.len);
         sb_free(&line);
         sb_free(&data);
+    }
+    else if (!strcmp(t, "sdc_log"))
+    {
+        sb txt = {0};
+        if (j_get_string(p, "text", &txt) && txt.p)
+            plog(s, "page", "%s", txt.p);
+        sb_free(&txt);
     }
     else if (!strcmp(t, "pong") || !strcmp(t, "login") || !strcmp(t, "token_login")
              || !strcmp(t, "set_login_cookie") || !strcmp(t, "forget_login_cookie")

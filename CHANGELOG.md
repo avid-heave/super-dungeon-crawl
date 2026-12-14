@@ -115,6 +115,13 @@
   off.
 - Picking up gold and an item at once no longer hides "+N gold" under the
   item's name: the two popups stack.
+- The weapon and armour stat sheet is paired with its popup by the game's
+  own popup number, retries if the popup opens first, and comes back if the
+  plain text is put back. If it still can't show, a grey line under the
+  item's name says why. The Mac app writes `sdc-page.log` in the saves
+  folder: when the game sent item data and description popups, and what the
+  page did with each (for tracking down a sheet that showed only some of
+  the time on a Mac).
 
 ### Changed
 - Attack lines show only while a busy turn replays (Effects > "Attack

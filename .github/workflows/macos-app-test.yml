@@ -203,6 +203,46 @@ jobs:
             echo "::warning::System Events keystrokes refused: Option shortcuts not tested"
           fi
 
+          echo "--- stat sheet: open item descriptions again and again (session 08)"
+          # On the owner's Mac the weapon/armour stat sheet showed at random.
+          # Open items a, b and c many times, at three speeds, through the
+          # inventory, then print sdc-page.log: the game's "item data" and
+          # "description popup" lines and the page's result for each. An
+          # investigation: warns, never fails the job.
+          if osascript -e 'tell application "System Events" to key code 53'; then
+            k() { osascript -e "tell application \"System Events\" to keystroke \"$1\""; }
+            esc() { osascript -e 'tell application "System Events" to key code 53'; }
+            esc; sleep 0.5; esc; sleep 0.5
+            n=0
+            for pace in 0.25 0.8 2.0; do
+              for round in 1 2 3 4; do
+                for it in a b c; do
+                  k i; sleep 0.6; k "$it"; sleep "$pace"
+                  n=$((n + 1))
+                  if [ "$round" = 1 ] && [ "$pace" = 0.8 ]; then
+                    sleep 0.8; screencapture -x "$RUNNER_TEMP/shots/6-describe-$it.png" || true
+                  fi
+                  sleep 0.6; esc; sleep 0.3; esc; sleep 0.3
+                done
+              done
+            done
+            sleep 2
+            plog="$data/crawl/sdc-page.log"
+            echo "opened $n descriptions; $plog:"
+            cat "$plog" 2>/dev/null || echo "(no sdc-page.log)"
+            shown="$(grep -c 'sheet: shown on' "$plog" 2>/dev/null || true)"
+            missed="$(grep -c 'sheet: NOT shown' "$plog" 2>/dev/null || true)"
+            late="$(grep -E 'sheet: shown on.*, [0-9.]+ s after' "$plog" 2>/dev/null | grep -vc ', 0 s after' || true)"
+            pops="$(grep -c 'game description popup' "$plog" 2>/dev/null || true)"
+            data_n="$(grep -c 'game item data' "$plog" 2>/dev/null || true)"
+            echo "SHEET RESULT: descriptions $pops, with item data $data_n, shown $shown (late $late), not shown $missed"
+            if [ "${missed:-0}" != 0 ] || [ "${shown:-0}" -lt "${data_n:-0}" ]; then
+              echo "::warning::stat sheet missing: item data $data_n, shown $shown, not shown $missed"
+            fi
+          else
+            echo "::warning::System Events keystrokes refused: stat sheet not tested"
+          fi
+
           echo "--- the page's process crashes: the app reloads it, the game goes on"
           pkill -9 -f com.apple.WebKit.WebContent || echo "::warning::no WebContent process found"
           sleep 12
