@@ -443,10 +443,11 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
         if (!n_msgs)
             return "no stat-sheet data has come from the game since the page loaded"
                 + " (the game side of the fork may be missing)";
-        var near = msgs.filter(function (m) { return Math.abs(m.t - t0) < 3000; });
+        var real = msgs.filter(function (m) { return m.d.kind !== "none"; });
+        var near = real.filter(function (m) { return Math.abs(m.t - t0) < 3000; });
         if (near.length)
             return "data came, but for " + who(near[near.length - 1]) + "; this is " + me;
-        var m = msgs[msgs.length - 1];
+        var m = real[real.length - 1];
         return "the game sent no data for " + me + " (" + n_msgs + " since the page loaded"
             + (m ? "; the last, " + secs(now - m.t) + " ago, was for " + who(m) : "") + ")";
     }
@@ -460,6 +461,8 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
         if (active && active.pop === pop && active.spell) return true;
         var d = active && active.pop === pop ? active.d : data_for(pop);
         if (!d) { note("no data for " + title_of(pop)); return false; }
+        // the game's note that this kind of item has no sheet
+        if (d.kind === "none") { clear_reason(pop); return true; }
         var original = active && active.pop === pop ? active.text : text_of(box);
         if (!/\S/.test(original))
         {
@@ -552,9 +555,12 @@ define(["jquery", "./sdc_api", "comm"], function ($, api, comm) {
     function on_item(d)
     {
         msgs.push({ d: d, t: kit_now() });
-        n_msgs++;
+        if (d.kind !== "none") n_msgs++;
         msgs = msgs.slice(-8);
-        report("got data for popup " + d.gen + " " + q(plain(d.this && d.this.name)));
+        if (d.kind === "none")
+            note("no sheet for popup " + d.gen);
+        else
+            report("got data for popup " + d.gen + " " + q(plain(d.this && d.this.name)));
         window.setTimeout(scan, 0);
     }
 

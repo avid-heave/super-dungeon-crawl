@@ -1235,7 +1235,12 @@ static void *pump_thread(void *arg)
             if (!strncmp(j_ws(line), "{\"msg\":\"sdc_item\"", 17))
             {
                 const char *g = j_find(line, "gen");
-                plog(s, "game", "item data, popup %ld", g ? strtol(g, NULL, 10) : -1L);
+                sb kd = {0};
+                j_get_string(line, "kind", &kd);
+                if (!kd.p || strcmp(kd.p, "none"))   /* not for items without a sheet */
+                    plog(s, "game", "item data, popup %ld (%s)",
+                         g ? strtol(g, NULL, 10) : -1L, kd.p ? kd.p : "?");
+                sb_free(&kd);
             }
             else if (strstr(line, "\"describe-item\""))
             {
