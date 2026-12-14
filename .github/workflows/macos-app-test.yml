@@ -55,6 +55,47 @@ jobs:
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "crawl \`$sha\` ($want)" >> "$GITHUB_STEP_SUMMARY"
 
+  dmg-on-intel:
+    # The Apple-silicon disk image built on an Intel Mac (crawl's own
+    # cross-compiling target, crawl-arm64-apple-macos11), because GitHub's
+    # Apple-silicon Macs are often short ("not acquired by Runner of type
+    # hosted", Nov-Dec 2026) while the Intel pool is separate. An Intel Mac
+    # can't run it, so this only checks the bundle; build-and-test plays it.
+    needs: crawl-ref
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    env:
+      SDC_CRAWL_REF: ${{ needs.crawl-ref.outputs.sha }}
+      SDC_MAC_ARCH: arm64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Build (crawl, launcher, app, disk image) for Apple silicon
+        run: bash scripts/build-macos.sh all
+
+      - name: Check the bundle
+        run: |
+          set -o pipefail
+          mnt="$RUNNER_TEMP/dmg"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" dist/super-dungeon-crawl-macos-arm64.dmg
+          app="$mnt/Super Dungeon Crawl.app"
+          for f in "$app/Contents/MacOS"/*; do
+            file "$f"
+            lipo -archs "$f" | grep -qx arm64 || { echo "::error::$f is not arm64 only"; exit 1; }
+          done
+          codesign --verify --strict --deep --verbose=2 "$app"
+          want="$(tr -d ' \n' < macos/VERSION)"
+          got="$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")"
+          [ "$got" = "$want" ] || { echo "::error::build is $got, macos/VERSION says $want"; exit 1; }
+          echo "Apple-silicon disk image built on Intel: $got (not play-tested)" | tee -a "$GITHUB_STEP_SUMMARY"
+          hdiutil detach "$mnt"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: macos-dmg-built-on-intel
+          path: dist/super-dungeon-crawl-macos-arm64.dmg
+          if-no-files-found: error
+
   build-and-test:
     needs: crawl-ref
     # both Apple-silicon images: whichever gets a machine first (arm64 Mac
