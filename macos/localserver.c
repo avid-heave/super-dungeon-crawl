@@ -1801,6 +1801,7 @@ static void go_lobby(sdc_server *s)
     {
         /* like webtiles: leaving the game saves it; the lobby follows once
          * crawl has exited (pump_thread) */
+        dlog(s, "closing crawl's input: the page asked for the lobby");
         if (s->game_in >= 0)
             close(s->game_in);
         s->game_in = -1;
@@ -1907,6 +1908,8 @@ static void client_message(sdc_server *s, const char *text)
 void sdc_server_save_and_stop(sdc_server *s)
 {
     pthread_mutex_lock(&s->gate);
+    if (s->game_in >= 0)
+        dlog(s, "closing crawl's input: the app is quitting");
     if (s->game_in >= 0)
         close(s->game_in);
     s->game_in = -1;

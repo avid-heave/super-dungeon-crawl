@@ -278,14 +278,34 @@ int main(int argc, char **argv)
         if (fds[1].revents & (POLLIN | POLLHUP | POLLERR))
         {
             /* drain the curses output so crawl never blocks on it */
-            if (read(master, ptybuf, sizeof(ptybuf)) <= 0)
+            ssize_t n = read(master, ptybuf, sizeof(ptybuf));
+            if (n < 0 && (errno == EINTR || errno == EAGAIN))
+                ; /* not the end: read again next time */
+            else if (n <= 0)
+            {
                 pty_open = 0; /* EIO once crawl has closed the terminal */
+                fprintf(stderr, "crawlhost: crawl's terminal closed (%s)\n",
+                        n == 0 ? "end" : strerror(errno));
+            }
         }
-        if (fds[0].revents & (POLLIN | POLLHUP))
+        if (fds[0].revents & (POLLERR | POLLNVAL))
+        {
+            /* not readable at all: the same as the app going away */
+            fprintf(stderr, "crawlhost: input unusable (poll %s), hanging up crawl\n",
+                    fds[0].revents & POLLNVAL ? "POLLNVAL" : "POLLERR");
+            stdin_open = 0;
+            kill(child, SIGHUP);
+        }
+        else if (fds[0].revents & (POLLIN | POLLHUP))
         {
             ssize_t n = read(0, line + line_len, RECV_MAX - line_len);
-            if (n <= 0)
+            if (n < 0 && (errno == EINTR || errno == EAGAIN))
+                ; /* interrupted, not closed: read again next time */
+            else if (n <= 0)
             {
+                /* the app closed our input (leaving the game, quitting) */
+                fprintf(stderr, "crawlhost: input closed (%s), hanging up crawl\n",
+                        n == 0 ? "end of input" : strerror(errno));
                 stdin_open = 0;
                 kill(child, SIGHUP); /* crawl saves and exits */
             }
@@ -315,6 +335,9 @@ int main(int argc, char **argv)
             char done[32];
             int code = WIFEXITED(status) ? WEXITSTATUS(status)
                                          : 128 + WTERMSIG(status);
+            if (WIFSIGNALED(status))
+                fprintf(stderr, "crawlhost: crawl ended by signal %d\n",
+                        WTERMSIG(status));
             int len = snprintf(done, sizeof(done), "X %d\n", code);
             write_all(1, done, len);
             unlink(own.sun_path);
