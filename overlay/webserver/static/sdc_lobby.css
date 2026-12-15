@@ -304,13 +304,39 @@ body.sdc-local #lobby_body { display: none; }
 }
 .sdc-bk-row + .sdc-bk-row { border-top: 1px solid #0e2424; }
 #lobby .sdc-bk-point {
-    flex-direction: row;
-    align-items: baseline;
-    gap: 18px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
     min-height: 0;
     padding: 8px 16px;
     font-size: 14px;
 }
+.sdc-bk-line { display: flex; align-items: baseline; gap: 18px; }
+/* a point's note, on its own line under the place column: danger in the
+   same red as the DIED tag, everything else grey */
+.sdc-bk-sub {
+    padding-left: calc(1em + 10px + 9 * 14px + 18px);
+    font-size: 12.5px;
+    line-height: 1.35;
+    color: var(--sdc-muted);
+}
+.sdc-bk-warn { color: #e08a7a; }
+.sdc-bk-info { color: var(--sdc-muted); }
+.sdc-game-backup .sdc-bk-who { color: var(--sdc-text); }
+.sdc-bk-fact { white-space: nowrap; }
+/* pin star: gold when pinned, otherwise only shown on the row you're on */
+.sdc-bk-star {
+    width: 1em;
+    margin-right: -8px;
+    color: var(--sdc-muted);
+    opacity: 0;
+    cursor: pointer;
+}
+.sdc-bk-point:hover .sdc-bk-star, .sdc-bk-point:focus .sdc-bk-star { opacity: 0.6; }
+.sdc-bk-star.sdc-bk-pinned, .sdc-bk-point:hover .sdc-bk-pinned,
+.sdc-bk-point:focus .sdc-bk-pinned { color: var(--sdc-gold); opacity: 1; }
+.sdc-bk-own { color: var(--sdc-text); }
+#lobby .sdc-bk-pin-note { flex: 1; min-width: 0; max-width: 22em; }
 .sdc-bk-time { width: 9em; color: var(--sdc-text); }
 .sdc-bk-place { width: 6em; color: #fff; }
 .sdc-bk-xl { width: 3.5em; color: var(--sdc-text); }

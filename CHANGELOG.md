@@ -8,6 +8,26 @@
   folder, per character. The main menu's Backups section lists each
   character's restore points, also after death, and restores one with a
   click; the save it replaces is kept. App menu: Open Backups Folder.
+  - A trip through floors you've already been on, with no enemies near and
+    health above half, keeps updating one backup ("trip from D:8") instead
+    of adding one per floor. Quitting within 2 minutes of loading, or
+    without taking a turn, makes none.
+  - A backup is set aside before buying from a shop, joining or leaving a
+    god, and drinking a potion of mutation, and kept only if you go through
+    with it ("before buying"; plus "after buying" with what you bought).
+  - Notes under each backup: in red when enemies were near or health was
+    low ("near Sigmund and 2 orc warriors, health 34%, poisoned"), in grey
+    for trips, buying, gods and runes.
+  - A dead character's card shows their level, species, background, what
+    killed them and where, god, runes and time played.
+  - Pinning: click a backup's star or press P, with an optional note;
+    pinned backups are never tidied away. Ctrl+V in the game ("Back up
+    now", also in the game menu) makes a named, pinned backup.
+  - "Quit without saving" in the game menu: back to how the character was
+    when you loaded it.
+  - Tidying keeps the newest 40 backups per character (was 30), plus pinned
+    ones. A save already in the backups isn't kept again as "before
+    restore".
 - A macOS app for Apple silicon Macs (M1 and later):
   `super-dungeon-crawl-macos-arm64.dmg`. Like the Windows exe it runs
   everything on your Mac, in its own window, and saves when you close it.

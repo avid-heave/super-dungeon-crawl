@@ -164,13 +164,15 @@ jobs:
           ln -s "$APP/Contents/MacOS/crawl" "$APP/Contents/MacOS/crawlhost" "$root/bin/"
           ln -s "$APP/Contents/Resources/game/web" "$root/web"
           cp -R "$APP/Contents/Resources/game/crawl" "$root/crawl"
-          SDC_DEBUG=1 "$RUNNER_TEMP/sdc-headless" "$root" 47300 > "$RUNNER_TEMP/headless.url" 2> "$RUNNER_TEMP/headless.log" &
+          # crawl skips the backup when quitting within this many seconds
+          # of loading; short, so the test can make one quickly
+          SDC_BACKUP_IDLE_SECONDS=3 SDC_DEBUG=1 "$RUNNER_TEMP/sdc-headless" "$root" 47300 > "$RUNNER_TEMP/headless.url" 2> "$RUNNER_TEMP/headless.log" &
           pid=$!
           for _ in $(seq 50); do [ -s "$RUNNER_TEMP/headless.url" ] && break; sleep 0.2; done
           url="$(head -1 "$RUNNER_TEMP/headless.url")"
           echo "$url"
           rc=0
-          python3 macos/test_e2e.py "$url" "$root/crawl" || rc=$?
+          python3 macos/test_e2e.py "$url" "$root/crawl" --idle-seconds 3 || rc=$?
           kill -INT "$pid"; wait "$pid" || true
           exit $rc
 
@@ -469,13 +471,13 @@ jobs:
             file "$root/bin/crawl"
             ln -s "$APP/Contents/Resources/game/web" "$root/web"
             cp -R "$APP/Contents/Resources/game/crawl" "$root/crawl"
-            SDC_DEBUG=1 "$root/sdc-headless" "$root" "$port" > "$root/url" 2> "$RUNNER_TEMP/headless-$a.log" &
+            SDC_BACKUP_IDLE_SECONDS=3 SDC_DEBUG=1 "$root/sdc-headless" "$root" "$port" > "$root/url" 2> "$RUNNER_TEMP/headless-$a.log" &
             pid=$!
             for _ in $(seq 50); do [ -s "$root/url" ] && break; sleep 0.2; done
             url="$(head -1 "$root/url")"
             echo "$url"
             rc=0
-            python3 macos/test_e2e.py "$url" "$root/crawl" || rc=$?
+            python3 macos/test_e2e.py "$url" "$root/crawl" --idle-seconds 3 || rc=$?
             kill -INT "$pid"; wait "$pid" || true
             [ "$rc" -eq 0 ] || { echo "::error::the $a half failed the game test"; tail -30 "$RUNNER_TEMP/headless-$a.log"; exit "$rc"; }
             port=$((port + 1))

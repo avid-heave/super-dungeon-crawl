@@ -203,6 +203,19 @@ function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
             $("#sdc_panel").remove();
             return;
         }
+        // Ctrl+V is the fork's "Back up now" (Mac app, session 11). The stock
+        // client leaves Ctrl+V to the browser for pasting, so pass it to
+        // crawl here (keycode 22 = CONTROL('V')), unless typing in a box
+        if (ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.shiftKey
+            && (ev.code === "KeyV" || (ev.key || "").toLowerCase() === "v")
+            && !/^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || ""))
+        {
+            ev.preventDefault();
+            ev.stopImmediatePropagation();
+            try { window.socket.send(JSON.stringify({ msg: "key", keycode: 22 })); }
+            catch (err) { /* not connected */ }
+            return;
+        }
         if (!ev.altKey || ev.ctrlKey || ev.metaKey || !in_game_view()) return;
         var k = alt_letter(ev);
         if (k !== "o" && !hotkeys[k]) return;

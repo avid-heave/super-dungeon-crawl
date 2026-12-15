@@ -1,150 +1,303 @@
+diff --git a/crawl-ref/source/Makefile.obj b/crawl-ref/source/Makefile.obj
+index 7767d2d..1296c9d 100644
+--- a/crawl-ref/source/Makefile.obj
++++ b/crawl-ref/source/Makefile.obj
+@@ -250,6 +250,7 @@ timed-effects.o \
+ transform.o \
+ traps.o \
+ sdc-funhouse.o \
++sdc-backups.o \
+ travel.o \
+ tutorial.o \
+ ui.o \
+diff --git a/crawl-ref/source/ability.cc b/crawl-ref/source/ability.cc
+index 8805602..caba31c 100644
+--- a/crawl-ref/source/ability.cc
++++ b/crawl-ref/source/ability.cc
+@@ -73,6 +73,7 @@
+ #include "religion.h"
+ #include "rltiles/tiledef-icons.h"
+ #include "skills.h"
++#include "sdc-backups.h"
+ #include "species.h"
+ #include "spl-book.h"
+ #include "spl-cast.h"
+@@ -4281,18 +4282,25 @@ static spret _do_ability(const ability_def& abil, bool fail, dist *target,
+         return spret::success;
+ 
+     case ABIL_RENOUNCE_RELIGION:
++    {
++        // SDC: a backup set aside first, kept if you renounce
++        const god_type old_god = you.religion;
++        sdc_backup_hold_begin();
+         if (yesno("Really renounce your faith, foregoing its fabulous benefits?",
+                   false, 'n')
+             && yesno("Are you sure?", false, 'n'))
+         {
+             excommunication(true);
++            sdc_backup_hold_end(true, "before leaving " + god_name(old_god));
+         }
+         else
+         {
++            sdc_backup_hold_end(false, "");
+             canned_msg(MSG_OK);
+             return spret::abort;
+         }
+         break;
++    }
+ 
+     case ABIL_CONVERT_TO_BEOGH:
+         god_pitch(GOD_BEOGH);
+diff --git a/crawl-ref/source/cmd-keys.h b/crawl-ref/source/cmd-keys.h
+index 877dc99..a3649d9 100644
+--- a/crawl-ref/source/cmd-keys.h
++++ b/crawl-ref/source/cmd-keys.h
+@@ -88,6 +88,7 @@
+ {'R', CMD_REMOVE_JEWELLERY},
+ {'S', CMD_SAVE_GAME},
+ {CONTROL('S'), CMD_SAVE_GAME_NOW},
++{CONTROL('V'), CMD_SDC_BACKUP_NOW},
+ {'T', CMD_REMOVE_ARMOUR},
+ {'W', CMD_WEAR_ARMOUR},
+ {'X', CMD_DISPLAY_MAP},
+diff --git a/crawl-ref/source/command-type.h b/crawl-ref/source/command-type.h
+index 1a69240..8dacc1d 100644
+--- a/crawl-ref/source/command-type.h
++++ b/crawl-ref/source/command-type.h
+@@ -165,6 +165,8 @@ enum command_type
+ #ifdef TARGET_OS_MACOSX
+     CMD_REVEAL_OPTIONS,
+ #endif
++    CMD_SDC_BACKUP_NOW,     // SDC: a named, pinned backup (Mac app)
++    CMD_SDC_QUIT_NO_SAVE,   // SDC: back to how the game was loaded (Mac app)
+     CMD_LUA_CONSOLE,
+ 
+     CMD_MAX_NORMAL = CMD_LUA_CONSOLE,
+diff --git a/crawl-ref/source/end.cc b/crawl-ref/source/end.cc
+index 8109dfd..8aef431 100644
+--- a/crawl-ref/source/end.cc
++++ b/crawl-ref/source/end.cc
+@@ -31,6 +31,7 @@
+ #include "prompt.h"
+ #include "religion.h"
+ #include "startup.h"
++#include "sdc-backups.h"
+ #include "state.h"
+ #include "stringutil.h"
+ #include "tag-version.h"
+@@ -308,6 +309,9 @@ NORETURN void end_game(scorefile_entry &se)
+ 
+     identify_inventory();
+ 
++    // SDC: how the game ended, for the Mac app's main menu
++    sdc_backup_game_ended(death_type, se.short_kill_message());
++
+     delete_files();
+ 
+     string fname = morgue_name(you.your_name, se.get_death_time());
 diff --git a/crawl-ref/source/files.cc b/crawl-ref/source/files.cc
-index 2b970b6..cdff4d7 100644
+index 2b970b6..803674a 100644
 --- a/crawl-ref/source/files.cc
 +++ b/crawl-ref/source/files.cc
-@@ -2623,6 +2623,112 @@ static void _save_game_base()
-     _write_tagged_chunk("chr", TAG_CHR);
- }
- 
-+// SDC: automatic save backups (the Mac app sets SDC_BACKUP_DIR to
-+// <saves folder>/Backups). Crawl rewrites its save in place and keeps it
-+// locked, so only crawl knows when it is complete: right after each write,
-+// copy it to Backups/NAME/"YYYY-MM-DD HH-MM PLACE XLn SpBg.cs" (through a
-+// temporary name), with a .json label beside it. Normal games only. A copy
-+// within 60 s of the last one replaces it (a level change saves twice).
-+// sdc_backup_reason says why the save was written ("level", "timer"...).
-+time_t sdc_last_backup_time = 0;
-+const char *sdc_backup_reason = nullptr;
-+
-+static string _sdc_json_str(const string &v)
-+{
-+    string o = "\"";
-+    for (char c : v)
-+    {
-+        if (c == '"' || c == '\\') o += '\\';
-+        if ((unsigned char)c >= 0x20) o += c;
-+    }
-+    return o + "\"";
-+}
-+
-+static bool _sdc_copy_file(const string &from, const string &to)
-+{
-+    FILE *in = fopen(from.c_str(), "rb");
-+    if (!in) return false;
-+    const string tmp = to + ".tmp";
-+    FILE *out = fopen(tmp.c_str(), "wb");
-+    if (!out) { fclose(in); return false; }
-+    char buf[65536];
-+    size_t n;
-+    bool ok = true;
-+    while ((n = fread(buf, 1, sizeof buf, in)) > 0)
-+        if (fwrite(buf, 1, n, out) != n) { ok = false; break; }
-+    if (ferror(in)) ok = false;
-+    fclose(in);
-+    if (fflush(out) != 0) ok = false;
-+    fsync(fileno(out));
-+    if (fclose(out) != 0) ok = false;
-+    if (!ok || rename(tmp.c_str(), to.c_str()) != 0)
-+    {
-+        unlink(tmp.c_str());
-+        return false;
-+    }
-+    return true;
-+}
-+
-+static void _sdc_backup(const char *why)
-+{
-+    const char *dir = getenv("SDC_BACKUP_DIR");
-+    if (!dir || !*dir || crawl_state.type != GAME_TYPE_NORMAL)
-+        return;
-+    // the 10-minute timer restarts even if the copy fails (else a failing
-+    // copy would mean a save every turn)
-+    sdc_last_backup_time = time(nullptr);
-+    const string save = get_savedir_filename(you.your_name);
-+    if (!file_exists(save))
-+        return;
-+    const string chardir = catpath(dir, you.your_name);
-+    mkdir(dir, 0755);
-+    mkdir(chardir.c_str(), 0755);
-+
-+    const time_t now = time(nullptr);
-+    struct tm lt;
-+    localtime_r(&now, &lt);
-+    char stamp[32];
-+    strftime(stamp, sizeof stamp, "%Y-%m-%d %H-%M", &lt);
-+    string place = level_id::current().describe();
-+    for (char &c : place)
-+        if (c == ':' || c == '/') c = '-';
-+    const string base = make_stringf("%s %s XL%d %s%s", stamp, place.c_str(),
-+                                     you.experience_level,
-+                                     species::get_abbrev(you.species),
-+                                     get_job_abbrev(you.char_class));
-+    const string file = catpath(chardir, base + ".cs");
-+
-+    // replace the copy made less than a minute ago
-+    static string last_file;
-+    static time_t last_time = 0;
-+    if (!last_file.empty() && now - last_time < 60 && last_file != file
-+        && last_file.find(chardir) == 0)
-+    {
-+        unlink(last_file.c_str());
-+        unlink((last_file.substr(0, last_file.size() - 3) + ".json").c_str());
-+    }
-+
-+    if (!_sdc_copy_file(save, file))
-+        return;
-+    const string label = make_stringf(
-+        "{\"place\":%s,\"xl\":%d,\"turn\":%d,\"species\":%s,\"job\":%s,"
-+        "\"why\":%s,\"time\":%ld}\n",
-+        _sdc_json_str(level_id::current().describe()).c_str(),
-+        you.experience_level, you.num_turns,
-+        _sdc_json_str(species::name(you.species)).c_str(),
-+        _sdc_json_str(get_job_name(you.char_class)).c_str(),
-+        _sdc_json_str(why).c_str(), (long)now);
-+    const string jf = catpath(chardir, base + ".json");
-+    if (FILE *f = fopen((jf + ".tmp").c_str(), "w"))
-+    {
-+        fputs(label.c_str(), f);
-+        fclose(f);
-+        rename((jf + ".tmp").c_str(), jf.c_str());
-+    }
-+    last_file = file;
-+    last_time = now;
-+}
-+
- // Stack allocated string's go in separate function, so Valgrind doesn't
- // complain.
- static void _save_game_exit()
-@@ -2648,6 +2754,7 @@ static void _save_game_exit()
+@@ -78,6 +78,7 @@
+ #include "place.h"
+ #include "prompt.h"
+ #include "religion.h"
++#include "sdc-backups.h"
+ #include "skills.h"
+ #include "species.h"
+ #include "spl-summoning.h"
+@@ -2648,6 +2649,7 @@ static void _save_game_exit()
  
      delete you.save;
      you.save = 0;
-+    _sdc_backup("exit");
++    sdc_backup_after_exit();
  }
  
  void save_game(bool leave_game, const char *farewellmsg)
-@@ -2692,6 +2799,8 @@ void save_game(bool leave_game, const char *farewellmsg)
+@@ -2692,6 +2694,8 @@ void save_game(bool leave_game, const char *farewellmsg)
          {
              you.save->commit();
              save_game_prefs();
-+            _sdc_backup(sdc_backup_reason ? sdc_backup_reason : "save");
++            sdc_backup_after_save(sdc_backup_reason ? sdc_backup_reason : "save");
 +            sdc_backup_reason = nullptr;
          }
          return;
      }
+diff --git a/crawl-ref/source/god-prayer.cc b/crawl-ref/source/god-prayer.cc
+index af7ef4e..2f47154 100644
+--- a/crawl-ref/source/god-prayer.cc
++++ b/crawl-ref/source/god-prayer.cc
+@@ -23,6 +23,7 @@
+ #include "prompt.h"
+ #include "religion.h"
+ #include "shopping.h"
++#include "sdc-backups.h"
+ #include "state.h"
+ #include "stepdown.h"
+ #include "stringutil.h"
+@@ -209,7 +210,7 @@ static bool _pray_ecumenical_altar()
+  *
+  * @return True if the conversion happened, false otherwise.
+  */
+-void try_god_conversion(god_type god)
++static void _try_god_conversion(god_type god)
+ {
+     ASSERT(god != GOD_NO_GOD);
+ 
+@@ -242,6 +243,23 @@ void try_god_conversion(god_type god)
+     }
+ }
+ 
++// SDC: a backup set aside before the god's offer, kept if you join
++void try_god_conversion(god_type god)
++{
++    const god_type old_god = you.religion;
++    const bool asks = !you.has_mutation(MUT_FORLORN)
++                      && (god == GOD_ECUMENICAL || you_worship(GOD_NO_GOD)
++                          || god != you.religion);
++    if (asks)
++        sdc_backup_hold_begin();
++    _try_god_conversion(god);
++    if (asks)
++    {
++        sdc_backup_hold_end(you.religion != old_god,
++                            "before joining " + god_name(you.religion));
++    }
++}
++
+ int zin_tithe(const item_def& item, int quant, bool converting)
+ {
+     if (item.tithe_state == TS_NO_TITHE)
+diff --git a/crawl-ref/source/item-use.cc b/crawl-ref/source/item-use.cc
+index cb1d9fe..2945d95 100644
+--- a/crawl-ref/source/item-use.cc
++++ b/crawl-ref/source/item-use.cc
+@@ -53,6 +53,7 @@
+ #include "potion.h"
+ #include "prompt.h"
+ #include "religion.h"
++#include "sdc-backups.h"
+ #include "rltiles/tiledef-main.h"
+ #include "shout.h"
+ #include "skills.h"
+@@ -2044,6 +2045,11 @@ bool drink(item_def* potion)
+     const bool dangerous = (player_in_a_dangerous_place()
+                             && you.experience_level > 1);
+ 
++    // SDC: a backup set aside before a potion of mutation (known or not),
++    // kept if you drink it
++    const bool sdc_held = potion->sub_type == POT_MUTATION
++                          && sdc_backup_hold_begin();
++
+     // Drunken master, swing!
+     // We do this *before* actually drinking the potion for nicer messaging.
+     bool did_swing = false;
+@@ -2054,7 +2060,13 @@ bool drink(item_def* potion)
+     bool heal_on_id = you.unrand_equipped(UNRAND_DELATRAS_GLOVES);
+ 
+     if (!quaff_potion(*potion, did_swing))
++    {
++        if (sdc_held)
++            sdc_backup_hold_end(false, "");
+         return false;
++    }
++    if (sdc_held)
++        sdc_backup_hold_end(true, "before drinking a potion of mutation");
+ 
+     // XXX: maybe being a status-effect potion should be in item-prop.cc?
+     if (you.has_mutation(MUT_EFFICIENT_METABOLISM)
+diff --git a/crawl-ref/source/items.cc b/crawl-ref/source/items.cc
+index 9145412..fd54120 100644
+--- a/crawl-ref/source/items.cc
++++ b/crawl-ref/source/items.cc
+@@ -66,6 +66,7 @@
+ #include "randbook.h"
+ #include "religion.h"
+ #include "shopping.h"
++#include "sdc-backups.h"
+ #include "showsymb.h"
+ #include "skills.h"
+ #include "slot-select-mode.h"
+@@ -1959,7 +1960,10 @@ static bool _got_all_pan_runes()
+ static void _get_rune(const item_def& it, bool quiet)
+ {
+     if (!you.runes[it.sub_type])
++    {
+         you.runes.set(it.sub_type);
++        sdc_backup_note_rune(it.sub_type);
++    }
+ 
+     if (!quiet)
+     {
 diff --git a/crawl-ref/source/main.cc b/crawl-ref/source/main.cc
-index 7007e48..a2a1013 100644
+index 7007e48..4620e78 100644
 --- a/crawl-ref/source/main.cc
 +++ b/crawl-ref/source/main.cc
-@@ -2722,6 +2722,20 @@ void world_reacts()
+@@ -113,6 +113,7 @@
+ #include "quiver.h"
+ #include "random.h"
+ #include "religion.h"
++#include "sdc-backups.h"
+ #include "shopping.h"
+ #include "shout.h"
+ #include "skills.h"
+@@ -485,6 +486,7 @@ NORETURN static void _launch_game()
+     level_change();
+ 
+     // Initialise save game so we can recover from crashes on D:1.
++    sdc_backup_reason = "load";
+     save_game_state();
+ 
+ #ifdef USE_TILE_WEB
+@@ -889,6 +891,8 @@ static bool _cmd_is_repeatable(command_type cmd, bool is_again = false)
+     case CMD_EDIT_PLAYER_TILE:
+ #endif
+     case CMD_LUA_CONSOLE:
++    case CMD_SDC_BACKUP_NOW:
++    case CMD_SDC_QUIT_NO_SAVE:
+         mpr("You can't repeat that command.");
+         return false;
+ 
+@@ -2075,6 +2079,16 @@ public:
+                             ? "Save and return to main menu"
+                             : "Save and exit"),
+             MEL_ITEM, 'S', CMD_SAVE_GAME_NOW, false));
++        if (sdc_backups_on())
++        {
++            add_entry(new CmdMenuEntry("Quit without saving",
++                MEL_ITEM, 'X', CMD_SDC_QUIT_NO_SAVE, false));
++        }
++        if (sdc_backups_on())
++        {
++            add_entry(new CmdMenuEntry("Back up now (Ctrl-V)",
++                MEL_ITEM, 'B', CMD_SDC_BACKUP_NOW));
++        }
+         add_entry(new CmdMenuEntry("Generate and view character dump",
+             MEL_ITEM, '#', CMD_SHOW_CHARACTER_DUMP));
+ #ifdef USE_TILE_LOCAL
+@@ -2496,6 +2510,14 @@ void process_command(command_type cmd, command_type prev_cmd)
+         debug_terp_dlua(clua);
+         break;
+ 
++    case CMD_SDC_BACKUP_NOW:
++        sdc_backup_now();
++        break;
++
++    case CMD_SDC_QUIT_NO_SAVE:
++        sdc_quit_without_saving();
++        break;
++
+ #ifdef __ANDROID__
+     case CMD_TOGGLE_TAB_ICONS:
+         tiles.toggle_tab_icons();
+@@ -2722,6 +2744,18 @@ void world_reacts()
          update_turn_count();
          msgwin_new_turn();
          crawl_state.lua_calls_no_turn = 0;
 +        // SDC: a save every 10 minutes, so the Mac app's backups
-+        // (files.cc _sdc_backup) have a recent copy between level changes
++        // (sdc-backups.cc) have a recent copy between level changes
 +        {
-+            extern time_t sdc_last_backup_time;
-+            extern const char *sdc_backup_reason;
 +            if (crawl_state.type == GAME_TYPE_NORMAL
 +                && getenv("SDC_BACKUP_DIR") && sdc_last_backup_time
 +                && time(nullptr) - sdc_last_backup_time >= 600
@@ -157,3 +310,923 @@ index 7007e48..a2a1013 100644
          if ((crawl_state.game_is_sprint() && !(you.num_turns % 256)
                  || crawl_state.save_after_turn)
              && !you_are_delayed()
+@@ -2729,6 +2763,10 @@ void world_reacts()
+         {
+             // Resting makes the saving quite random, but meh.
+             crawl_state.save_after_turn = false;
++            // SDC: not the 10-minute save, so the save one turn after a
++            // level change: the level change already made a backup
++            if (!sdc_backup_reason)
++                sdc_backup_reason = "followup";
+             save_level(level_id::current());
+             save_game(false);
+         }
+diff --git a/crawl-ref/source/sdc-backups.cc b/crawl-ref/source/sdc-backups.cc
+new file mode 100644
+index 0000000..ffc1738
+--- /dev/null
++++ b/crawl-ref/source/sdc-backups.cc
+@@ -0,0 +1,786 @@
++/**
++ * @file
++ * @brief SDC: automatic save backups for the Mac app.
++ *
++ * The Mac app sets SDC_BACKUP_DIR to <saves folder>/Backups. Crawl rewrites
++ * its save in place and keeps it locked, so only crawl knows when it is
++ * complete: right after each write, copy it to
++ * Backups/NAME/"YYYY-MM-DD HH-MM-SS PLACE XLn SpBg.cs" (through a temporary
++ * name), with a .json label beside it. Normal games only.
++ *
++ * Which saves make a new copy:
++ * - Taking stairs to a level you have been on, with no enemy near when you
++ *   left or when you arrived (seen or not), health (after poison) above half,
++ *   and not your deepest level in that branch, is a quiet trip. The copy
++ *   replaces the previous one if that was a quiet-trip copy from the same
++ *   trip (started under 10 minutes ago, same experience level), so a trip
++ *   through old levels leaves one copy ("trip from D:8").
++ * - Every other level change, the 10-minute save and the save on exit make
++ *   a new copy; a plain one within a minute of another plain one at the same
++ *   place replaces it.
++ * - The save one turn after a level change makes none (the level change did).
++ * - Shops, altars and renouncing a god: a copy is made and set aside first,
++ *   and kept ("before buying", "before joining Trog", "before leaving
++ *   Okawaru") only if you buy, join or leave. After buying, another copy:
++ *   "after buying ...".
++ * - Drinking a potion of mutation: the same, "before drinking a potion of
++ *   mutation".
++ * - Ctrl-V ("Back up now"): a copy now, with a name you type, pinned.
++ * - On loading, the save is also copied to .session-start.cs, for the game
++ *   menu's "Quit without saving" (put back over the save, then exit).
++ * Labels carry "warn" (enemies near, low health, bad conditions; shown in
++ * red) and "note" (trips, buying, gods, runes; shown in grey). A pinned copy
++ * has a ".pin" file beside it ({"note": your words}); the app never tidies
++ * those away, and pins and unpins them from the main menu.
++**/
++
++#include "AppHdr.h"
++
++#include "sdc-backups.h"
++
++#include <algorithm>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <sys/stat.h>
++#include <unistd.h>
++#include <vector>
++
++#include "act-iter.h"
++#include "branch.h"
++#include "english.h"
++#include "files.h"
++#include "message.h"
++#include "prompt.h"
++#ifdef USE_TILE_WEB
++#include "tileweb.h"
++#endif
++#include "end.h"
++#include "hiscores.h"
++#include "item-name.h"
++#include "items.h"
++#include "jobs.h"
++#include "level-id.h"
++#include "mon-tentacle.h"
++#include "mon-util.h"
++#include "monster.h"
++#include "player.h"
++#include "religion.h"
++#include "species.h"
++#include "state.h"
++#include "stringutil.h"
++
++time_t sdc_last_backup_time = 0;
++const char *sdc_backup_reason = nullptr;
++
++namespace
++{
++    // the newest copy made in this run of crawl
++    struct copy_info
++    {
++        string file;
++        time_t time = 0;
++        string place;
++        int xl = 0;
++        bool plain = false;     // no warn, no note
++        bool warned = false;    // has a warn
++        bool trip = false;      // made by a quiet trip
++        time_t trip_start = 0;
++        string trip_from;
++        int trip_hops = 0;
++    };
++    copy_info last;
++
++    // the level change being saved
++    bool lc_pending = false;
++    bool lc_new_level = false;
++    bool lc_left_danger = false;
++    string lc_from;
++
++    vector<string> runes_got;
++    vector<pair<int, string>> items_bought;   // price, name
++
++    // the copy set aside before a choice
++    string hold_cs;
++    copy_info hold;
++    string hold_label;      // json without the closing brace
++
++    // note for the "after buying" copy
++    string after_note;
++    // name for the "Back up now" copy
++    string now_name;
++
++    // when this game was loaded (or started), for the exit copy
++    time_t load_time = 0;
++    int load_turns = -1;
++    bool marked_at_load = false;    // .backed-up was there when loaded
++}
++
++static const char *_backup_dir()
++{
++    const char *dir = getenv("SDC_BACKUP_DIR");
++    if (!dir || !*dir || crawl_state.type != GAME_TYPE_NORMAL)
++        return nullptr;
++    return dir;
++}
++
++static string _json_str(const string &v)
++{
++    string o = "\"";
++    for (char c : v)
++    {
++        if (c == '"' || c == '\\')
++            o += '\\';
++        if ((unsigned char)c >= 0x20)
++            o += c;
++    }
++    return o + "\"";
++}
++
++bool sdc_backups_on()
++{
++    return _backup_dir() != nullptr;
++}
++
++static bool _write_text(const string &file, const string &text)
++{
++    const string tmp = file + ".tmp";
++    FILE *f = fopen(tmp.c_str(), "w");
++    if (!f)
++        return false;
++    const bool ok = fputs(text.c_str(), f) >= 0;
++    if (fclose(f) != 0 || !ok || rename(tmp.c_str(), file.c_str()) != 0)
++    {
++        unlink(tmp.c_str());
++        return false;
++    }
++    return true;
++}
++
++static bool _copy_file(const string &from, const string &to)
++{
++    FILE *in = fopen(from.c_str(), "rb");
++    if (!in)
++        return false;
++    const string tmp = to + ".tmp";
++    FILE *out = fopen(tmp.c_str(), "wb");
++    if (!out)
++    {
++        fclose(in);
++        return false;
++    }
++    char buf[65536];
++    size_t n;
++    bool ok = true;
++    while ((n = fread(buf, 1, sizeof buf, in)) > 0)
++        if (fwrite(buf, 1, n, out) != n)
++        {
++            ok = false;
++            break;
++        }
++    if (ferror(in))
++        ok = false;
++    fclose(in);
++    if (fflush(out) != 0)
++        ok = false;
++    fsync(fileno(out));
++    if (fclose(out) != 0)
++        ok = false;
++    if (!ok || rename(tmp.c_str(), to.c_str()) != 0)
++    {
++        unlink(tmp.c_str());
++        return false;
++    }
++    return true;
++}
++
++static string _json_of(const string &cs)
++{
++    return cs.substr(0, cs.size() - 3) + ".json";
++}
++
++static string _pin_of(const string &cs)
++{
++    return cs.substr(0, cs.size() - 3) + ".pin";
++}
++
++static void _remove_copy(const string &cs)
++{
++    unlink(cs.c_str());
++    unlink(_json_of(cs).c_str());
++    unlink(_pin_of(cs).c_str());
++}
++
++static string _char_dir(const char *dir)
++{
++    const string chardir = catpath(dir, you.your_name);
++    mkdir(dir, 0755);
++    mkdir(chardir.c_str(), 0755);
++    return chardir;
++}
++
++// ---------------------------------------------------------------------------
++// What is around you
++
++static vector<monster *> _enemies_near()
++{
++    vector<monster *> found;
++    for (monster_iterator mi; mi; ++mi)
++    {
++        monster *m = *mi;
++        if (!m->alive() || m->wont_attack() || !mons_is_threatening(*m)
++            || mons_is_tentacle_or_tentacle_segment(m->type))
++        {
++            continue;
++        }
++        // in view whether you can see it or not, or hunting you from
++        // out of view
++        if (you.see_cell(m->pos())
++            || m->behaviour == BEH_SEEK && m->foe == MHITYOU)
++        {
++            found.push_back(m);
++        }
++    }
++    return found;
++}
++
++// "near Sigmund and 2 orc warriors", "near an ogre, 3 jackals and 2 more"
++static string _enemies_text(const vector<monster *> &mons)
++{
++    struct entry
++    {
++        string text;
++        bool unique;
++        int hd;
++        int count;
++        monster_type type;
++    };
++    vector<entry> entries;
++    for (monster *m : mons)
++    {
++        const bool unique = mons_is_unique(m->type) || m->is_named();
++        if (!unique)
++        {
++            auto it = find_if(entries.begin(), entries.end(),
++                              [m](const entry &e)
++                              { return !e.unique && e.type == m->type; });
++            if (it != entries.end())
++            {
++                it->count++;
++                it->hd = max(it->hd, m->get_experience_level());
++                continue;
++            }
++        }
++        entries.push_back({unique ? m->name(DESC_PLAIN, true)
++                                  : m->name(DESC_PLAIN, true),
++                           unique, m->get_experience_level(), 1, m->type});
++    }
++    stable_sort(entries.begin(), entries.end(),
++                [](const entry &a, const entry &b)
++                {
++                    if (a.unique != b.unique)
++                        return a.unique;
++                    if (a.hd != b.hd)
++                        return a.hd > b.hd;
++                    return a.count > b.count;
++                });
++
++    vector<string> parts;
++    int shown = 0;
++    for (const entry &e : entries)
++    {
++        if (parts.size() == 2)
++            break;
++        if (e.unique)
++            parts.push_back(e.text);
++        else if (e.count == 1)
++            parts.push_back(article_a(e.text));
++        else
++        {
++            parts.push_back(make_stringf("%d %s", e.count,
++                                         pluralise_monster(e.text).c_str()));
++        }
++        shown += e.count;
++    }
++    const int more = (int)mons.size() - shown;
++    string text = "near " + parts[0];
++    if (parts.size() > 1)
++        text += (more > 0 ? ", " : " and ") + parts[1];
++    if (more > 0)
++        text += make_stringf(" and %d more", more);
++    return text;
++}
++
++static int _health_percent()
++{
++    if (you.hp_max <= 0)
++        return 100;
++    const int hp = max(0, poison_survival());
++    return min(100, hp * 100 / you.hp_max);
++}
++
++// the red part of a copy's label
++static string _warn_text(bool *enemies, bool *low_health)
++{
++    const vector<monster *> mons = _enemies_near();
++    const int health = _health_percent();
++    *enemies = !mons.empty();
++    *low_health = health < 50;
++
++    vector<string> parts;
++    if (*enemies)
++        parts.push_back(_enemies_text(mons));
++    if (*low_health)
++        parts.push_back(make_stringf("health %d%%", health));
++    if (*enemies || *low_health)
++    {
++        if (you.duration[DUR_POISONING])
++            parts.push_back("poisoned");
++        if (you.duration[DUR_SLOW])
++            parts.push_back("slowed");
++        if (you.duration[DUR_CONF])
++            parts.push_back("confused");
++        if (you.duration[DUR_PARALYSIS])
++            parts.push_back("paralysed");
++        if (you.duration[DUR_SICKNESS])
++            parts.push_back("sick");
++    }
++    return comma_separated_line(parts.begin(), parts.end(), ", ", ", ");
++}
++
++static string _runes_text()
++{
++    if (runes_got.empty())
++        return "";
++    if (runes_got.size() == 1)
++        return "got the " + runes_got[0] + " rune";
++    return "got the " + comma_separated_line(runes_got.begin(),
++                                             runes_got.end()) + " runes";
++}
++
++static bool _deepest_in_branch()
++{
++    const level_id here = level_id::current();
++    for (int d = here.depth + 1; d <= brdepth[here.branch]; ++d)
++        if (you.level_visited(level_id(here.branch, d)))
++            return false;
++    return true;
++}
++
++// ---------------------------------------------------------------------------
++// Making copies
++
++static string _base_name(time_t when)
++{
++    struct tm lt;
++    localtime_r(&when, &lt);
++    char stamp[32];
++    strftime(stamp, sizeof stamp, "%Y-%m-%d %H-%M-%S", &lt);
++    string place = level_id::current().describe();
++    for (char &c : place)
++        if (c == ':' || c == '/')
++            c = '-';
++    return make_stringf("%s %s XL%d %s%s", stamp, place.c_str(),
++                        you.experience_level,
++                        species::get_abbrev(you.species),
++                        get_job_abbrev(you.char_class));
++}
++
++// the label, without its closing brace
++static string _label_start(time_t when, const char *why, const string &warn)
++{
++    string label = make_stringf(
++        "{\"place\":%s,\"xl\":%d,\"turn\":%d,\"species\":%s,\"job\":%s,"
++        "\"why\":%s,\"time\":%ld",
++        _json_str(level_id::current().describe()).c_str(),
++        you.experience_level, you.num_turns,
++        _json_str(species::name(you.species)).c_str(),
++        _json_str(get_job_name(you.char_class)).c_str(),
++        _json_str(why).c_str(), (long)when);
++    if (!warn.empty())
++        label += ",\"warn\":" + _json_str(warn);
++    return label;
++}
++
++static string _label_end(const string &note)
++{
++    return (note.empty() ? "" : ",\"note\":" + _json_str(note)) + "}\n";
++}
++
++// 1: made a copy; 0: none needed (a noted copy from under a minute ago
++// stands for it); -1: none made (no save, or the copy failed)
++static int _backup(const char *why)
++{
++    const char *dir = _backup_dir();
++    const bool level = lc_pending && !strcmp(why, "level");
++    lc_pending = false;
++    const string save = get_savedir_filename(you.your_name);
++    if (!dir || !file_exists(save))
++        return -1;
++    const string chardir = _char_dir(dir);
++    const time_t now = time(nullptr);
++    const string place = level_id::current().describe();
++
++    bool enemies, low_health;
++    const string warn = _warn_text(&enemies, &low_health);
++    vector<string> notes;
++    if (!strcmp(why, "after") && !after_note.empty())
++        notes.push_back(after_note);
++    if (!runes_got.empty())
++        notes.push_back(_runes_text());
++
++    bool replace = false;
++    copy_info made;
++    made.place = place;
++    made.xl = you.experience_level;
++
++    if (level)
++    {
++        const bool quiet = !lc_new_level && !lc_left_danger && !enemies
++                           && !low_health && runes_got.empty()
++                           && is_connected_branch(level_id::current())
++                           && !_deepest_in_branch();
++        if (quiet)
++        {
++            made.trip = true;
++            if (last.trip && now - last.trip_start < 600
++                && last.xl == you.experience_level && file_exists(last.file))
++            {
++                replace = true;
++                made.trip_start = last.trip_start;
++                made.trip_from = last.trip_from;
++                made.trip_hops = last.trip_hops + 1;
++            }
++            else
++            {
++                made.trip_start = now;
++                made.trip_from = lc_from;
++                made.trip_hops = 1;
++            }
++            if (made.trip_hops >= 2)
++                notes.push_back("trip from " + made.trip_from);
++        }
++    }
++    else if (!strcmp(why, "now"))
++        ;   // always a new copy
++    else if (!strcmp(why, "save") || !strcmp(why, "exit")
++             || !strcmp(why, "timer"))
++    {
++        // within a minute of the last copy, at the same place, with nothing
++        // to note: replace a plain copy; keep a noted one (e.g. "after
++        // buying") instead of adding a near-copy of it
++        if (warn.empty() && notes.empty() && !last.warned
++            && now - last.time < 60 && last.place == place
++            && last.xl == you.experience_level && file_exists(last.file))
++        {
++            if (!last.plain)
++                return 0;
++            replace = true;
++        }
++    }
++
++    const string note = comma_separated_line(notes.begin(), notes.end(),
++                                             ", ", ", ");
++    const string file = catpath(chardir, _base_name(now) + ".cs");
++    if (!_copy_file(save, file))
++        return -1;
++    _write_text(_json_of(file), _label_start(now, why, warn)
++                                + _label_end(note));
++    if (!strcmp(why, "now"))
++        _write_text(_pin_of(file), "{\"note\":" + _json_str(now_name) + "}\n");
++    if (replace && last.file != file)
++        _remove_copy(last.file);
++
++    made.file = file;
++    made.time = now;
++    made.plain = warn.empty() && note.empty() && strcmp(why, "now");
++    made.warned = !warn.empty();
++    last = made;
++    runes_got.clear();
++    return 1;
++}
++
++// Backups/NAME/.backed-up: the save adds nothing to the backups (it was
++// copied on quitting, or quit without anything new, or just restored by the
++// app). The app then doesn't
++// keep it as a "before restore" copy. Removed whenever a game loads, so a
++// crash mid-game can't leave it behind.
++static string _marker()
++{
++    return catpath(catpath(_backup_dir(), you.your_name), ".backed-up");
++}
++
++static string _session_start()
++{
++    return catpath(catpath(_backup_dir(), you.your_name), ".session-start.cs");
++}
++
++void sdc_backup_after_save(const char *why)
++{
++    if (!_backup_dir())
++    {
++        lc_pending = false;
++        return;
++    }
++    // the 10-minute timer restarts on every attempt, even a failed copy
++    // (else a failing copy would mean a save every turn)
++    sdc_last_backup_time = time(nullptr);
++
++    // the save on loading or starting a game: no copy (the save is the
++    // copy made on the last exit, or a backup the app just restored)
++    if (!strcmp(why, "load"))
++    {
++        load_time = time(nullptr);
++        load_turns = you.num_turns;
++        _char_dir(_backup_dir());
++        marked_at_load = file_exists(_marker());
++        unlink(_marker().c_str());
++        _copy_file(get_savedir_filename(you.your_name), _session_start());
++        return;
++    }
++    if (!strcmp(why, "followup"))
++        return;
++    if (!strcmp(why, "hold"))
++    {
++        const string save = get_savedir_filename(you.your_name);
++        if (!file_exists(save))
++            return;
++        const string chardir = _char_dir(_backup_dir());
++        const time_t now = time(nullptr);
++        bool enemies, low_health;
++        const string warn = _warn_text(&enemies, &low_health);
++        const string cs = catpath(chardir, ".hold.cs");
++        if (!_copy_file(save, cs))
++            return;
++        hold_cs = cs;
++        hold = copy_info();
++        hold.file = catpath(chardir, _base_name(now) + ".cs");
++        hold.time = now;
++        hold.place = level_id::current().describe();
++        hold.xl = you.experience_level;
++        hold.warned = !warn.empty();
++        hold_label = _label_start(now, "hold", warn);
++        return;
++    }
++    _backup(why);
++}
++
++void sdc_backup_after_exit()
++{
++    if (!_backup_dir())
++        return;
++    // quitting soon after loading (2 minutes; SDC_BACKUP_IDLE_SECONDS for
++    // tests), or without taking a turn, with nothing backed up since: no
++    // copy (e.g. after restoring the wrong backup)
++    const time_t now = time(nullptr);
++    const char *idle_env = getenv("SDC_BACKUP_IDLE_SECONDS");
++    const long idle = idle_env && *idle_env ? atol(idle_env) : 120;
++    int made = 0;
++    if (!(last.file.empty() && load_turns >= 0
++          && (you.num_turns == load_turns || now - load_time < idle)))
++    {
++        made = _backup("exit");
++    }
++    // the save now matches a backup (the copy just made, or the one that
++    // stands for it): mark it, so the app doesn't keep it again as "before
++    // restore"
++    if (made >= 0)
++        _write_text(_marker(), "");
++    else
++        unlink(_marker().c_str());
++    unlink(_session_start().c_str());
++}
++
++void sdc_quit_without_saving()
++{
++    if (!_backup_dir() || !file_exists(_session_start()))
++    {
++        mpr("This game can't go back to how it was loaded.");
++        return;
++    }
++    if (!yesno("Quit without saving? Everything since you loaded this game "
++               "is lost (backups made since are kept).", false, 'n'))
++    {
++        canned_msg(MSG_OK);
++        return;
++    }
++    // drop the open save without writing it, put the copy from loading back
++    // in its place, and leave as if saved
++    const string save = get_savedir_filename(you.your_name);
++    you.save->abort();
++    delete you.save;
++    you.save = 0;
++    const string start = _session_start();
++    if (rename(start.c_str(), save.c_str()) != 0)
++        _copy_file(start, save);
++    if (marked_at_load)
++        _write_text(_marker(), "");
++#ifdef USE_TILE_WEB
++    tiles.send_exit_reason("saved");
++#endif
++    game_ended(game_exit::save);
++}
++
++void sdc_backup_level_leaving()
++{
++    if (!_backup_dir())
++        return;
++    lc_left_danger = !_enemies_near().empty();
++    lc_from = level_id::current().describe();
++}
++
++void sdc_backup_level_arrived(bool new_level)
++{
++    if (!_backup_dir())
++        return;
++    lc_pending = true;
++    lc_new_level = new_level;
++    sdc_backup_reason = "level";
++}
++
++bool sdc_backup_hold_begin()
++{
++    hold_cs.clear();
++    items_bought.clear();
++    if (!_backup_dir() || !you.save || crawl_state.disables[DIS_SAVE_CHECKPOINTS])
++        return false;
++    sdc_backup_reason = "hold";
++    save_level(level_id::current());
++    save_game(false);
++    sdc_backup_reason = nullptr;
++    return !hold_cs.empty();
++}
++
++void sdc_backup_hold_end(bool keep, const string &note)
++{
++    if (hold_cs.empty())
++        return;
++    if (keep && rename(hold_cs.c_str(), hold.file.c_str()) == 0)
++    {
++        _write_text(_json_of(hold.file), hold_label + _label_end(note));
++        hold.plain = false;
++        last = hold;
++    }
++    else
++        unlink(hold_cs.c_str());
++    hold_cs.clear();
++}
++
++// "after buying potion of experience, wand of iceblast and 2 more", the
++// dearest first
++static string _bought_text()
++{
++    if (items_bought.empty())
++        return "after buying";
++    stable_sort(items_bought.begin(), items_bought.end(),
++                [](const pair<int, string> &a, const pair<int, string> &b)
++                { return a.first > b.first; });
++    string text = "after buying " + items_bought[0].second;
++    if (items_bought.size() > 1)
++        text += ", " + items_bought[1].second;
++    if (items_bought.size() > 2)
++        text += make_stringf(" and %d more", (int)items_bought.size() - 2);
++    return text;
++}
++
++void sdc_backup_bought_end(bool bought)
++{
++    sdc_backup_hold_end(bought, "before buying");
++    if (!bought || !_backup_dir() || !you.save
++        || crawl_state.disables[DIS_SAVE_CHECKPOINTS])
++    {
++        items_bought.clear();
++        return;
++    }
++    after_note = _bought_text();
++    items_bought.clear();
++    sdc_backup_reason = "after";
++    save_level(level_id::current());
++    save_game(false);
++    sdc_backup_reason = nullptr;
++    after_note.clear();
++}
++
++void sdc_backup_now()
++{
++    if (!_backup_dir())
++    {
++        mpr(crawl_state.type == GAME_TYPE_NORMAL
++            ? "Backups are made by the Mac app."
++            : "Backups are only made in normal games.");
++        return;
++    }
++    if (crawl_state.disables[DIS_SAVE_CHECKPOINTS] || !you.save)
++    {
++        mpr("The game can't be saved right now.");
++        return;
++    }
++    char buf[80];
++    if (msgwin_get_line("Name this backup (Enter for none): ", buf, sizeof buf))
++    {
++        canned_msg(MSG_OK);
++        return;
++    }
++    now_name = trimmed_string(buf);
++    const string before = last.file;
++    sdc_backup_reason = "now";
++    save_level(level_id::current());
++    save_game(false);
++    sdc_backup_reason = nullptr;
++    if (last.file != before && file_exists(_pin_of(last.file)))
++    {
++        if (now_name.empty())
++            mpr("Backed up and pinned.");
++        else
++            mprf("Backed up and pinned: %s", now_name.c_str());
++    }
++    else
++        mpr("The backup couldn't be made.");
++    now_name.clear();
++}
++
++void sdc_backup_note_rune(int rune)
++{
++    if (_backup_dir())
++        runes_got.push_back(rune_type_name(rune));
++}
++
++void sdc_backup_note_bought(const string &item_name, int price)
++{
++    items_bought.emplace_back(price, item_name);
++}
++
++void sdc_backup_game_ended(int death_type, const string &kill_msg)
++{
++    const char *dir = _backup_dir();
++    if (!dir)
++        return;
++    const string chardir = _char_dir(dir);
++    unlink(_session_start().c_str());
++    const string place = level_id::current().describe();
++    string text;
++    switch (death_type)
++    {
++    case KILLED_BY_QUITTING: text = "quit on " + place; break;
++    case KILLED_BY_WINNING:  text = "escaped with the Orb"; break;
++    case KILLED_BY_LEAVING:  text = "left the dungeon"; break;
++    default:
++        text = kill_msg;
++        if (text.find(" on " + place) == string::npos
++            && text.find(" in " + place) == string::npos)
++        {
++            text += " on " + place;
++        }
++        break;
++    }
++    const string json = make_stringf(
++        "{\"text\":%s,\"place\":%s,\"xl\":%d,\"species\":%s,\"job\":%s,"
++        "\"god\":%s,\"runes\":%d,\"played\":%d,\"time\":%ld}\n",
++        _json_str(text).c_str(), _json_str(place).c_str(),
++        you.experience_level,
++        _json_str(species::name(you.species)).c_str(),
++        _json_str(get_job_name(you.char_class)).c_str(),
++        _json_str(you_worship(GOD_NO_GOD) ? "" : god_name(you.religion)).c_str(),
++        runes_in_pack(), you.real_time(), (long)time(nullptr));
++    _write_text(catpath(chardir, ".end.json"), json);
++}
+diff --git a/crawl-ref/source/sdc-backups.h b/crawl-ref/source/sdc-backups.h
+new file mode 100644
+index 0000000..63e5254
+--- /dev/null
++++ b/crawl-ref/source/sdc-backups.h
+@@ -0,0 +1,46 @@
++/**
++ * @file
++ * @brief SDC: automatic save backups for the Mac app (see sdc-backups.cc).
++**/
++
++#pragma once
++
++#include <ctime>
++#include <string>
++
++using std::string;
++
++// when the last copy was attempted (main.cc's 10-minute save uses it)
++extern time_t sdc_last_backup_time;
++// why the next save_game(false) is written: "timer", "level", "followup",
++// "hold", "after"; nullptr means an ordinary save
++extern const char *sdc_backup_reason;
++
++// files.cc: after save_game(false) wrote the save, and after the save on exit
++void sdc_backup_after_save(const char *why);
++void sdc_backup_after_exit();
++
++// stairs.cc floor_transition: before leaving, and once the new level is in
++void sdc_backup_level_leaving();
++void sdc_backup_level_arrived(bool new_level);
++
++// a copy set aside before a choice (shop, altar, renouncing a god): kept with
++// a note if the choice was made, else deleted. hold_begin saves the game.
++bool sdc_backup_hold_begin();
++void sdc_backup_hold_end(bool keep, const string &note);
++// after buying: keep the shop-door copy as "before buying", then save again
++// for an "after buying ..." copy
++void sdc_backup_bought_end(bool bought);
++
++// Ctrl-V / the game menu's "Back up now": a copy now, named and pinned
++bool sdc_backups_on();
++void sdc_backup_now();
++// the game menu's "Quit without saving": back to how the game was when it
++// was loaded (a copy made then, Backups/NAME/.session-start.cs)
++void sdc_quit_without_saving();
++
++void sdc_backup_note_rune(int rune);
++void sdc_backup_note_bought(const string &item_name, int price);
++
++// end.cc end_game: how the game ended, for the main menu's character card
++void sdc_backup_game_ended(int death_type, const string &kill_msg);
+diff --git a/crawl-ref/source/shopping.cc b/crawl-ref/source/shopping.cc
+index d8088db..03bebaa 100644
+--- a/crawl-ref/source/shopping.cc
++++ b/crawl-ref/source/shopping.cc
+@@ -35,6 +35,7 @@
+ #include "player.h"
+ #include "prompt.h"
+ #include "spl-book.h"
++#include "sdc-backups.h"
+ #include "stash.h"
+ #include "state.h"
+ #include "stepdown.h"
+@@ -950,6 +951,7 @@ static bool _purchase(shop_struct& shop, const level_pos& pos, int index,
+         item.flags &= ~ISFLAG_IDENTIFIED;
+         identify_item(item);
+     }
++    sdc_backup_note_bought(item.name(DESC_PLAIN, false, false, false), cost);
+ 
+     // Shopkeepers will place goods you can't carry outside the shop.
+     if (item_is_stationary(item)
+@@ -1591,6 +1593,8 @@ void shop()
+     if (culled)
+         more(); // make sure all messages appear before menu
+ 
++    // SDC: a backup set aside at the shop door, kept if you buy
++    sdc_backup_hold_begin();
+     ShopMenu menu(shop, level_pos::current(), true);
+     menu.show();
+ 
+@@ -1606,6 +1610,7 @@ void shop()
+         destroy_shop_at(you.pos());
+     // finally it is safe to catch up on any off-level id stuff that is needed
+     shopping_list.do_excursion_work();
++    sdc_backup_bought_end(menu.bought_something);
+     redraw_screen();
+     update_screen();
+     if (menu.bought_something)
+diff --git a/crawl-ref/source/stairs.cc b/crawl-ref/source/stairs.cc
+index 52e35d4..d6e58fa 100644
+--- a/crawl-ref/source/stairs.cc
++++ b/crawl-ref/source/stairs.cc
+@@ -44,6 +44,7 @@
+ #include "player-stats.h"
+ #include "prompt.h"
+ #include "religion.h"
++#include "sdc-backups.h"
+ #include "shout.h"
+ #include "spl-clouds.h"
+ #include "spl-damage.h"
+@@ -804,6 +805,7 @@ void floor_transition(dungeon_feature_type how,
+                       bool update_travel_cache)
+ {
+     const level_id old_level = level_id::current();
++    sdc_backup_level_leaving();
+ 
+     // Clean up fake blood.
+     heal_flayed_effect(&you, true, true);
+@@ -1147,6 +1149,7 @@ void floor_transition(dungeon_feature_type how,
+     // next world_reacts. XX should this be later in this function? Or not
+     // here at all? (the hup check in save_game_state should be, though)
+     crawl_state.save_after_turn = true;
++    sdc_backup_level_arrived(newlevel);
+     save_game_state();
+ 
+     new_level();

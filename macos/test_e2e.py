@@ -228,6 +228,10 @@ def main():
     ap.add_argument("--name", default="sdctest")
     ap.add_argument("--leave-running", action="store_true",
                     help="end with the loaded game still running")
+    ap.add_argument("--idle-seconds", type=int, default=120,
+                    help="crawl makes no backup when quitting this soon after "
+                         "loading (SDC_BACKUP_IDLE_SECONDS in the server's "
+                         "environment; 120 by default)")
     a = ap.parse_args()
 
     u = urllib.parse.urlparse(a.url)
@@ -315,29 +319,75 @@ def main():
         fail("lobby lists %s without a description (crawl -save-json failed?)" % a.name)
     ok("lobby lists the save: %r" % mine[0]["desc"])
 
-    # 4b. save backups (the Mac app's server sends "backups"): crawl copied
-    # the save with a label, and the lobby lists it
+    # 4b. save backups (the Mac app's server sends "backups"): quitting
+    # within --idle-seconds of starting makes no copy, only the ".backed-up"
+    # mark; a longer first session makes one
+    bdir = os.path.join(a.work_dir, "Backups", a.name)
     if "backups" in lobby:
-        copies = sorted(glob.glob(os.path.join(a.work_dir, "Backups", a.name, "*.cs")))
-        labels = sorted(glob.glob(os.path.join(a.work_dir, "Backups", a.name, "*.json")))
-        if not copies or not labels:
-            fail("no backup of %s under %s/Backups (copies %s, labels %s)"
-                 % (a.name, a.work_dir, copies, labels))
-        lab = json.load(open(labels[-1]))
-        if not lab.get("place") or not lab.get("xl"):
-            fail("backup label without place / XL: %s" % lab)
-        listed = [b for b in lobby["backups"] if b.get("name") == a.name]
-        if not listed or not listed[0].get("points"):
-            fail("lobby does not list the backups of %s: %s" % (a.name, lobby["backups"]))
-        ok("backup made: %s (%s), listed with %d restore point(s)"
-           % (os.path.basename(copies[-1]), lab.get("why"), len(listed[0]["points"])))
+        copies = sorted(glob.glob(os.path.join(bdir, "*.cs")))
+        marked = os.path.exists(os.path.join(bdir, ".backed-up"))
+        if time.time() - t0 < a.idle_seconds - 5:
+            if copies or not marked:
+                fail("quitting straight after starting: copies %s, .backed-up %s"
+                     % (copies, marked))
+            ok("quitting straight after starting made no backup, as designed")
+        elif copies or marked:
+            ok("first session: %s" % ("a backup made" if copies else "no backup (quick)"))
+        else:
+            fail("first session: neither a backup nor the .backed-up mark")
 
     # 5. load it again
     mtime = os.path.getmtime(saves[0])
     ws.send({"msg": "play", "game_id": "normal~" + a.name})
     sess.wait(lambda m: m.get("msg") == "game_client", 60, "game_client on load")
     p = sess.wait(in_game, 60, "the loaded player (no character creation)")
+    t_load = time.time()
     ok("save loaded: %s, HP %s" % (p.get("name"), p.get("hp")))
+
+    backups = "backups" in lobby
+    if backups and not a.leave_running:
+        # leaving again without taking a turn: no new copy, the mark is set
+        before = sorted(glob.glob(os.path.join(bdir, "*.cs")))
+        ws.send({"msg": "go_lobby"})
+        sess.wait(lambda m: m.get("msg") == "game_ended", 30, "game_ended")
+        sess.lobby(60)
+        after = sorted(glob.glob(os.path.join(bdir, "*.cs")))
+        if after != before or not os.path.exists(os.path.join(bdir, ".backed-up")):
+            fail("leaving without a turn: copies %s -> %s, .backed-up %s"
+                 % (before, after, os.path.exists(os.path.join(bdir, ".backed-up"))))
+        ok("leaving straight after loading made no backup")
+        # a longer session (a turn, and past the idle time): its exit makes
+        # a copy with a label, and the lobby lists it
+        ws.send({"msg": "play", "game_id": "normal~" + a.name})
+        sess.wait(lambda m: m.get("msg") == "game_client", 60, "game_client on load")
+        sess.wait(in_game, 60, "the loaded player")
+        t_load = time.time()
+        sess.key("s")
+        sess.drain(1.0)
+        time.sleep(max(0, a.idle_seconds + 2 - (time.time() - t_load)))
+        sess.key("s")
+        sess.drain(1.0)
+        ws.send({"msg": "go_lobby"})
+        sess.wait(lambda m: m.get("msg") == "game_ended", 30, "game_ended")
+        lobby = sess.lobby(60)
+        copies = sorted(glob.glob(os.path.join(bdir, "*.cs")))
+        labels = sorted(glob.glob(os.path.join(bdir, "*.json")))
+        if len(copies) <= len(before) or not labels:
+            fail("no backup of %s under %s (copies %s, labels %s)"
+                 % (a.name, bdir, copies, labels))
+        lab = json.load(open(labels[-1]))
+        if not lab.get("place") or not lab.get("xl"):
+            fail("backup label without place / XL: %s" % lab)
+        if not os.path.exists(os.path.join(bdir, ".backed-up")):
+            fail("no .backed-up mark after quitting made a backup")
+        listed = [b for b in lobby["backups"] if b.get("name") == a.name]
+        if not listed or not listed[0].get("points"):
+            fail("lobby does not list the backups of %s: %s" % (a.name, lobby["backups"]))
+        ok("backup made: %s (%s), listed with %d restore point(s)"
+           % (os.path.basename(copies[-1]), lab.get("why"), len(listed[0]["points"])))
+        ws.send({"msg": "play", "game_id": "normal~" + a.name})
+        sess.wait(lambda m: m.get("msg") == "game_client", 60, "game_client on load")
+        sess.wait(in_game, 60, "the loaded player")
 
     if a.leave_running:
         sess.key("s")  # rest a turn, so the next save differs
@@ -347,7 +397,6 @@ def main():
         sess.drain(5.0)
         return
     # restoring is refused while a game runs
-    backups = "backups" in lobby
     if backups:
         point = listed[0]["points"][0]["file"]
         ws.send({"msg": "sdc_restore", "name": a.name, "file": point})
@@ -359,17 +408,33 @@ def main():
     sess.wait(lambda m: m.get("msg") == "game_ended", 30, "game_ended")
     sess.lobby(60)
     if backups:
-        # restore the first copy: the current save is kept as "before restore"
+        # restore the first copy. A save that's already backed up isn't kept
+        # again; one that isn't (no .backed-up mark, e.g. after a crash) is
+        # kept as "before restore"
+        mark = os.path.join(bdir, ".backed-up")
+        if not os.path.exists(mark):
+            fail("no .backed-up mark after leaving without a turn")
+        os.unlink(mark)
         ws.send({"msg": "sdc_restore", "name": a.name, "file": point})
         done = sess.lobby(60)
         if "Restored" not in done.get("notice", ""):
             fail("restore failed: %s" % (done.get("error") or done))
-        kept = glob.glob(os.path.join(a.work_dir, "Backups", a.name, "* before restore.cs"))
+        kept = glob.glob(os.path.join(bdir, "* before restore.cs"))
         if not kept:
             fail("restore did not keep the replaced save")
         if not save_files(a.work_dir, a.name):
             fail("no save after the restore")
         ok("restored: %r; replaced save kept as %s" % (done["notice"], os.path.basename(kept[0])))
+        # restoring again before playing: the save is a backup's copy, so
+        # nothing new is kept
+        ws.send({"msg": "sdc_restore", "name": a.name, "file": point})
+        again = sess.lobby(60)
+        if "Restored" not in again.get("notice", ""):
+            fail("second restore failed: %s" % (again.get("error") or again))
+        kept2 = glob.glob(os.path.join(bdir, "* before restore.cs"))
+        if len(kept2) != len(kept):
+            fail("restoring an unplayed restore kept another copy: %s" % kept2)
+        ok("restoring again before playing kept no extra copy")
         ws.send({"msg": "play", "game_id": "normal~" + a.name})
         sess.wait(lambda m: m.get("msg") == "game_client", 60, "game_client after restore")
         p = sess.wait(in_game, 60, "the restored character")

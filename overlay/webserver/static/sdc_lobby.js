@@ -12,9 +12,13 @@
 //     "error": "optional message",
 //     "notice": "optional message that isn't an error" (e.g. "Restored ..."),
 //     "backups": Mac app only: [{"name", "saved", "ended" ("dead", "quit",
-//                "won", "bailed out" or ""), "ended_time", "points": [{"file",
-//                "place", "xl", "turn", "time", "why", "desc", "before"}]}],
-//                points newest first (see macos/localserver.c)
+//                "won", "bailed out" or ""), "ended_time", "end" (how it
+//                ended: {"text", "xl", "species", "job", "god", "runes",
+//                "played"} or null), "points": [{"file", "place", "xl",
+//                "turn", "time", "why", "desc", "warn", "note", "pinned",
+//                "pin_note", "before"}]}], points newest first (see
+//                macos/localserver.c); "warn" is shown in red under a point,
+//                "note" in grey, "pin_note" (the player's own words) first
 //     "local": true for the Windows / Android apps (no accounts),
 //     "version": optional label for the bottom-right corner (the Mac app
 //                sends its build number, e.g. "1.7.1-mac.4 · Stone Soup 0.35.0")
@@ -199,6 +203,13 @@
 
     function plural(n, w) { return n + " " + w + (n === 1 ? "" : "s"); }
 
+    // "5h 40m", "38m"
+    function played(sec)
+    {
+        var m = Math.max(1, Math.round(sec / 60));
+        return m < 60 ? m + "m" : Math.floor(m / 60) + "h " + (m % 60) + "m";
+    }
+
     function backup_card(b, panel)
     {
         var card = el("div", "sdc-game sdc-game-backup");
@@ -211,8 +222,36 @@
             head.appendChild(el("span", "sdc-game-tag sdc-bk-ended",
                                 (ENDED[b.ended] || cap(b.ended)) + " " + when(b.ended_time)));
         a.appendChild(head);
-        a.appendChild(el("span", "sdc-game-desc",
-                         plural((b.points || []).length, "restore point")));
+        var points = plural((b.points || []).length, "restore point");
+        var npinned = (b.points || []).filter(function (pt) { return pt.pinned; }).length;
+        if (npinned)
+            points += " · " + npinned + " pinned";
+        var end = !b.saved && b.ended && b.end;
+        if (end)
+        {
+            // like the Continue card's line, then how it ended
+            a.appendChild(el("span", "sdc-game-desc sdc-bk-who",
+                             "A level " + end.xl + " " + end.species + " " + end.job
+                             + (end.text ? ", " + end.text : "")));
+            var facts = [];
+            if (end.god)
+                facts.push(end.god);
+            if (end.runes > 0)
+                facts.push(plural(end.runes, "rune"));
+            if (end.played > 0)
+                facts.push(played(end.played) + " played");
+            // each fact kept whole, so a narrow card wraps between them
+            var line = el("span", "sdc-game-desc");
+            facts.forEach(function (f, i) {
+                line.appendChild(el("span", "sdc-bk-fact", (i ? "· " : "") + f));
+                line.appendChild(document.createTextNode(" "));
+            });
+            if (facts.length)
+                a.appendChild(line);
+            a.appendChild(el("span", "sdc-game-desc", points));
+        }
+        else
+            a.appendChild(el("span", "sdc-game-desc", points));
         card.appendChild(a);
         a.addEventListener("click", function (ev) {
             ev.preventDefault();
@@ -226,7 +265,7 @@
         return card;
     }
 
-    function show_points(b, panel, from)
+    function show_points(b, panel, from, focus_file)
     {
         panel.textContent = "";
         panel.sdc_for = b.name;
@@ -237,28 +276,63 @@
             var row = el("div", "sdc-bk-row");
             var a = el("a", "sdc-game-play sdc-bk-point");
             a.href = "javascript:";
-            a.appendChild(el("span", "sdc-bk-time", when(pt.time)));
+            a.sdc_file = pt.file;
+            var line = el("span", "sdc-bk-line");
+            a.appendChild(line);
+            // pinned: never tidied away. Click the star or press P to pin
+            // or unpin
+            var star = el("span", "sdc-bk-star" + (pt.pinned ? " sdc-bk-pinned" : ""),
+                          pt.pinned ? "\u2605" : "\u2606");
+            star.title = pt.pinned ? "Pinned: never tidied away. Click or press P to unpin."
+                                   : "Pin (P): never tidy this backup away";
+            line.appendChild(star);
+            line.appendChild(el("span", "sdc-bk-time", when(pt.time)));
             if (pt.before)
             {
-                a.appendChild(el("span", "sdc-bk-note", "before restore"));
+                line.appendChild(el("span", "sdc-bk-note", "before restore"));
                 var d = pt.desc || "";
                 if (d.toLowerCase().indexOf(b.name.toLowerCase() + ", ") === 0)
                     d = d.slice(b.name.length + 2);
-                a.appendChild(el("span", "sdc-bk-desc", cap(d)));
+                line.appendChild(el("span", "sdc-bk-desc", cap(d)));
             }
             else
             {
-                a.appendChild(el("span", "sdc-bk-place", pt.place));
-                a.appendChild(el("span", "sdc-bk-xl", "XL" + pt.xl));
-                a.appendChild(el("span", "sdc-bk-turn",
+                line.appendChild(el("span", "sdc-bk-place", pt.place));
+                line.appendChild(el("span", "sdc-bk-xl", "XL" + pt.xl));
+                line.appendChild(el("span", "sdc-bk-turn",
                                  "turn " + Number(pt.turn).toLocaleString("en-US")));
                 if (last && i === 0)
-                    a.appendChild(el("span", "sdc-bk-note", "last before death"));
+                    line.appendChild(el("span", "sdc-bk-note", "last before death"));
+                // why this point is worth (or not worth) going back to:
+                // danger in red, the rest in grey, on its own line
+                if (pt.warn || pt.note || pt.pin_note)
+                {
+                    var sub = el("span", "sdc-bk-sub");
+                    if (pt.pin_note)
+                    {
+                        sub.appendChild(el("span", "sdc-bk-own", pt.pin_note));
+                        if (pt.warn || pt.note)
+                            sub.appendChild(document.createTextNode(" \u00b7 "));
+                    }
+                    if (pt.warn)
+                        sub.appendChild(el("span", "sdc-bk-warn", pt.warn));
+                    if (pt.warn && pt.note)
+                        sub.appendChild(document.createTextNode(", "));
+                    if (pt.note)
+                        sub.appendChild(el("span", "sdc-bk-info", pt.note));
+                    a.appendChild(sub);
+                }
             }
             row.appendChild(a);
             var ask = el("div", "sdc-bk-ask");
             ask.hidden = true;
             row.appendChild(ask);
+            a.sdc_pin = function () { pin_point(b, pt, a, ask, panel); };
+            star.addEventListener("click", function (ev) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                a.sdc_pin();
+            });
             a.addEventListener("click", function (ev) {
                 ev.preventDefault();
                 panel.querySelectorAll(".sdc-bk-ask").forEach(function (q) { q.hidden = true; });
@@ -297,8 +371,81 @@
             panel.appendChild(row);
         });
         var first = panel.querySelector(".sdc-bk-point");
+        if (focus_file)
+            panel.querySelectorAll(".sdc-bk-point").forEach(function (p) {
+                if (p.sdc_file === focus_file)
+                    first = p;
+            });
         if (first)
             first.focus();
+    }
+
+    // after pinning, the lobby is drawn again: open the same list there
+    var reopen = null;
+
+    function send(msg)
+    {
+        try
+        {
+            window.socket.send(JSON.stringify(msg));
+            return true;
+        }
+        catch (err)
+        {
+            return false;
+        }
+    }
+
+    // pin (with an optional note) or unpin a point
+    function pin_point(b, pt, a, ask, panel)
+    {
+        panel.querySelectorAll(".sdc-bk-ask").forEach(function (q) { q.hidden = true; });
+        if (pt.pinned)
+        {
+            reopen = { name: b.name, file: pt.file };
+            send({ msg: "sdc_pin", name: b.name, file: pt.file, pin: false });
+            return;
+        }
+        ask.textContent = "";
+        ask.appendChild(el("span", "sdc-bk-q", "Pin this backup? Note:"));
+        var input = el("input", "text sdc-bk-pin-note");
+        input.type = "text";
+        input.maxLength = 80;
+        input.placeholder = "optional, e.g. before Vaults:5";
+        var yes = el("a", "sdc-game-play sdc-bk-btn", "Pin");
+        yes.href = "javascript:";
+        var no = el("a", "sdc-game-play sdc-bk-btn sdc-bk-cancel", "Cancel");
+        no.href = "javascript:";
+        ask.appendChild(input);
+        ask.appendChild(yes);
+        ask.appendChild(no);
+        ask.hidden = false;
+        function go(ev)
+        {
+            ev.preventDefault();
+            reopen = { name: b.name, file: pt.file };
+            if (!send({ msg: "sdc_pin", name: b.name, file: pt.file, pin: true,
+                        note: input.value.trim() }))
+                ask.textContent = "Couldn't reach the game's server.";
+        }
+        function cancel(ev)
+        {
+            ev.preventDefault();
+            ask.hidden = true;
+            a.focus();
+        }
+        yes.addEventListener("click", go);
+        no.addEventListener("click", cancel);
+        input.addEventListener("keydown", function (ev) {
+            if (ev.key === "Enter")
+                go(ev);
+            else if (ev.key === "Escape")
+            {
+                ev.stopPropagation();
+                cancel(ev);
+            }
+        });
+        input.focus();
     }
 
     // Escape inside the backups list: close the question, then the list
@@ -392,6 +539,16 @@
             backups.forEach(function (b) { bgrid.appendChild(backup_card(b, panel)); });
             root.appendChild(bgrid);
             root.appendChild(panel);
+            if (reopen)
+            {
+                var again = reopen;
+                reopen = null;
+                backups.forEach(function (b, i) {
+                    if (b.name === again.name)
+                        show_points(b, panel, bgrid.children[i].querySelector("a"),
+                                    again.file);
+                });
+            }
         }
 
         root.appendChild(el("h2", "sdc-section-title", "New game"));
@@ -518,6 +675,14 @@
         if (ev.key === "Escape" && backups_escape())
         {
             ev.preventDefault();
+            return;
+        }
+        // P on a backup: pin or unpin it
+        if ((ev.key === "p" || ev.key === "P") && document.activeElement
+            && document.activeElement.sdc_pin)
+        {
+            ev.preventDefault();
+            document.activeElement.sdc_pin();
             return;
         }
         var cur = list.indexOf(document.activeElement);

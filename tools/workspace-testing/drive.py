@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """Drive the game page: drive.py STEPS...
+Env: GAME (game id, default normal~caster), VIEW_W / VIEW_H (window size),
+SDC_SET (settings JSON), SDC_DEFAULTS=1.
 Steps: k:<keys> (press each char; names in {} e.g. {Enter} {Escape}),
 t:<text> (type text), w:<ms>, s:<name> (screenshot), m (dump messages)."""
 import sys, re
 from playwright.sync_api import sync_playwright
 
-url = open('/home/claude/server.log').readline().strip().replace('#lobby', '#play-normal~caster')
+import os
+url = open('/home/claude/server.log').readline().strip().replace('#lobby', '#play-' + os.environ.get('GAME', 'normal~caster'))
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome',
                           args=['--no-proxy-server'])
-    pg = b.new_page(viewport={'width': 1400, 'height': int(__import__('os').environ.get('VIEW_H','860'))})
+    pg = b.new_page(viewport={'width': int(__import__('os').environ.get('VIEW_W','1400')), 'height': int(__import__('os').environ.get('VIEW_H','860'))})
     import os, json as _j
     base = {} if os.environ.get('SDC_DEFAULTS') else {'depth': False, 'alive': False, 'crt': False}
     base.update(_j.loads(os.environ.get('SDC_SET') or '{}'))

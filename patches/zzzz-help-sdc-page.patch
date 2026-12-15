@@ -1,9 +1,9 @@
 diff --git a/crawl-ref/docs/sdc_additions.txt b/crawl-ref/docs/sdc_additions.txt
 new file mode 100644
-index 0000000..3c60775
+index 0000000..7f5fbaa
 --- /dev/null
 +++ b/crawl-ref/docs/sdc_additions.txt
-@@ -0,0 +1,221 @@
+@@ -0,0 +1,245 @@
 +Super Dungeon Crawl additions
 +=============================
 +
@@ -184,18 +184,42 @@ index 0000000..3c60775
 +======================
 +
 +Copies
-+    Each time the game saves (changing floor, every 10 minutes of play,
-+    saving and quitting), a copy of the character's save goes to the
-+    Backups folder (app menu: Open Backups Folder). Normal games only.
++    The game copies the character's save to the Backups folder (app menu:
++    Open Backups Folder) when you take stairs, every 10 minutes of play,
++    and when you save and quit. Normal games only.
++    Taking stairs between floors you have been on, with no enemies near
++    and health above half, keeps updating one copy for the trip ("trip
++    from D:8") instead of adding one per floor.
++    Quitting within 2 minutes of loading, or without taking a turn, makes
++    no copy.
++
++Choices
++    Before you buy from a shop, join or leave a god, or drink a potion of
++    mutation, a copy is made and kept only if you go through with it.
++    Buying also makes an "after buying" copy.
++
++Back up now (Ctrl-V)
++    A copy right away, with a name you type; it is pinned. Also in the
++    game menu (~).
++
++Quit without saving
++    In the game menu (~). Goes back to how the character was when you
++    loaded it. Backups made since are kept.
 +
 +Restoring
 +    The main menu lists each character's backups under Backups, also for
-+    characters that died. Open one, pick a point and press Restore. The
-+    save it replaces is kept as a "before restore" copy.
++    characters that died. Open one, pick a point and press Restore. A
++    note under a point says what was happening: red for danger (enemies
++    near, low health), grey for the rest. A save that no backup has yet
++    is kept as a "before restore" copy.
++
++Pinning
++    Click a point's star, or press P on it, to pin it, with a note if you
++    like. Pinned points are never tidied away. P again unpins.
 +
 +Tidying
-+    Kept per character: the newest 30 copies, one a day for 14 days, and
-+    the newest 10 "before restore" copies.
++    Kept per character: every pinned copy, the newest 40 others, one a
++    day for 14 days, and the newest 10 "before restore" copies.
 +
 +New species and background
 +==========================

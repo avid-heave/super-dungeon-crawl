@@ -1014,7 +1014,8 @@ static char **list_saves(const char *dir, size_t *count)
     while (d && (e = readdir(d)))
     {
         size_t len = strlen(e->d_name);
-        if (len <= 3 || len > 200 || strcmp(e->d_name + len - 3, ".cs") != 0)
+        if (len <= 3 || len > 200 || strcmp(e->d_name + len - 3, ".cs") != 0
+            || e->d_name[0] == '.')   /* Backups' ".hold.cs" */
             continue;
         if (n == cap)
         {
@@ -1082,11 +1083,14 @@ static void saved_characters(sdc_server *s, sb *out)
     sb_addc(out, ']');
 }
 
-/* ---- save backups (session 09) ----
- * crawl copies each save it writes to Backups/NAME/"YYYY-MM-DD HH-MM PLACE
- * XLn SpBg.cs" with a .json label (place, xl, turn, why, time). Here: tidy
- * them when a game ends, mark characters that died, list them for the main
- * menu, and restore one. Normal games only. */
+/* ---- save backups (sessions 09 and 11) ----
+ * crawl (sdc-backups.cc) copies saves to Backups/NAME/"YYYY-MM-DD HH-MM-SS
+ * PLACE XLn SpBg.cs" with a .json label (place, xl, turn, why, time, and
+ * "warn" / "note" when there's something to say), and writes .end.json when
+ * a game ends (text, god, runes, played...) and .backed-up when the save
+ * adds nothing to the backups. Here: tidy them when a game ends, mark
+ * characters that died, list them for the main menu, and restore one.
+ * Normal games only. */
 
 static int is_before_restore(const char *f) { return strstr(f, " before restore.") != NULL; }
 
@@ -1103,19 +1107,44 @@ static void label_path(const char *cs, sb *out)
     sb_add(out, ".json");
 }
 
-static void remove_backup(const char *dir, const char *file)
+/* the pin file of a backup: "X.cs" -> "X.pin" ({"note": ...}; there while
+ * the backup is pinned) */
+static void pin_path(const char *cs, sb *out)
 {
-    sb p = {0}, l = {0};
-    sb_printf(&p, "%s/%s", dir, file);
-    label_path(p.p, &l);
-    unlink(p.p);
-    unlink(l.p);
-    sb_free(&p);
-    sb_free(&l);
+    size_t n = strlen(cs);
+    sb_addn(out, cs, n > 3 ? n - 3 : n);
+    sb_add(out, ".pin");
 }
 
-/* keep, per character: the newest 30 copies, the newest of each of the
- * last 14 days, and the newest 10 "before restore" copies */
+static void remove_backup(const char *dir, const char *file)
+{
+    sb p = {0}, l = {0}, pn = {0};
+    sb_printf(&p, "%s/%s", dir, file);
+    label_path(p.p, &l);
+    pin_path(p.p, &pn);
+    unlink(p.p);
+    unlink(l.p);
+    unlink(pn.p);
+    sb_free(&p);
+    sb_free(&l);
+    sb_free(&pn);
+}
+
+static int is_pinned(const char *dir, const char *file)
+{
+    sb p = {0}, pn = {0};
+    sb_printf(&p, "%s/%s", dir, file);
+    pin_path(p.p, &pn);
+    struct stat st;
+    int r = stat(pn.p, &st) == 0;
+    sb_free(&p);
+    sb_free(&pn);
+    return r;
+}
+
+/* keep, per character: every pinned copy, then the newest 40 other copies,
+ * the newest of each of the last 14 days, and the newest 10 "before
+ * restore" copies */
 static void prune_backups(sdc_server *s, const char *name)
 {
     sb dir = {0};
@@ -1129,11 +1158,13 @@ static void prune_backups(sdc_server *s, const char *name)
     {
         const char *f = list[i];
         int keep;
-        if (is_before_restore(f))
+        if (is_pinned(dir.p, f))
+            keep = 1;
+        else if (is_before_restore(f))
             keep = kept_br++ < 10;
         else
         {
-            keep = kept++ < 30;
+            keep = kept++ < 40;
             /* "YYYY-MM-DD ..." : the newest of each recent day */
             struct tm tm = {0};
             if (strlen(f) > 10 && sscanf(f, "%4d-%2d-%2d", &tm.tm_year, &tm.tm_mon, &tm.tm_mday) == 3)
@@ -1159,13 +1190,15 @@ static void prune_backups(sdc_server *s, const char *name)
         free(list[i]);
     }
     free(list);
-    /* leftovers of an interrupted copy */
+    /* leftovers of an interrupted copy, and a copy set aside at a shop or
+     * altar when crawl stopped before deciding */
     DIR *d = opendir(dir.p);
     struct dirent *e;
     while (d && (e = readdir(d)))
     {
         size_t len = strlen(e->d_name);
-        if (len > 4 && !strcmp(e->d_name + len - 4, ".tmp"))
+        if ((len > 4 && !strcmp(e->d_name + len - 4, ".tmp"))
+            || !strcmp(e->d_name, ".hold.cs"))
         {
             sb t = {0};
             sb_printf(&t, "%s/%s", dir.p, e->d_name);
@@ -1203,7 +1236,13 @@ static void backups_game_ended(sdc_server *s, const char *last_played, const cha
             }
         }
         else if (reason && !strcmp(reason, "saved"))
+        {
             unlink(mark.p);
+            sb endf = {0};
+            sb_printf(&endf, "%s/.end.json", dir.p);
+            unlink(endf.p);
+            sb_free(&endf);
+        }
         prune_backups(s, name);
     }
     sb_free(&dir);
@@ -1235,9 +1274,11 @@ static long j_num(const char *obj, const char *key, long def)
     return e == v ? def : r;
 }
 
-/* the lobby's "backups": [{name, saved, ended, ended_time, points:[{file,
- * place, xl, turn, time, why, desc, before}]}], newest points first; a
- * character's points only while it has any */
+/* the lobby's "backups": [{name, saved, ended, ended_time, end, points:
+ * [{file, place, xl, turn, time, why, desc, warn, note, before}]}], newest
+ * points first; a character's points only while it has any. "end" (when it
+ * ended, from crawl's .end.json): {text, xl, species, job, god, runes,
+ * played} or null. */
 static void backups_list(sdc_server *s, sb *out)
 {
     sb root = {0};
@@ -1288,19 +1329,52 @@ static void backups_list(sdc_server *s, sb *out)
             sb_json(out, names[i]);
             sb_printf(out, ",\"saved\":%s,\"ended\":", saved ? "true" : "false");
             sb_json(out, sb_str(&how));
-            sb_printf(out, ",\"ended_time\":%ld,\"points\":[", ended ? j_num(ended, "time", 0) : 0L);
+            sb_printf(out, ",\"ended_time\":%ld,\"end\":", ended ? j_num(ended, "time", 0) : 0L);
+            char *endj = NULL;
+            if (ended)
+            {
+                sb ef = {0};
+                sb_printf(&ef, "%s/.end.json", dir.p);
+                endj = read_small_file(ef.p);
+                sb_free(&ef);
+            }
+            if (endj)
+            {
+                sb text = {0}, species = {0}, job = {0}, god = {0};
+                j_get_string(endj, "text", &text);
+                j_get_string(endj, "species", &species);
+                j_get_string(endj, "job", &job);
+                j_get_string(endj, "god", &god);
+                sb_add(out, "{\"text\":");
+                sb_json(out, sb_str(&text));
+                sb_add(out, ",\"species\":");
+                sb_json(out, sb_str(&species));
+                sb_add(out, ",\"job\":");
+                sb_json(out, sb_str(&job));
+                sb_add(out, ",\"god\":");
+                sb_json(out, sb_str(&god));
+                sb_printf(out, ",\"xl\":%ld,\"runes\":%ld,\"played\":%ld}",
+                          j_num(endj, "xl", 0), j_num(endj, "runes", 0), j_num(endj, "played", 0));
+                sb_free(&text); sb_free(&species); sb_free(&job); sb_free(&god);
+                free(endj);
+            }
+            else
+                sb_add(out, "null");
+            sb_add(out, ",\"points\":[");
             for (size_t j = n; j-- > 0;)
             {
                 sb cs = {0}, lp = {0};
                 sb_printf(&cs, "%s/%s", dir.p, list[j]);
                 label_path(cs.p, &lp);
                 char *lab = read_small_file(lp.p);
-                sb place = {0}, why = {0}, desc = {0};
+                sb place = {0}, why = {0}, desc = {0}, warn = {0}, note = {0};
                 if (lab)
                 {
                     j_get_string(lab, "place", &place);
                     j_get_string(lab, "why", &why);
                     j_get_string(lab, "desc", &desc);
+                    j_get_string(lab, "warn", &warn);
+                    j_get_string(lab, "note", &note);
                 }
                 sb_add(out, "{\"file\":");
                 sb_json(out, list[j]);
@@ -1310,6 +1384,20 @@ static void backups_list(sdc_server *s, sb *out)
                 sb_json(out, sb_str(&why));
                 sb_add(out, ",\"desc\":");
                 sb_json(out, sb_str(&desc));
+                sb_add(out, ",\"warn\":");
+                sb_json(out, sb_str(&warn));
+                sb_add(out, ",\"note\":");
+                sb_json(out, sb_str(&note));
+                sb pp = {0}, pin_note = {0};
+                pin_path(cs.p, &pp);
+                char *pin = read_small_file(pp.p);
+                if (pin)
+                    j_get_string(pin, "note", &pin_note);
+                sb_printf(out, ",\"pinned\":%s,\"pin_note\":", pin ? "true" : "false");
+                sb_json(out, sb_str(&pin_note));
+                free(pin);
+                sb_free(&pp);
+                sb_free(&pin_note);
                 sb_printf(out, ",\"xl\":%ld,\"turn\":%ld,\"time\":%ld,\"before\":%s}",
                           j_num(lab, "xl", 0), j_num(lab, "turn", 0), j_num(lab, "time", 0),
                           is_before_restore(list[j]) ? "true" : "false");
@@ -1317,6 +1405,7 @@ static void backups_list(sdc_server *s, sb *out)
                     sb_addc(out, ',');
                 free(lab);
                 sb_free(&cs); sb_free(&lp); sb_free(&place); sb_free(&why); sb_free(&desc);
+                sb_free(&warn); sb_free(&note);
                 free(list[j]);
             }
             sb_add(out, "]}");
@@ -1363,6 +1452,46 @@ static int copy_file(const char *from, const char *to)
     return ok;
 }
 
+/* the page's "sdc_pin" {name, file, pin, note}: pin a backup (never tidied
+ * away; the note is the player's own words) or unpin it. NULL when done,
+ * else the message for the main menu. */
+static char *pin_backup(sdc_server *s, const char *name, const char *file, int pin,
+                        const char *note)
+{
+    size_t fl = file ? strlen(file) : 0;
+    if (!name || !good_name(name) || fl < 4 || fl > 200 || strchr(file, '/')
+        || file[0] == '.' || strcmp(file + fl - 3, ".cs"))
+        return xstrdup("That backup wasn't found.");
+    sb src = {0}, pp = {0};
+    backup_path(s, &src, name, file);
+    pin_path(src.p, &pp);
+    char *msg = NULL;
+    struct stat st;
+    if (stat(src.p, &st) != 0)
+        msg = xstrdup("That backup wasn't found.");
+    else if (!pin)
+        unlink(pp.p);
+    else
+    {
+        sb j = {0}, tmp = {0};
+        sb_add(&j, "{\"note\":");
+        sb_json(&j, note && strlen(note) <= 200 ? note : "");
+        sb_add(&j, "}\n");
+        sb_printf(&tmp, "%s.tmp", pp.p);
+        FILE *f = fopen(tmp.p, "w");
+        if (!f || fputs(j.p, f) < 0 || fclose(f) != 0 || rename(tmp.p, pp.p) != 0)
+        {
+            unlink(tmp.p);
+            msg = xstrdup("Couldn't pin that backup.");
+        }
+        sb_free(&j);
+        sb_free(&tmp);
+    }
+    sb_free(&src);
+    sb_free(&pp);
+    return msg;
+}
+
 /* the page's "sdc_restore" {name, file}: put a backup back as the
  * character's save. Refused while a game runs or if this build can't load
  * the copy; the save it replaces is kept as "... before restore". Returns
@@ -1392,8 +1521,13 @@ static char *restore_backup(sdc_server *s, const char *name, const char *file)
         msg = xstrdup("This version of the game can't load that backup.");
     else
     {
-        /* keep the save being replaced */
-        if (stat(save.p, &st) == 0)
+        /* keep the save being replaced, unless crawl marked it as adding
+         * nothing to the backups (quit straight after loading, e.g. after
+         * restoring the wrong backup) */
+        sb marker = {0};
+        backup_path(s, &marker, name, ".backed-up");
+        int nothing_new = stat(marker.p, &st) == 0;
+        if (!nothing_new && stat(save.p, &st) == 0)
         {
             sb ct = {0}, cd = {0}, br = {0}, bl = {0};
             int cl = 0;
@@ -1428,6 +1562,11 @@ static char *restore_backup(sdc_server *s, const char *name, const char *file)
             mkdirs(saves.p);
             if (copy_file(src.p, save.p))
             {
+                /* the save is now a backup's copy: nothing to keep if it's
+                 * replaced again before being played */
+                FILE *mf = fopen(marker.p, "w");
+                if (mf)
+                    fclose(mf);
                 /* "Restored Grimble to D:4, XL6." from the copy's label */
                 sb m = {0}, lp = {0}, place = {0};
                 label_path(src.p, &lp);
@@ -1447,6 +1586,7 @@ static char *restore_backup(sdc_server *s, const char *name, const char *file)
             else
                 msg = xstrdup("Couldn't copy the backup into the saves folder.");
         }
+        sb_free(&marker);
     }
     sb_free(&src); sb_free(&save); sb_free(&saves); sb_free(&type); sb_free(&desc);
     return msg;
@@ -1880,6 +2020,21 @@ static void client_message(sdc_server *s, const char *text)
         free(msg);
         sb_free(&name);
         sb_free(&file);
+    }
+    else if (!strcmp(t, "sdc_pin"))
+    {
+        sb name = {0}, file = {0}, note = {0};
+        j_get_string(p, "name", &name);
+        j_get_string(p, "file", &file);
+        j_get_string(p, "note", &note);
+        const char *pv = j_find(p, "pin");
+        int pin = pv && !strncmp(pv, "true", 4);
+        char *msg = pin_backup(s, name.p, file.p, pin, sb_str(&note));
+        send_lobby_async(s, msg);
+        free(msg);
+        sb_free(&name);
+        sb_free(&file);
+        sb_free(&note);
     }
     else if (!strcmp(t, "sdc_log"))
     {
