@@ -165,6 +165,13 @@
   are now evenly spaced.
 
 ### Fixed
+- A Mac app built on a Mac with only Apple's tools stayed on the game's
+  loading screen after picking a character: the build left out the tile
+  pictures the game page needs. It now builds them and stops if they're
+  missing.
+- Mac builds no longer fetch Stone Soup again when the pinned version
+  (0.35.0) is already in the build folder: builds after the first need no
+  network.
 - Building the Mac app a second time in the same build folder stopped at the
   patches ("patch does not apply ... zz-clown-leprechaun.patch"): the files
   the patches add were left behind when the source was refreshed.
