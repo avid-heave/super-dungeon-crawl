@@ -19,6 +19,15 @@ if [ ! -d "$CRAWL/.git" ]; then
 else
   # drop local edits (patches, the patched client); they are re-applied
   git -C "$CRAWL" checkout -q -- . 2>/dev/null || true
+  # ...and the files the patches added: left in place, they stop those
+  # patches applying again (a second build in the same folder failed at
+  # zz-clown-leprechaun.patch). Build products stay, so the compile resumes.
+  for p in "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"/patches/*.patch; do
+    [ -f "$p" ] || continue
+    git -C "$CRAWL" apply --summary "$p" 2>/dev/null | awk '$1 == "create" { print $NF }'
+  done | while IFS= read -r f; do
+    git -C "$CRAWL" ls-files --error-unmatch -- "$f" >/dev/null 2>&1 || rm -f "$CRAWL/$f"
+  done
 fi
 git -C "$CRAWL" fetch -q --depth 1 origin "$REF"
 git -C "$CRAWL" -c advice.detachedHead=false checkout -q --detach FETCH_HEAD

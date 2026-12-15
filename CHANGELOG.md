@@ -165,6 +165,13 @@
   are now evenly spaced.
 
 ### Fixed
+- Building the Mac app a second time in the same build folder stopped at the
+  patches ("patch does not apply ... zz-clown-leprechaun.patch"): the files
+  the patches add were left behind when the source was refreshed.
+- The Mac build (`build-mac-app.command`, `scripts/build-macos.sh`) shows
+  clearer progress: steps with a ✓ and their time, a coloured progress bar
+  with a time estimate and the file being compiled, the actual error lines
+  when something fails, and a clean stop on Ctrl+C.
 - Stat sheets showed only at random (and without the grey reason line) after
   saving to the main menu and resuming, or starting a new game, in the same
   window: the page kept watching the old game screen's popups.

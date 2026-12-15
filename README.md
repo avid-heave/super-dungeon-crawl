@@ -379,8 +379,14 @@ it falls back to an Edge/Chrome `--app` window.
 
 Easiest: double-click `build-mac-app.command` in Finder. It checks for the
 Xcode Command Line Tools (and offers to install them), updates the checkout,
-builds Stone Soup 0.35.0 with a progress bar, and opens the finished disk
-image. Build files go to `sdc-build/` next to the checkout.
+builds Stone Soup 0.35.0, and opens the finished disk image. Build files go
+to `sdc-build/` next to the checkout.
+
+On a terminal the build shows each step with a ✓ when done, a progress bar
+with a time estimate while Stone Soup compiles, and, if a step fails, its
+error lines and the log file to look at (`sdc-build/mac-*.log`). Ctrl+C stops
+it cleanly. `SDC_VERBOSE=1` shows every command's output instead; `NO_COLOR=1`
+turns colour off. Off a terminal (CI) the output is plain text.
 
 By hand, on a Mac with the Xcode Command Line Tools (`xcode-select --install`):
 

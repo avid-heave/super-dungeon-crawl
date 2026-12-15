@@ -27,9 +27,20 @@
 #   SDC_NOTARY_APPLE_ID, SDC_NOTARY_TEAM_ID, SDC_NOTARY_PASSWORD
 #                    with a Developer ID: notarize and staple the .dmg
 #                    (the password is an app-specific password)
+#   SDC_VERBOSE=1    show every command's output instead of a spinner
+#   NO_COLOR=1       no colour
+#
+# On a terminal each step runs behind a spinner (its output in a log in the
+# work root, shown if it fails) and the compile shows a progress bar. Off a
+# terminal (CI) the output is plain, as it comes.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=ui.sh
+. "$HERE/scripts/ui.sh"
+# never stop without saying where (set -E: also inside functions)
+set -E
+trap 'rc=$?; ui_fail "build-macos.sh stopped at line $LINENO (status $rc)${STEP_TITLE:+, step: $STEP_TITLE}"' ERR
 ROOT="${SDC_BUILD:-$HOME/sdc-build}"
 SRC="$ROOT/crawl"
 OUT="$ROOT/macos"
@@ -47,78 +58,91 @@ case "$ARCH" in
   arm64)     ARCH_FLAGS=(-arch arm64) ;;
   x86_64)    ARCH_FLAGS=(-arch x86_64) ;;
   universal) ARCH_FLAGS=(-arch arm64 -arch x86_64) ;;
-  *) echo "SDC_MAC_ARCH must be arm64, x86_64 or universal" >&2; exit 2 ;;
+  *) ui_fail "SDC_MAC_ARCH must be arm64, x86_64 or universal"; exit 2 ;;
 esac
 
 need_mac() {
-  [ "$(uname -s)" = Darwin ] || { echo "build-macos.sh runs on macOS" >&2; exit 1; }
+  [ "$(uname -s)" = Darwin ] || { ui_fail "build-macos.sh runs on macOS"; exit 1; }
   xcode-select -p >/dev/null 2>&1 \
-    || { echo "Install the Xcode Command Line Tools first: xcode-select --install" >&2; exit 1; }
+    || { ui_fail "Install the Xcode Command Line Tools first: xcode-select --install"; exit 1; }
 }
 
 use_venv() {
-  [ -x "$VENV/bin/python3" ] || init
+  if [ -x "$VENV/bin/python3" ]; then
+    ui_ok "Already set up ${UI_D}${UI_DOT} $VENV${UI_0}"
+  else
+    init
+  fi
   # crawl's Makefile and stage_client.sh call python3: make it the venv's
   export PATH="$VENV/bin:$PATH"
 }
 
-# "==> [3/6] Compiling Stone Soup" for build-macos.sh all
-STEP=0 STEPS=0
-step() {
+# "[3/6] Compiling Stone Soup" for build-macos.sh all
+STEP=0 STEPS=0 STEP_TITLE=
+step() { # TITLE [NOTE]
   [ "$STEPS" -gt 0 ] || return 0
-  STEP=$((STEP + 1))
-  printf '\n==> [%d/%d] %s\n' "$STEP" "$STEPS" "$*"
+  STEP=$((STEP + 1)) STEP_TITLE="$1"
+  ui_step "$STEP" "$STEPS" "$@"
 }
 
-# Run make (its output goes to LOG) and show how far it got: compiled files
-# out of the source files, as a bar on a terminal ("\r" redraws it) or a
-# line a minute elsewhere (CI logs). Returns make's exit status.
-make_with_progress() { # LOG make-args...
-  local log="$1"; shift
-  local total done_n pct bar w=30 start=$SECONDS last=-60 el
-  total=$( (ls ./*.cc 2>/dev/null || true) | wc -l | tr -d ' ')
-  [ "$total" -gt 0 ] || total=1
-  make "$@" > "$log" 2>&1 &
-  local pid=$!
-  while kill -0 "$pid" 2>/dev/null; do
-    done_n=$( (ls ./*.o 2>/dev/null || true) | wc -l | tr -d ' ')
-    [ "$done_n" -le "$total" ] || done_n=$total
-    pct=$((done_n * 100 / total))
-    el=$((SECONDS - start))
-    if [ -t 1 ]; then
-      bar=$(printf '%*s' $((pct * w / 100)) '' | tr ' ' '#')
-      printf '\r  [%-*s] %3d%%  %d of %d files  %dm%02ds ' "$w" "$bar" "$pct" \
-        "$done_n" "$total" $((el / 60)) $((el % 60))
-    elif [ $((el - last)) -ge 60 ]; then
-      last=$el
-      echo "  compiling: $done_n of $total files ($pct%), $((el / 60)) min"
-    fi
-    sleep 2
-  done
-  local rc=0
-  wait "$pid" || rc=$?
-  [ -t 1 ] && printf '\n'
+# Run make in crawl's source folder (its output goes to LOG) with a progress
+# bar: crawl's own files compiled out of those this build needs. The
+# Makefile itself lists the files and says whether the build flags changed
+# (then every file recompiles); buildui.py counts the rest from the .d files.
+make_with_progress() { # LOG TARGET make-variables...
+  local log="$1" target="$2" list="$ROOT/mac-crawl-objects.txt" mk="$ROOT/mac-objects.mk"
+  local rebuild rc=0
+  shift 2
+  printf '%s\n' 'sdc-print-objects:' \
+    '	@echo $(sort $(OBJECTS) $(EXTRA_OBJECTS)) > "$(SDC_OBJLIST)"' \
+    '	@echo $(NEED_REBUILD)' > "$mk"
+  rm -f "$list"
+  # (only the variables: the target would start the build itself)
+  rebuild="$(SDC_OBJLIST="$list" make --no-print-directory -f Makefile -f "$mk" \
+    "$@" sdc-print-objects 2>/dev/null | tail -1 || true)" || true
+  [ -s "$list" ] || { : > "$list"; rebuild=y; }
+  local passes=1
+  [ "$target" != crawl-universal ] || passes=2  # it compiles everything per chip
+  SDC_UI_PASSES=$passes python3 "$UI_PY" make "$log" "$(pwd)" "$list" "${rebuild:-n}" -- \
+    make -j"$JOBS" "$@" "$target" || rc=$?
   return "$rc"
 }
 
 init() {
   need_mac
   mkdir -p "$ROOT"
-  python3 -m venv "$VENV"
-  "$VENV/bin/python3" -m pip install -q --upgrade pip
+  ui_run "Creating the Python environment" "$ROOT/mac-venv.log" \
+    python3 -m venv "$VENV"
   # PyYAML: crawl's build; tornado: rendering the client page (stage_client.sh)
-  "$VENV/bin/python3" -m pip install -q 'PyYAML==6.0.2' 'tornado==6.5.2'
-  echo "Python venv ready in $VENV"
+  ui_run "Installing PyYAML and tornado" "$ROOT/mac-venv.log" \
+    sh -c '"$1" -m pip install -q --upgrade pip &&
+           "$1" -m pip install -q "PyYAML==6.0.2" "tornado==6.5.2"' _ "$VENV/bin/python3"
+  ui_info "in $VENV"
 }
 
 prepare_tree() {
   mkdir -p "$ROOT"
   # first build, or a pinned commit (SDC_CRAWL_REF): fetch; otherwise keep
   # the checkout as it is
+  local log="$ROOT/mac-source.log" n_new n_old
   if [ ! -d "$SRC/.git" ] || [ -n "${SDC_CRAWL_REF:-}" ]; then
-    bash "$HERE/scripts/fetch_crawl.sh" "$SRC"
+    ui_run "Downloading Stone Soup ${SDC_CRAWL_REF:-master}" "$log" \
+      bash "$HERE/scripts/fetch_crawl.sh" "$SRC"
+    # "crawl c537135 (0.35.0) in DIR" -> "commit c537135 · DIR"
+    [ "$UI_TTY" = 0 ] || ui_info "$(tail -1 "$log" | sed -E "s/^crawl ([0-9a-f]+) \(.*\) in /commit \1 $UI_DOT /")"
+  else
+    ui_ok "Stone Soup source already here ${UI_D}${UI_DOT} $SRC${UI_0}"
   fi
-  bash "$HERE/scripts/apply_patches.sh" "$SRC"
+  ui_run "Applying the fork's patches" "$log.patches" \
+    bash "$HERE/scripts/apply_patches.sh" "$SRC"
+  if [ "$UI_TTY" = 1 ]; then
+    n_new="$(grep -c '^Applied patch' "$log.patches" || true)"
+    n_old="$(grep -c '^Patch already applied' "$log.patches" || true)"
+    ui_info "$((n_new + n_old)) patches: $n_new applied now, $n_old already in"
+    { grep '^WARNING' "$log.patches" || true; } | while IFS= read -r l; do
+      ui_warn "${l#WARNING: }"
+    done
+  fi
 }
 
 build_crawl() {
@@ -140,27 +164,43 @@ build_crawl() {
     universal) target=crawl-universal ;;
   esac
   [ "$ARCH" != "$host" ] || target=crawl
-  echo "Building crawl ($(git describe), $ARCH) - this takes a few minutes."
-  echo "  (every compiler line: $ROOT/mac-crawl.log)"
-  make_with_progress "$ROOT/mac-crawl.log" -j"$JOBS" "${flags[@]}" "$target" \
-    || { echo "The build stopped. The last lines of the log:"; tail -40 "$ROOT/mac-crawl.log"; exit 1; }
+  ui_info "for $ARCH $UI_DOT $JOBS files at a time"
+  local rc=0
+  make_with_progress "$ROOT/mac-crawl.log" "$target" "${flags[@]}" || rc=$?
+  [ "$rc" != 130 ] || ui_stopped
+  if [ "$rc" != 0 ]; then
+    ui_fail "Compiling Stone Soup failed"
+    if [ "$UI_TTY" = 1 ]; then ui_show_log "$ROOT/mac-crawl.log"
+    else echo "The last lines of the log:"; tail -40 "$ROOT/mac-crawl.log"; fi
+    exit 1
+  fi
   mkdir -p "$GAME/bin"
   cp "$target" "$GAME/bin/crawl"
   strip -x "$GAME/bin/crawl"
   # the same crawlhost as the Android app and the Windows exe
-  clang -O2 -Wall "${ARCH_FLAGS[@]}" -mmacosx-version-min="$MIN_MACOS" \
+  ui_run "Compiling the game helper (crawlhost)" "$ROOT/mac-crawlhost.log" \
+    clang -O2 -Wall "${ARCH_FLAGS[@]}" -mmacosx-version-min="$MIN_MACOS" \
     -o "$GAME/bin/crawlhost" "$HERE/android/native/crawlhost.c"
-  lipo -info "$GAME/bin/crawl" "$GAME/bin/crawlhost"
+  if [ "$UI_TTY" = 1 ]; then
+    ui_info "crawl: $(lipo -archs "$GAME/bin/crawl")  crawlhost: $(lipo -archs "$GAME/bin/crawlhost")"
+  else
+    lipo -info "$GAME/bin/crawl" "$GAME/bin/crawlhost"
+  fi
 }
 
 stage() {
   # client + game data, laid out like the Windows package: crawl/, web/
-  bash "$HERE/scripts/stage_client.sh" "$SRC" "$GAME"
+  ui_run "Copying the game data and building the game page" "$ROOT/mac-stage.log" \
+    bash "$HERE/scripts/stage_client.sh" "$SRC" "$GAME"
   # the staging tree must not ship a player's files
   rm -rf "$GAME/crawl/saves" "$GAME/crawl/morgue" "$GAME/crawl/sock" \
     "$GAME/crawl/rcs/player.rc" "$GAME/crawl/rcs/player.macro"
   git -C "$SRC" rev-parse --short HEAD > "$GAME/crawl/VERSION"
-  du -sh "$GAME/bin" "$GAME/crawl" "$GAME/web"
+  if [ "$UI_TTY" = 1 ]; then
+    ui_info "$(du -sh "$GAME/bin" "$GAME/crawl" "$GAME/web" | awk '{n=$2; sub(".*/","",n); printf "%s%s %s", (NR>1?",  ":""), n, $1}')"
+  else
+    du -sh "$GAME/bin" "$GAME/crawl" "$GAME/web"
+  fi
 }
 
 version() {
@@ -172,15 +212,8 @@ version() {
   echo "${v#v}"
 }
 
-sign() { # sign FILE...
-  local opts=(--force --sign "$SIGN_ID")
-  # a real identity gets the hardened runtime and a timestamp (notarization)
-  [ "$SIGN_ID" = - ] || opts+=(--options runtime --timestamp)
-  codesign "${opts[@]}" "$@"
-}
-
 build_app() {
-  [ -x "$GAME/bin/crawl" ] || { echo "run build first" >&2; exit 1; }
+  [ -x "$GAME/bin/crawl" ] || { ui_fail "run build first"; exit 1; }
   local v short
   v="$(version)"
   # CFBundleShortVersionString wants numbers: 1.7.1-3-gabc -> 1.7.1
@@ -192,7 +225,8 @@ build_app() {
 
   rm -rf "$APP"
   mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/game"
-  clang -fobjc-arc -O2 -Wall "${ARCH_FLAGS[@]}" -mmacosx-version-min="$MIN_MACOS" \
+  ui_run "Compiling the app's window and built-in server" "$ROOT/mac-app.log" \
+    clang -fobjc-arc -O2 -Wall "${ARCH_FLAGS[@]}" -mmacosx-version-min="$MIN_MACOS" \
     -o "$APP/Contents/MacOS/super-dungeon-crawl" \
     "$HERE/macos/main.m" "$HERE/macos/localserver.c" \
     -framework Cocoa -framework WebKit
@@ -208,36 +242,66 @@ build_app() {
   rsync -a "$GAME/crawl" "$GAME/web" "$APP/Contents/Resources/game/"
 
   # inside out: the helper programs, then the app
-  sign "$APP/Contents/MacOS/crawl" "$APP/Contents/MacOS/crawlhost"
-  sign "$APP"
-  codesign --verify --strict --deep "$APP"
-  echo "Built: $APP ($v, $ARCH, signed: $SIGN_ID)"
+  local how="ad hoc"
+  [ "$SIGN_ID" = - ] || how="$SIGN_ID"
+  local opts=(--force --sign "$SIGN_ID")
+  # a real identity gets the hardened runtime and a timestamp (notarization)
+  [ "$SIGN_ID" = - ] || opts+=(--options runtime --timestamp)
+  ui_run "Signing the app ($how)" "$ROOT/mac-sign.log" sh -c '
+    app=$1; shift
+    codesign "$@" "$app/Contents/MacOS/crawl" "$app/Contents/MacOS/crawlhost" &&
+    codesign "$@" "$app" &&
+    codesign --verify --strict --deep "$app"' _ "$APP" "${opts[@]}"
+  if [ "$UI_TTY" = 1 ]; then ui_info "$APP ($v)"
+  else echo "Built: $APP ($v, $ARCH, signed: $SIGN_ID)"; fi
 }
 
 package() {
-  [ -d "$APP" ] || { echo "run app first" >&2; exit 1; }
+  [ -d "$APP" ] || { ui_fail "run app first"; exit 1; }
   mkdir -p "$DIST"
   local dmg="$DIST/super-dungeon-crawl-macos-$ARCH.dmg" tmp="$OUT/dmg"
   rm -rf "$tmp" "$dmg"
   mkdir -p "$tmp"
   ditto "$APP" "$tmp/$APP_NAME.app"
   ln -s /Applications "$tmp/Applications"
-  hdiutil create -quiet -volname "$APP_NAME" -srcfolder "$tmp" -fs HFS+ \
+  ui_run "Making the disk image" "$ROOT/mac-dmg.log" \
+    hdiutil create -quiet -volname "$APP_NAME" -srcfolder "$tmp" -fs HFS+ \
     -format UDZO -ov "$dmg"
   rm -rf "$tmp"
   if [ "$SIGN_ID" != - ]; then
-    codesign --force --sign "$SIGN_ID" --timestamp "$dmg"
+    ui_run "Signing the disk image" "$ROOT/mac-dmg.log" \
+      codesign --force --sign "$SIGN_ID" --timestamp "$dmg"
     if [ -n "${SDC_NOTARY_APPLE_ID:-}" ]; then
-      xcrun notarytool submit "$dmg" --apple-id "$SDC_NOTARY_APPLE_ID" \
+      ui_run "Notarizing with Apple (can take a while)" "$ROOT/mac-notary.log" \
+        xcrun notarytool submit "$dmg" --apple-id "$SDC_NOTARY_APPLE_ID" \
         --team-id "${SDC_NOTARY_TEAM_ID:?}" --password "${SDC_NOTARY_PASSWORD:?}" --wait
-      xcrun stapler staple "$dmg"
+      ui_run "Stapling the notarization" "$ROOT/mac-notary.log" \
+        xcrun stapler staple "$dmg"
     fi
   fi
-  ls -lh "$dmg"
+  # (build-macos.sh all names it in its summary)
+  if [ "$UI_TTY" = 0 ]; then ls -lh "$dmg"
+  elif [ "$STEPS" = 0 ]; then ui_info "$(size_of "$dmg") $UI_DOT $dmg"; fi
+}
+
+size_of() { du -h "$1" | cut -f1 | tr -d ' ' | sed -E 's/([0-9.])([KMG])$/\1 \2B/'; }
+
+# The closing lines of build-macos.sh all
+summary() { # START_SECONDS
+  local dmg="$DIST/super-dungeon-crawl-macos-$ARCH.dmg"
+  if [ "$UI_TTY" = 1 ]; then
+    printf '\n%s%s%s Built Super Dungeon Crawl %s%s  %s%s%s\n' "$UI_G" "$UI_B" \
+      "$UI_OK" "$(version)" "$UI_0" "$UI_D" "$(ui_dur $((SECONDS - $1)))" "$UI_0"
+    ui_kv "Disk image" "$dmg"
+    ui_kv "Size" "$(size_of "$dmg")"
+    ui_kv "For" "$ARCH, macOS $MIN_MACOS or later"
+  else
+    echo "Built $(version) in $(ui_dur $((SECONDS - $1))): $dmg"
+  fi
 }
 
 run_app() {
-  [ -d "$APP" ] || { echo "run app first" >&2; exit 1; }
+  [ -d "$APP" ] || { ui_fail "run app first"; exit 1; }
   exec "$APP/Contents/MacOS/super-dungeon-crawl" --debug "$@"
 }
 
@@ -248,12 +312,13 @@ case "${1:-}" in
   app)     need_mac; build_app ;;
   package) need_mac; package ;;
   run)     shift; run_app "$@" ;;
-  all)     need_mac; STEPS=6
+  all)     need_mac; STEPS=6 t0=$SECONDS
            step "Python helpers"; use_venv
            step "Stone Soup source and the fork's patches"; prepare_tree
-           step "Compiling Stone Soup (the long part)"; build_crawl
+           step "Compiling Stone Soup" "the long part"; build_crawl
            step "Game data and the game page"; stage
            step "The app"; build_app
-           step "The disk image"; package ;;
+           step "The disk image"; package
+           summary "$t0" ;;
   *) echo "usage: build-macos.sh init|build|stage|app|package|run|all  (work dir: $ROOT)" >&2; exit 2 ;;
 esac

@@ -17,43 +17,58 @@ set -euo pipefail
 cd "$(dirname "$0")"
 HERE="$(pwd)"
 start=$SECONDS
+# shellcheck source=scripts/ui.sh
+. scripts/ui.sh
 
-say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
-fail() {
-  printf '\n\033[1;31m%s\033[0m\n' "$*"
+stopped() {
+  [ "$?" != 130 ] || exit 130  # Ctrl+C: build-macos.sh already said so
+  ui_fail "The build stopped after $(ui_dur $((SECONDS - start)))."
+  printf '    The red lines above say why. To get help, share them and the\n' >&2
+  printf '    log file named there.\n\n' >&2
   exit 1
 }
-trap 'fail "The build stopped. The lines above say why."' ERR
+trap stopped ERR
 
-say "Super Dungeon Crawl: building the Mac app"
+ui_title "Super Dungeon Crawl ${UI_DOT} building the Mac app"
 
 # 1. Apple's command-line tools (compiler, git, make)
 if ! xcode-select -p >/dev/null 2>&1; then
   xcode-select --install >/dev/null 2>&1 || true
   trap - ERR
-  fail "Apple's command-line tools aren't installed yet. A window has opened to install them; when it has finished, run this again."
+  ui_fail "Apple's command-line tools aren't installed yet."
+  printf '    A window has opened to install them. When it has finished, run this again.\n\n' >&2
+  exit 1
 fi
 
 # 2. The newest code of this branch
 if [ -z "${SDC_NO_UPDATE:-}" ] && [ -d .git ]; then
-  say "Getting the newest code"
-  if ! git pull --ff-only; then
-    echo "(Couldn't update - building the code that's here.)"
+  if out="$(git pull --ff-only 2>&1)"; then
+    case "$out" in
+      *"Already up to date"*) ui_ok "Code is up to date" ;;
+      *) ui_ok "Got the newest code" ;;
+    esac
+  else
+    ui_warn "Couldn't update; building the code that's here."
+    printf '%s\n' "$out" | tail -3 | sed 's/^/    /' >&2
   fi
 fi
-echo "Build $(tr -d ' \n' < macos/VERSION 2>/dev/null || echo '?'), code $(git rev-parse --short HEAD 2>/dev/null || echo '?')"
+ui_kv "Build" "$(tr -d ' \n' < macos/VERSION 2>/dev/null || echo '?')"
+subject="$(git log -1 --format=%s 2>/dev/null || true)"
+[ "${#subject}" -le 60 ] || subject="${subject:0:57}..."
+ui_kv "Code" "$(git rev-parse --short HEAD 2>/dev/null || echo '?')  $subject"
 
 # 3. Build: Stone Soup, the app, the disk image (prints its own progress)
 export SDC_BUILD="${SDC_BUILD:-$(cd .. && pwd)/sdc-build}"
 export SDC_CRAWL_REF="${SDC_CRAWL_REF:-0.35.0}"
 # this Mac's own chip (arm64 on Apple silicon): needs nothing but Apple's tools
 export SDC_MAC_ARCH="${SDC_MAC_ARCH:-$(uname -m)}"
+ui_kv "Build folder" "$SDC_BUILD"
 bash scripts/build-macos.sh all
 
 # 4. Done: open the disk image (drag the app to Applications to install)
-dmg="$HERE/dist/super-dungeon-crawl-macos-$SDC_MAC_ARCH.dmg"
-el=$((SECONDS - start))
 trap - ERR
-say "Done in $((el / 60)) min $((el % 60)) s: $dmg"
-echo "Opening it: drag the app onto Applications (replacing the old one keeps your saves)."
+dmg="$HERE/dist/super-dungeon-crawl-macos-$SDC_MAC_ARCH.dmg"
+ui_kv "Next" "drag the app onto Applications in the window that opens"
+ui_kv "" "(replacing the old app keeps your saves, settings and backups)"
+printf '\n'
 open "$dmg"
