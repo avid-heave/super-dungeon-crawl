@@ -126,7 +126,7 @@ prepare_tree() {
   # the checkout as it is
   local log="$ROOT/mac-source.log" n_new n_old
   if [ ! -d "$SRC/.git" ] || [ -n "${SDC_CRAWL_REF:-}" ]; then
-    ui_run "Downloading Stone Soup ${SDC_CRAWL_REF:-master}" "$log" \
+    ui_run "Getting Stone Soup ${SDC_CRAWL_REF:-master}" "$log" \
       bash "$HERE/scripts/fetch_crawl.sh" "$SRC"
     # "crawl c537135 (0.35.0) in DIR" -> "commit c537135 · DIR"
     [ "$UI_TTY" = 0 ] || ui_info "$(tail -1 "$log" | sed -E "s/^crawl ([0-9a-f]+) \(.*\) in /commit \1 $UI_DOT /")"
