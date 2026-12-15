@@ -156,22 +156,38 @@ build_crawl() {
   # or both) make that tool look for libpng through pkg-config, i.e.
   # Homebrew: fine on GitHub's Macs, but a Mac with only the Command Line
   # Tools stopped with "_png_... referenced from tile.o" (session 09).
-  local target host
+  # target: the program it makes; goal: what make is asked for. The plain
+  # build's goal must be "all" (program, docs and the game page's tile
+  # pictures): "crawl" alone left out the pictures, and the game page then
+  # waited on its loading screen forever (session 10). The named targets
+  # run "all" themselves.
+  local target goal host
   host="$(uname -m)"
   case "$ARCH" in
     arm64)     target=crawl-arm64-apple-macos11 ;;
     x86_64)    target=crawl-x86_64-apple-macos10.7 ;;
     universal) target=crawl-universal ;;
   esac
-  [ "$ARCH" != "$host" ] || target=crawl
+  goal=$target
+  [ "$ARCH" != "$host" ] || { target=crawl goal=all; }
   ui_info "for $ARCH $UI_DOT $JOBS files at a time"
   local rc=0
-  make_with_progress "$ROOT/mac-crawl.log" "$target" "${flags[@]}" || rc=$?
+  make_with_progress "$ROOT/mac-crawl.log" "$goal" "${flags[@]}" || rc=$?
   [ "$rc" != 130 ] || ui_stopped
   if [ "$rc" != 0 ]; then
     ui_fail "Compiling Stone Soup failed"
     if [ "$UI_TTY" = 1 ]; then ui_show_log "$ROOT/mac-crawl.log"
     else echo "The last lines of the log:"; tail -40 "$ROOT/mac-crawl.log"; fi
+    exit 1
+  fi
+  # the game page can't start without the tile pictures and their indexes
+  local f missing=""
+  for f in main.png player.png floor.png gui.png tileinfo-main.js tileinfo-gui.js; do
+    [ -s "webserver/game_data/static/$f" ] || missing="$missing $f"
+  done
+  if [ -n "$missing" ]; then
+    ui_fail "The build made no tile pictures for the game page:$missing"
+    ui_info "(the game would stay on its loading screen) log: $ROOT/mac-crawl.log"
     exit 1
   fi
   mkdir -p "$GAME/bin"

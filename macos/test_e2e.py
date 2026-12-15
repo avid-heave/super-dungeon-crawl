@@ -254,7 +254,15 @@ def main():
         st, _ = http_get(port, path.decode())
         if st != 200:
             fail("asset %s: HTTP %d" % (path.decode(), st))
-    ok("page assets load")
+    # the game's tile pictures and their index files: without them the game
+    # page waits on its loading screen forever (a local build in session 10
+    # made only the crawl program, not crawl's "all" target)
+    for f in ("main.png", "player.png", "floor.png", "gui.png", "tileinfo-main.js",
+              "tileinfo-player.js", "tileinfo-dngn.js", "tileinfo-gui.js"):
+        st, _ = http_get(port, "/gamedata/local/" + f)
+        if st != 200:
+            fail("game data %s: HTTP %d (the game page would never finish loading)" % (f, st))
+    ok("page assets load, tile pictures included")
 
     bad = WS(port, token, origin="https://evil.example")
     if bad.status != 403:
