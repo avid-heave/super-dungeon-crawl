@@ -1,0 +1,335 @@
+// The inventory's Worn page (session 12; the owner chose the Caves of Qud
+// style mockup with stats row 1): the game's "Worn" page (the first page of
+// `i`, patches/zzzzzzzzz-worn-page.patch) drawn as
+//   - a stats row in four groups: Health (HP and MP bars), Defence (AC, EV,
+//     SH), Attributes (Str, Int, Dex, with what the gear adds in green) and
+//     From your gear (what the worn items grant: rF+, Regen, ...),
+//   - EQUIPMENT: the body as a tree of parts (Head, Neck, Back, Body, Right
+//     Arm > Right Hand > Finger, ...) with what each holds,
+//   - INVENTORY: the gear carried but not worn, by kind,
+//   - a box with the selected item's name and what it does.
+// The game's own menu stays underneath (hidden): arrow keys, letters and
+// Enter work as on any inventory page, and the row the game hovers is the
+// one marked here with ">". Clicking a row opens the item, as clicking its
+// line in the list does. The rows, effects, gear bonuses and grants come
+// from the game's "sdc_worn" message, sent just before the page.
+// Option worn_page; off shows the game's plain list.
+// Debug: window.sdc_worn_last() (data shown).
+define(["jquery", "comm", "./sdc_api", "./player", "./cell_renderer",
+        "./util", "./stats"],
+function ($, comm, api, player, cr, util, stats) {
+    "use strict";
+
+    api.register_option({ key: "worn_page",
+                          label: "Body view on the inventory's Worn page",
+                          default: true });
+
+    var data = null;           // the last sdc_worn message
+    var n_data = 0;
+    var pointed = null;        // letter of the row under the pointer
+
+    // the gear item with this letter (gear letters are their slot)
+    function inv_item(letter)
+    {
+        var inv = player.inv || {};
+        for (var k in inv)
+        {
+            var it = inv[k];
+            if (+k < 52 && it && it.base_type !== 100
+                && it.letter === letter.charCodeAt(0))
+            {
+                return it;
+            }
+        }
+        return null;
+    }
+
+    function tile(letter, size)
+    {
+        var it = inv_item(letter);
+        if (!it || !it.tile)
+            return $("<span class='wp-pic'>").css({ width: size, height: size });
+        var r = new cr.DungeonCellRenderer();
+        var c = document.createElement("canvas");
+        util.init_canvas(c, r.cell_width, r.cell_height);
+        r.init(c);
+        it.tile.forEach(function (t) { r.draw_main(t, 0, 0); });
+        return $(c).addClass("wp-pic").css({ width: size, height: size });
+    }
+
+    function icon(name)
+    {
+        return $("<svg class='wp-ico' viewBox='0 0 16 16' aria-hidden='true'>"
+                 + stats.icon_svg(name) + "</svg>");
+    }
+
+    // the game's menu lines: { letter: li } and the carried part, in order
+    function menu_lines(m)
+    {
+        var by = {}, carried = [], worn = {};
+        (data.rows || []).forEach(function (r) { if (r.letter) worn[r.letter] = 1; });
+        $(m).find(".menu_contents li").each(function () {
+            var text = $(this).text().replace(/^\s+/, "");
+            var mm = /^(\S) - (.*)$/.exec(text);
+            if (mm)
+            {
+                by[mm[1]] = this;
+                if (!worn[mm[1]])
+                    carried.push({ letter: mm[1], name: mm[2].replace(/^(a|an|the) /, ""),
+                                   li: this });
+            }
+            else if (this.classList.contains("level1") && carried.length >= 0)
+            {
+                var head = text.replace(/\s*\(.*$/, "").trim();
+                if (head)
+                    carried.push({ head: head });
+            }
+        });
+        // drop headings with nothing under them (the worn items' kinds)
+        carried = carried.filter(function (c, i) {
+            return !c.head || (carried[i + 1] && !carried[i + 1].head);
+        });
+        return { by: by, carried: carried };
+    }
+
+    function hovered_letter(m)
+    {
+        var li = m.querySelector(".menu_contents li.hovered");
+        if (!li) return null;
+        var mm = /^(\S) - /.exec($(li).text().replace(/^\s+/, ""));
+        return mm ? mm[1] : null;
+    }
+
+    function open_item(view, letter)
+    {
+        var li = view.lines.by[letter];
+        if (li)
+            $(li).trigger($.Event("click", { which: 1 }));
+    }
+
+    // ------------------------------------------------------------ stats row
+
+    function stats_row()
+    {
+        var p = player, adds = data.adds || {};
+        var row = $("<div class='wp-stats'>");
+
+        var health = $("<div class='wp-group wp-health'>")
+            .append($("<div class='wp-head'>").text("HEALTH"));
+        [["HP", p.hp, p.hp_max, "hp"], ["MP", p.mp, p.mp_max, "mp"]].forEach(function (b) {
+            var pct = b[2] > 0 ? Math.max(0, Math.min(100, 100 * b[1] / b[2])) : 0;
+            health.append($("<div class='wp-bar-row'>").append(
+                $("<span class='wp-bar-lab'>").text(b[0]),
+                $("<span class='wp-bar wp-" + b[3] + "'>").append(
+                    $("<i>").css("width", pct + "%")),
+                $("<span class='wp-bar-num wp-" + b[3] + "'>").text(b[1] + "/" + b[2])));
+        });
+
+        function pair(key, lab, value, cls)
+        {
+            var top = $("<span class='wp-pair-top'>").append(
+                icon(key), $("<span class='wp-num'>").text(value));
+            if (adds[key])
+                top.append($("<span class='wp-add'>")
+                    .text((adds[key] > 0 ? "+" : "") + adds[key]));
+            return $("<span class='wp-pair " + cls + "'>").append(
+                top, $("<span class='wp-lab'>").text(lab));
+        }
+        var def = $("<div class='wp-group'>").append(
+            $("<div class='wp-head'>").text("DEFENCE"),
+            $("<div class='wp-pairs'>").append(pair("ac", "AC", p.ac, "wp-def"),
+                pair("ev", "EV", p.ev, "wp-def"), pair("sh", "SH", p.sh, "wp-def")));
+        var att = $("<div class='wp-group'>").append(
+            $("<div class='wp-head'>").text("ATTRIBUTES"),
+            $("<div class='wp-pairs'>").append(pair("str", "STR", p.str, "wp-att"),
+                pair("int", "INT", p.int, "wp-att"), pair("dex", "DEX", p.dex, "wp-att")));
+        var grants = (data.grants || []);
+        var gear = $("<div class='wp-group'>").append(
+            $("<div class='wp-head'>").text("FROM YOUR GEAR"),
+            $("<div class='wp-chips'>").append(grants.length
+                ? grants.map(function (g) { return $("<span class='wp-chip'>").text(g); })
+                : $("<span class='wp-none'>").text("-")));
+        return row.append(health, def, att, gear);
+    }
+
+    // ----------------------------------------------------------- the page
+
+    function build(m)
+    {
+        var view = { lines: menu_lines(m), rows: {} };
+        var items = data.items || {};
+        var $v = $("<div class='sdc-worn'>");
+        $v.append(stats_row());
+
+        var eq = $("<div class='wp-eq'>").append($("<div class='wp-title'>").text("EQUIPMENT"));
+        (data.rows || []).forEach(function (r) {
+            var $r = $("<div class='wp-row'>").attr("data-letter", r.letter || "");
+            $r.append($("<span class='wp-cur'>"),
+                      $("<span class='wp-part'>").css("padding-left", (r.depth * 18) + "px")
+                          .text(r.part));
+            if (r.letter && items[r.letter])
+            {
+                var it = items[r.letter];
+                $r.append(tile(r.letter, 24),
+                          $("<span class='wp-key'>").text(r.letter + ")"),
+                          $("<span class='wp-name'>").text(it.name));
+                if (r.again || r.melded || it.melded)
+                    $r.addClass("wp-dim");
+                if (r.melded || it.melded)
+                    $r.append($("<span class='wp-tag'>").text("melded"));
+                (view.rows[r.letter] = view.rows[r.letter] || []).push($r[0]);
+            }
+            else
+                $r.append($("<span class='wp-empty'>").text("-"));
+            eq.append($r);
+        });
+
+        var carried = $("<div class='wp-inv'>").append($("<div class='wp-title'>").text("INVENTORY"));
+        view.lines.carried.forEach(function (c) {
+            if (c.head)
+            {
+                carried.append($("<div class='wp-cat'>").text("[-] " + c.head));
+                return;
+            }
+            var $r = $("<div class='wp-row wp-carried'>").attr("data-letter", c.letter)
+                .append($("<span class='wp-cur'>"), tile(c.letter, 24),
+                        $("<span class='wp-key'>").text(c.letter + ")"),
+                        $("<span class='wp-name'>").text(c.name));
+            (view.rows[c.letter] = view.rows[c.letter] || []).push($r[0]);
+            carried.append($r);
+        });
+        if (!view.lines.carried.length)
+            carried.append($("<div class='wp-none'>").text("-"));
+
+        var desc = $("<div class='wp-desc'>");
+        view.desc = desc[0];
+        view.names = {};
+        view.lines.carried.forEach(function (c) { if (c.letter) view.names[c.letter] = c.name; });
+
+        $v.append($("<div class='wp-cols'>").append(eq, carried), desc);
+
+        $v.on("mouseenter", ".wp-row[data-letter]", function () {
+            var l = this.getAttribute("data-letter");
+            if (!l) return;
+            pointed = l;
+            mark(m);
+        }).on("mouseleave", ".wp-row", function () {
+            pointed = null;
+            mark(m);
+        }).on("click", ".wp-row[data-letter]", function (ev) {
+            var l = this.getAttribute("data-letter");
+            if (l && ev.which === 1)
+                open_item(view, l);
+        });
+        view.el = $v[0];
+        return view;
+    }
+
+    // the ">" row and the description box
+    function mark(m)
+    {
+        var view = m && m.__sdc_worn;
+        if (!view) return;
+        var l = pointed || hovered_letter(m);
+        if (l === view.marked) return;
+        view.marked = l;
+        $(view.el).find(".wp-row.wp-on").removeClass("wp-on");
+        (view.rows[l] || []).forEach(function (r) { r.classList.add("wp-on"); });
+        var $d = $(view.desc).empty();
+        var it = l && (data.items || {})[l];
+        if (it)
+        {
+            $d.append($("<div class='wp-desc-name'>").text(it.name),
+                      $("<div class='wp-desc-fx'>").text(
+                          it.melded ? "melded" : (it.fx || []).join("   ")));
+        }
+        else if (l && view.names[l])
+            $d.append($("<div class='wp-desc-name'>").text(view.names[l]));
+    }
+
+    // put the page on the Worn menu, take it off other pages
+    function sync()
+    {
+        $("#ui-stack .menu_inventory").each(function () {
+            var m = this;
+            var title = $(m).children(".menu_title").text().trim();
+            var want = /^Worn\b/.test(title) && data && api.get("worn_page");
+            var view = m.__sdc_worn;
+            var n_lines = $(m).find(".menu_contents li").length;
+            if (view && (!want || view.data !== data || view.n_lines !== n_lines))
+            {
+                $(view.el).remove();
+                m.__sdc_worn = null;
+                view = null;
+                $(m).removeClass("sdc-worn-on");
+            }
+            if (want && !view)
+            {
+                try
+                {
+                    view = build(m);
+                    view.data = data;
+                    view.n_lines = n_lines;
+                    m.__sdc_worn = view;
+                    $(m).children(".menu_title").after(view.el);
+                    $(m).addClass("sdc-worn-on");
+                }
+                catch (err)
+                {
+                    api.warn("worn page", err);
+                    return;
+                }
+            }
+            if (view)
+                mark(m);
+        });
+    }
+
+    var pending = false;
+    function soon()
+    {
+        if (pending) return;
+        pending = true;
+        window.requestAnimationFrame(function () { pending = false; sync(); });
+    }
+
+    // watch the popup area (it is replaced when the game screen is rebuilt)
+    var observed = null;
+    var obs = new MutationObserver(function (list) {
+        for (var i = 0; i < list.length; ++i)
+        {
+            var t = list[i].target;
+            if (!(t.closest && t.closest(".sdc-worn")))
+            {
+                soon();
+                return;
+            }
+        }
+    });
+    function watch()
+    {
+        var st = document.getElementById("ui-stack");
+        if (!st || st === observed) return;
+        obs.disconnect();
+        observed = st;
+        obs.observe(st, { childList: true, subtree: true, characterData: true,
+                          attributes: true, attributeFilter: ["class"] });
+    }
+    watch();
+    api.on("game_init", watch);
+    api.on("setting", function (key) { if (key === "worn_page") soon(); });
+    window.setInterval(watch, 1000);
+
+    try {
+        comm.register_handlers({ sdc_worn: function (d) {
+            data = d;
+            n_data++;
+            soon();
+        } });
+    }
+    catch (err) { api.warn("sdc_worn handler", err); }
+
+    window.sdc_worn_last = function () { return data; };
+
+    return {};
+});

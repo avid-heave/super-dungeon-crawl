@@ -439,5 +439,8 @@ define(["jquery", "./sdc_api"], function ($, api) {
 
     return {
         render: render,
+        // the inner SVG of a stat icon ("ac", "ev", "sh", "str", "int",
+        // "dex", "speed"); used by the inventory's Worn page
+        icon_svg: function (name) { return ICON_PATHS[name] || ""; },
     };
 });

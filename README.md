@@ -586,6 +586,13 @@ stops the build; `SDC_ALLOW_PATCH_FAIL=1` builds without it instead.
   `player-equip.cc`): `sdc_ident` carries `use`, true when the item was
   identified by drinking, reading or putting it on; the "Identified" banner
   only treats the log lines around it as the item's effect then.
+- `zzzzzzzzz-worn-page.patch` (`invent.cc`, `invent.h`, `describe.cc`): the
+  inventory (`i`) opens on a "Worn" page: the worn items in body order (head
+  to feet), then the gear carried but not worn. With it the game sends
+  `sdc_worn`: the body-part rows, what each worn item does (what taking it
+  off would change, worked out like the gear sheets, plus its other short
+  properties), what the gear adds to Str/Int/Dex and what it grants, for
+  the page's Caves of Qud style view (`wornpage.js`).
 
 To revert them, `git checkout` those files in `$SDC_BUILD/crawl` and rebuild.
 

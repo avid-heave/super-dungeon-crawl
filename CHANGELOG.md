@@ -3,6 +3,15 @@
 ## Unreleased
 
 ### Added
+- A Worn page at the front of the inventory (i), in the style of Caves of
+  Qud: your body from head to feet with what each part holds (both hands
+  for a two-handed weapon, melded items dimmed, eight rings for an
+  Octopode, floating armour for a Poltergeist), the gear you carry but
+  aren't wearing, and a stats row in four groups: health, defence,
+  attributes with what your gear adds, and what your gear grants (rF+,
+  Regen...). The selected item's box says what it does for you. Keys,
+  letters and clicks work as on the other pages. Setting: "Body view on
+  the inventory's Worn page" (off: a plain list).
 - Save backups in the Mac app: every save the game writes (changing floor,
   every 10 minutes of play, saving and quitting) is copied to a Backups
   folder, per character. The main menu's Backups section lists each

@@ -1,0 +1,92 @@
+/* The inventory's Worn page (wornpage.js): Caves of Qud style. */
+.menu_inventory.sdc-worn-on > .menu_contents,
+.menu_inventory.sdc-worn-on > .menu_more { display: none !important; }
+
+.sdc-worn {
+    --wp-bg: #0c1416; --wp-txt: #9fb3ad; --wp-dim: #5d7570; --wp-head: #e0e0d0;
+    --wp-rule: #22332f; --wp-hi: #cfc041; --wp-name: #7ac47a;
+    --wp-hp: #d0584e; --wp-mp: #5b8ad6; --wp-def: #8fc8dc; --wp-att: #e2cf9a;
+    --wp-gear: #7ac47a;
+    box-sizing: border-box;
+    width: min(950px, 94vw);
+    margin-top: 12px;
+    padding: 14px 16px;
+    background: var(--wp-bg);
+    color: var(--wp-txt);
+    font-size: 15px;
+    line-height: normal;
+    white-space: normal;
+}
+
+/* stats row: four groups */
+.sdc-worn .wp-stats {
+    display: flex; align-items: flex-start;
+    padding: 4px 4px 12px; margin-bottom: 12px;
+    border-bottom: 1px solid var(--wp-rule);
+}
+.sdc-worn .wp-group { padding: 0 22px; border-left: 1px solid var(--wp-rule); }
+.sdc-worn .wp-health { padding-left: 4px; border-left: none; }
+.sdc-worn .wp-head { font-size: 11px; letter-spacing: 0.14em; color: var(--wp-dim); margin-bottom: 6px; }
+.sdc-worn .wp-bar-row { display: flex; align-items: center; gap: 8px; height: 20px; }
+.sdc-worn .wp-bar-lab { width: 24px; color: var(--wp-dim); font-size: 13px; }
+.sdc-worn .wp-bar { position: relative; width: 80px; height: 8px; background: #1b2624; border-radius: 1px; }
+.sdc-worn .wp-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 1px; }
+.sdc-worn .wp-bar.wp-hp i { background: var(--wp-hp); }
+.sdc-worn .wp-bar.wp-mp i { background: var(--wp-mp); }
+.sdc-worn .wp-bar-num { font-size: 14px; }
+.sdc-worn .wp-bar-num.wp-hp { color: var(--wp-hp); }
+.sdc-worn .wp-bar-num.wp-mp { color: var(--wp-mp); }
+.sdc-worn .wp-pairs { display: flex; }
+.sdc-worn .wp-pair { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; margin-right: 18px; }
+.sdc-worn .wp-pair-top { display: flex; align-items: center; gap: 6px; }
+.sdc-worn .wp-num { font-size: 18px; }
+.sdc-worn .wp-def { color: var(--wp-def); }
+.sdc-worn .wp-att { color: var(--wp-att); }
+.sdc-worn .wp-lab { color: var(--wp-dim); font-size: 11px; letter-spacing: 0.08em; margin-left: 21px; }
+.sdc-worn .wp-add { color: var(--wp-gear); font-size: 13px; margin-left: 2px; }
+.sdc-worn .wp-ico {
+    width: 15px; height: 15px; flex: none; overflow: visible;
+    fill: none; stroke: currentColor; stroke-width: 1.35;
+    stroke-linecap: round; stroke-linejoin: round;
+}
+.sdc-worn .wp-ico .sdc-ico-faint { stroke-width: 1.1; opacity: 0.6; }
+.sdc-worn .wp-chips { display: flex; flex-wrap: wrap; gap: 6px; max-width: 220px; }
+.sdc-worn .wp-chip {
+    padding: 1px 8px; border: 1px solid #2f4a3a; border-radius: 10px;
+    color: var(--wp-gear); font-size: 13px;
+}
+.sdc-worn .wp-none { color: var(--wp-dim); }
+
+/* equipment tree and carried gear */
+.sdc-worn .wp-cols { display: flex; gap: 10px; }
+.sdc-worn .wp-eq { flex: 0 0 520px; min-width: 0; }
+.sdc-worn .wp-inv { flex: 1 1 auto; min-width: 0; border-left: 1px solid var(--wp-rule); padding-left: 18px; }
+.sdc-worn .wp-title { color: var(--wp-head); margin-bottom: 6px; letter-spacing: 0.08em; }
+.sdc-worn .wp-cat { color: var(--wp-head); margin: 8px 0 2px; }
+.sdc-worn .wp-row {
+    display: flex; align-items: center; height: 28px; padding: 0 6px;
+    white-space: nowrap; overflow: hidden;
+}
+.sdc-worn .wp-row[data-letter]:not([data-letter=""]) { cursor: pointer; }
+.sdc-worn .wp-cur { flex: none; width: 16px; color: var(--wp-hi); }
+.sdc-worn .wp-on .wp-cur::before { content: ">"; }
+.sdc-worn .wp-on { background: #1d2a25; }
+.sdc-worn .wp-part { flex: none; width: 168px; box-sizing: border-box; }
+.sdc-worn .wp-on .wp-part { color: var(--wp-hi); }
+.sdc-worn .wp-carried { padding-left: 2px; }
+.sdc-worn .wp-pic { flex: none; margin-right: 8px; image-rendering: pixelated; }
+.sdc-worn .wp-key { flex: none; color: var(--wp-dim); margin-right: 6px; }
+.sdc-worn .wp-name { color: var(--wp-name); overflow: hidden; text-overflow: ellipsis; }
+.sdc-worn .wp-carried .wp-name { color: var(--wp-txt); }
+.sdc-worn .wp-on .wp-name { color: #fff; }
+.sdc-worn .wp-dim .wp-name, .sdc-worn .wp-dim .wp-pic { opacity: 0.5; }
+.sdc-worn .wp-tag { margin-left: 8px; color: var(--wp-dim); font-size: 13px; }
+.sdc-worn .wp-empty { color: #4f6662; }
+
+/* the selected item */
+.sdc-worn .wp-desc {
+    margin-top: 14px; padding: 10px 12px; min-height: 40px;
+    border: 1px solid var(--wp-rule);
+}
+.sdc-worn .wp-desc-name { color: #fff; margin-bottom: 4px; }
+.sdc-worn .wp-desc-fx { white-space: pre-wrap; }

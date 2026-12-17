@@ -1,0 +1,510 @@
+diff --git a/crawl-ref/source/describe.cc b/crawl-ref/source/describe.cc
+index 04567c6..297b1cb 100644
+--- a/crawl-ref/source/describe.cc
++++ b/crawl-ref/source/describe.cc
+@@ -8871,3 +8871,347 @@ string player_species_name()
+         return species::orc_name(you.species);
+     return species::name(you.species);
+ }
++
++// SDC: the inventory's Worn page (session 12, Caves of Qud style). The body
++// as rows of parts, top to bottom, with what each holds; the worn items, in
++// that order, become the page's menu entries (invent.cc). In WebTiles it
++// also sends "sdc_worn" for the page: the rows, what each worn item does
++// (what taking it off would change, worked out like the gear sheets, plus
++// its other properties in the game's short forms), what the gear adds to
++// Str/Int/Dex, and what the gear grants.
++struct sdc_worn_row
++{
++    string part;
++    int depth;
++    const item_def *item;
++    bool again;    // the other hand of a two-handed weapon
++    bool melded;
++};
++
++static vector<sdc_worn_row> _sdc_worn_rows()
++{
++    vector<sdc_worn_row> rows;
++    const FixedVector<int, NUM_EQUIP_SLOTS> n = get_total_player_equip_slots();
++
++    // what is worn in each slot (melded items too), each item once
++    map<int, vector<pair<const item_def*, bool>>> in;
++    for (const player_equip_entry &e : you.equipment.items)
++    {
++        const item_def *it = &e.get_item();
++        bool seen = false;
++        for (const auto &kv : in)
++            for (const auto &p : kv.second)
++                if (p.first == it)
++                    seen = true;
++        if (!seen)
++            in[e.slot].emplace_back(it, e.melded);
++    }
++    auto count = [&](equipment_slot slot) {
++        int c = n[slot];
++        auto f = in.find(slot);
++        if (f != in.end())
++            c = max(c, (int)f->second.size());
++        return c;
++    };
++    auto add = [&](const string &part, int depth, equipment_slot slot, int i) {
++        sdc_worn_row r = { part, depth, nullptr, false, false };
++        auto f = in.find(slot);
++        if (f != in.end() && i < (int)f->second.size() && f->second[i].first)
++        {
++            r.item = f->second[i].first;
++            r.melded = f->second[i].second;
++            f->second[i].first = nullptr;    // placed
++        }
++        rows.push_back(r);
++        return rows.size() - 1;
++    };
++    // the first not yet placed item of these slots (or an empty row)
++    auto add_first = [&](const string &part, int depth,
++                         initializer_list<equipment_slot> slots) {
++        for (equipment_slot sl : slots)
++        {
++            auto f = in.find(sl);
++            if (f == in.end())
++                continue;
++            for (size_t i = 0; i < f->second.size(); ++i)
++                if (f->second[i].first)
++                    return add(part, depth, sl, i);
++        }
++        rows.push_back({ part, depth, nullptr, false, false });
++        return rows.size() - 1;
++    };
++    auto slot_rows = [&](equipment_slot slot, const string &part) {
++        const int c = count(slot);
++        for (int i = 0; i < c; ++i)
++            add(part, 0, slot, i);
++    };
++
++    slot_rows(SLOT_HELMET, "Head");
++    slot_rows(SLOT_AMULET, "Neck");
++    slot_rows(SLOT_CLOAK, "Back");
++    slot_rows(SLOT_BODY_ARMOUR, "Body");
++
++    // hands: the weapon in the right, the offhand in the left; with two
++    // rings, one on a finger of each
++    const int nw = count(SLOT_WEAPON), no = count(SLOT_OFFHAND),
++              nwo = count(SLOT_WEAPON_OR_OFFHAND), nr = count(SLOT_RING);
++    const bool hands = nw + no + nwo > 0;
++    const bool fingers = hands && nr == 2;
++    if (hands)
++    {
++        rows.push_back({ "Right Arm", 0, nullptr, false, false });
++        size_t rh = add_first("Right Hand", 1,
++                              { SLOT_WEAPON, SLOT_WEAPON_OR_OFFHAND });
++        if (fingers)
++            add("Finger", 2, SLOT_RING, 0);
++        rows.push_back({ "Left Arm", 0, nullptr, false, false });
++        size_t lh = add_first("Left Hand", 1,
++                              { SLOT_OFFHAND, SLOT_WEAPON_OR_OFFHAND });
++        if (rows[rh].item && !rows[lh].item
++            && you.hands_reqd(*rows[rh].item) == HANDS_TWO)
++        {
++            rows[lh].item = rows[rh].item;
++            rows[lh].melded = rows[rh].melded;
++            rows[lh].again = true;
++        }
++        if (fingers)
++            add("Finger", 2, SLOT_RING, 1);
++    }
++    slot_rows(SLOT_GLOVES, "Hands");
++    if (!fingers)
++        slot_rows(SLOT_RING, "Ring");
++    slot_rows(SLOT_BOOTS, "Feet");
++    slot_rows(SLOT_BARDING, "Lower Body");
++    slot_rows(SLOT_GIZMO, "Gizmo");
++    slot_rows(SLOT_HAUNTED_AUX, "Floating Nearby");
++
++    // anything worn somewhere not listed above, under the game's slot name
++    for (auto &kv : in)
++        for (auto &p : kv.second)
++            if (p.first)
++            {
++                const char *nm = equip_slot_name((equipment_slot)kv.first);
++                rows.push_back({ *nm ? nm : "Worn", 0, p.first, false, p.second });
++            }
++
++    if (const item_def *tal = you.active_talisman())
++        rows.push_back({ "Talisman", 0, tal, false, false });
++    return rows;
++}
++
++#ifdef USE_TILE_WEB
++static string _sdc_hund(int v)    // hundredths as "+6" or "+5.4"
++{
++    if (v % 100 == 0)
++        return make_stringf("%+d", v / 100);
++    return make_stringf("%+.1f", v / 100.0);
++}
++
++static string _sdc_marks(const char *name, int n)    // rF++ / rF-
++{
++    return string(name) + string(abs(n), n > 0 ? '+' : '-');
++}
++
++// what differs between `now` and `base` in the game's short forms; `stats`
++// adds AC, EV, SH, Str, Int and Dex
++static vector<string> _sdc_diff(const sdc_snap &now, const sdc_snap &base,
++                                bool stats)
++{
++    vector<string> out;
++    if (stats)
++    {
++        if (now.ac != base.ac)
++            out.push_back("AC" + _sdc_hund(now.ac - base.ac));
++        if (now.sh != base.sh)
++            out.push_back("SH" + _sdc_hund(now.sh - base.sh));
++        if (now.ev != base.ev)
++            out.push_back("EV" + _sdc_hund(now.ev - base.ev));
++        if (now.str != base.str)
++            out.push_back(make_stringf("Str%+d", now.str - base.str));
++        if (now.intl != base.intl)
++            out.push_back(make_stringf("Int%+d", now.intl - base.intl));
++        if (now.dex != base.dex)
++            out.push_back(make_stringf("Dex%+d", now.dex - base.dex));
++    }
++    if (now.hp != base.hp)
++        out.push_back(make_stringf("HP%+d", now.hp - base.hp));
++    if (now.mp != base.mp)
++        out.push_back(make_stringf("MP%+d", now.mp - base.mp));
++    if (now.slay != base.slay)
++        out.push_back(make_stringf("Slay%+d", now.slay - base.slay));
++    if (now.rf != base.rf)
++        out.push_back(_sdc_marks("rF", now.rf - base.rf));
++    if (now.rc != base.rc)
++        out.push_back(_sdc_marks("rC", now.rc - base.rc));
++    if (now.rn != base.rn)
++        out.push_back(_sdc_marks("rN", now.rn - base.rn));
++    if (now.re != base.re)
++        out.push_back(now.re > base.re ? "rElec" : "rElec-");
++    if (now.rp != base.rp)
++        out.push_back(now.rp > base.rp ? "rPois" : "rPois-");
++    if (now.rcorr != base.rcorr)
++        out.push_back(now.rcorr > base.rcorr ? "rCorr" : "rCorr-");
++    const int will = (now.will - base.will) / WL_PIP;
++    if (will)
++        out.push_back(_sdc_marks("Will", will));
++    const int stealth = (now.stealth - base.stealth) / STEALTH_PIP;
++    if (stealth)
++        out.push_back(_sdc_marks("Stlth", stealth));
++    if (now.sinv && !base.sinv)
++        out.push_back("SInv");
++    return out;
++}
++
++// the item's other properties (brand, ego, artefact and jewellery ones),
++// leaving out those the numbers above already show
++static vector<string> _sdc_other_props(const item_def &item)
++{
++    static const char *shown[] = { "rF", "rC", "rElec", "rPois", "rN", "rCorr",
++        "Str", "Int", "Dex", "AC", "EV", "SH", "Slay", "Will", "Stlth", "SInv",
++        "sInv", "HP", "MP" };
++    vector<string> out, names;
++    if (is_artefact(item))
++        names = _randart_propnames(item, true);
++    else if (item.is_identified())
++    {
++        // what _randart_propnames lists for artefacts: the jewellery's
++        // kind, the weapon's brand, the armour's or gizmo's ego
++        string ego;
++        if (item.base_type == OBJ_JEWELLERY)
++            ego = jewellery_effect_name(item.sub_type, true);
++        else if (item.base_type == OBJ_WEAPONS)
++            ego = weapon_brand_name(item, true);
++        else if (item.base_type == OBJ_ARMOUR)
++            ego = armour_ego_name(item, true);
++        else if (item.base_type == OBJ_GIZMOS)
++            ego = gizmo_effect_name(item.brand);
++        names.push_back(ego);
++    }
++    for (string p : names)
++    {
++        while (!p.empty() && (p.back() == ',' || p.back() == ' '))
++            p.pop_back();
++        bool skip = p.empty();
++        for (const char *s : shown)
++            if (starts_with(p, s))
++                skip = true;
++        if (!skip)
++            out.push_back(p);
++    }
++    return out;
++}
++
++// stats with nothing worn
++static sdc_snap _sdc_snap_bare()
++{
++    unwind_var<player_equip_set> rewind_eq(you.equipment);
++    vector<item_def*> all;
++    for (const player_equip_entry &e : you.equipment.items)
++        if (find(all.begin(), all.end(), &e.get_item()) == all.end())
++            all.push_back(&e.get_item());
++    for (item_def *it : all)
++        you.equipment.remove(*it);
++    you.equipment.update();
++    return _sdc_snap();
++}
++
++static void _sdc_add_unique(vector<string> &v, const vector<string> &more)
++{
++    for (const string &s : more)
++        if (find(v.begin(), v.end(), s) == v.end())
++            v.push_back(s);
++}
++#endif
++
++vector<const item_def*> sdc_worn_page_items();   // used by invent.cc
++vector<const item_def*> sdc_worn_page_items()
++{
++    const vector<sdc_worn_row> rows = _sdc_worn_rows();
++    vector<const item_def*> worn;
++    for (const sdc_worn_row &r : rows)
++        if (r.item && !r.again && in_inventory(*r.item)
++            && find(worn.begin(), worn.end(), r.item) == worn.end())
++        {
++            worn.push_back(r.item);
++        }
++
++#ifdef USE_TILE_WEB
++    const sdc_snap now = _sdc_snap();
++    tiles.json_open_object();
++    tiles.json_write_string("msg", "sdc_worn");
++    tiles.json_open_array("rows");
++    for (const sdc_worn_row &r : rows)
++    {
++        tiles.json_open_object();
++        tiles.json_write_string("part", r.part);
++        tiles.json_write_int("depth", r.depth);
++        tiles.json_write_string("letter",
++            r.item ? string(1, (char)r.item->slot) : string());
++        if (r.again)
++            tiles.json_write_bool("again", true);
++        if (r.melded)
++            tiles.json_write_bool("melded", true);
++        tiles.json_close_object();
++    }
++    tiles.json_close_array();
++
++    vector<string> grants;
++    tiles.json_open_object("items");
++    for (const item_def *it : worn)
++    {
++        bool melded = false;
++        for (const sdc_worn_row &r : rows)
++            if (r.item == it && r.melded)
++                melded = true;
++        vector<string> fx;
++        if (it->base_type == OBJ_WEAPONS)
++        {
++            fx.push_back(make_stringf("Dmg %d", property(*it, PWPN_DAMAGE)));
++            fx.push_back(make_stringf("Delay %.1f",
++                                      property(*it, PWPN_SPEED) / 10.0));
++        }
++        if (!melded && it->base_type != OBJ_TALISMANS)
++            _sdc_add_unique(fx, _sdc_diff(now, _sdc_snap_without(*it), true));
++        const vector<string> other = _sdc_other_props(*it);
++        _sdc_add_unique(fx, other);
++        // jewellery: its own effect first, side effects on AC/EV/SH after
++        if (it->base_type == OBJ_JEWELLERY)
++        {
++            stable_partition(fx.begin(), fx.end(), [](const string &f) {
++                return !starts_with(f, "AC") && !starts_with(f, "EV")
++                       && !starts_with(f, "SH");
++            });
++        }
++        if (!melded && it->base_type != OBJ_WEAPONS)
++            _sdc_add_unique(grants, other);
++
++        tiles.json_open_object(string(1, (char)it->slot));
++        tiles.json_write_string("name", it->name(DESC_PLAIN, false, true));
++        if (melded)
++            tiles.json_write_bool("melded", true);
++        tiles.json_open_array("fx");
++        for (const string &s : fx)
++            tiles.json_write_string(s);
++        tiles.json_close_array();
++        tiles.json_close_object();
++    }
++    tiles.json_close_object();
++
++    // what all the gear together adds and grants
++    const sdc_snap bare = _sdc_snap_bare();
++    tiles.json_open_object("adds");
++    tiles.json_write_int("str", now.str - bare.str);
++    tiles.json_write_int("int", now.intl - bare.intl);
++    tiles.json_write_int("dex", now.dex - bare.dex);
++    tiles.json_close_object();
++    vector<string> all = _sdc_diff(now, bare, false);
++    _sdc_add_unique(all, grants);
++    tiles.json_open_array("grants");
++    for (const string &s : all)
++        tiles.json_write_string(s);
++    tiles.json_close_array();
++    tiles.json_close_object();
++    tiles.finish_message();
++#endif
++    return worn;
++}
+diff --git a/crawl-ref/source/invent.cc b/crawl-ref/source/invent.cc
+index 8baabbc..700f220 100644
+--- a/crawl-ref/source/invent.cc
++++ b/crawl-ref/source/invent.cc
+@@ -296,7 +296,8 @@ InvMenu::InvMenu(int mflags)
+     : Menu((mflags & MF_NOSELECT) ? mflags : (mflags | MF_ARROWS_SELECT),
+                 "inventory"),
+         type(menu_type::invlist), pre_select(nullptr),
+-        title_annotate(nullptr), cur_osel(0)
++        title_annotate(nullptr), cur_osel(0),
++        page_modes({OSEL_GEAR, OBJ_POTIONS, OBJ_SCROLLS, OSEL_EVOKABLE_ALL})
+ {
+     menu_action = ACT_EXAMINE; // default
+     if (!Options.single_column_item_menus)
+@@ -324,6 +325,30 @@ void InvMenu::set_preselect(const vector<SelItem> *pre)
+     pre_select = pre;
+ }
+ 
++// SDC: the Worn page's selector (not a real object selector; the page is
++// filled by InvMenu::sdc_load_worn_items)
++static const int SDC_OSEL_WORN = -9001;
++
++// describe.cc: the worn items in body order (and, in WebTiles, the page's
++// "sdc_worn" message)
++vector<const item_def*> sdc_worn_page_items();
++
++void InvMenu::sdc_load_worn_items()
++{
++    const vector<const item_def*> worn = sdc_worn_page_items();
++    for (const item_def *it : worn)
++        add_entry(new InvEntry(*it));
++
++    // then the gear carried but not worn, by kind as on the Gear page
++    vector<const item_def*> gear, carried;
++    _get_inv_items_to_show(gear, OSEL_GEAR, -1, false);
++    for (const item_def *it : gear)
++        if (find(worn.begin(), worn.end(), it) == worn.end())
++            carried.push_back(it);
++    load_items(carried, nullptr, 'a', true, true);
++    set_title("");
++}
++
+ string slot_description()
+ {
+     return make_stringf("%d/%d gear slots", inv_count(INVENT_GEAR), MAX_GEAR);
+@@ -334,12 +359,13 @@ void InvMenu::set_title(const string &s)
+     if ((flags & MF_PAGED_INVENTORY))
+     {
+         string str;
+-        switch (cur_osel)
++        switch (page_modes[cur_osel])
+         {
+-            case 0: str = "Gear: " + slot_description(); break;
+-            case 1: str = "Potions: "; break;
+-            case 2: str = "Scrolls: "; break;
+-            case 3: str = "Evocable Items: "; break;
++            case SDC_OSEL_WORN: str = "Worn"; break;
++            case OSEL_GEAR: str = "Gear: " + slot_description(); break;
++            case OBJ_POTIONS: str = "Potions: "; break;
++            case OBJ_SCROLLS: str = "Scrolls: "; break;
++            case OSEL_EVOKABLE_ALL: str = "Evocable Items: "; break;
+         }
+         str += "    (Left/Right/Tab to switch category)";
+         set_title(new InvTitle(this, str, title_annotate));
+@@ -374,13 +400,10 @@ int InvMenu::pre_process(int key)
+     return key;
+ }
+ 
+-const static int modes[] =
++void InvMenu::sdc_use_worn_page()
+ {
+-    OSEL_GEAR,
+-    OBJ_POTIONS,
+-    OBJ_SCROLLS,
+-    OSEL_EVOKABLE_ALL,
+-};
++    page_modes.insert(page_modes.begin(), SDC_OSEL_WORN);
++}
+ 
+ void InvMenu::cycle_page(int dir)
+ {
+@@ -389,8 +412,8 @@ void InvMenu::cycle_page(int dir)
+         int new_osel = cur_osel;
+         new_osel += dir;
+         if (new_osel < 0)
+-            new_osel = ARRAYSZ(modes) - 1;
+-        if (new_osel >= static_cast<int>(ARRAYSZ(modes)))
++            new_osel = page_modes.size() - 1;
++        if (new_osel >= static_cast<int>(page_modes.size()))
+             new_osel = 0;
+ 
+         set_page(new_osel);
+@@ -403,7 +426,7 @@ void InvMenu::cycle_page(int dir)
+ 
+ void InvMenu::set_page(int page)
+ {
+-    ASSERT(page >= 0 && page < static_cast<int>(ARRAYSZ(modes)));
++    ASSERT(page >= 0 && page < static_cast<int>(page_modes.size()));
+ 
+     if (!(flags & MF_PAGED_INVENTORY))
+         return;
+@@ -418,7 +441,10 @@ void InvMenu::set_page(int page)
+ 
+     // Clear old entries and load new ones based on the new page
+     clear();
+-    load_inv_items(modes[cur_osel]);
++    if (page_modes[cur_osel] == SDC_OSEL_WORN)
++        sdc_load_worn_items();
++    else
++        load_inv_items(page_modes[cur_osel]);
+     update_more();
+     reset();
+     update_menu(true);
+@@ -1494,8 +1520,15 @@ void display_inventory()
+         flags |= MF_SELECT_BY_CATEGORY;
+ 
+     InvMenu menu(flags);
+-    menu.load_inv_items(Options.show_paged_inventory ? OSEL_GEAR : OSEL_ANY, -1);
+     menu.set_type(menu_type::describe);
++    if (flags & MF_PAGED_INVENTORY)
++    {
++        // SDC: open on the Worn page
++        menu.sdc_use_worn_page();
++        menu.set_page(0);
++    }
++    else
++        menu.load_inv_items(OSEL_ANY, -1);
+ 
+     // Jump to the first non-empty page.
+     if ((flags & MF_PAGED_INVENTORY) && menu.item_count(false) == 0)
+diff --git a/crawl-ref/source/invent.h b/crawl-ref/source/invent.h
+index 1aff084..af2fc19 100644
+--- a/crawl-ref/source/invent.h
++++ b/crawl-ref/source/invent.h
+@@ -169,6 +169,10 @@ public:
+     void cycle_page(int dir);
+     void set_page(int page);
+ 
++    // SDC: put the "Worn" page (worn items by body part, then carried gear)
++    // in front of the paged inventory's pages. Call before the first set_page.
++    void sdc_use_worn_page();
++
+ protected:
+     void do_preselect(InvEntry *ie);
+     bool examine_index(int i) override;
+@@ -190,7 +194,11 @@ protected:
+     // Current tab in MF_PAGED_INVENTORY menus.
+     // Has no effect if that flag is not set.
+     int cur_osel;
+-    vector<SelItem> offscreen_sel[4];
++    vector<SelItem> offscreen_sel[5];
++    // SDC: the item selectors of the pages, in order (the Worn page is
++    // SDC_OSEL_WORN in invent.cc)
++    vector<int> page_modes;
++    void sdc_load_worn_items();
+ };
+ 
+ void get_class_hotkeys(const int type, vector<char> &glyphs);
