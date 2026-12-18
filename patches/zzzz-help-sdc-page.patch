@@ -1,9 +1,9 @@
 diff --git a/crawl-ref/docs/sdc_additions.txt b/crawl-ref/docs/sdc_additions.txt
 new file mode 100644
-index 0000000..4206e94
+index 0000000..f1bbf75
 --- /dev/null
 +++ b/crawl-ref/docs/sdc_additions.txt
-@@ -0,0 +1,259 @@
+@@ -0,0 +1,260 @@
 +Super Dungeon Crawl additions
 +=============================
 +
@@ -216,9 +216,10 @@ index 0000000..4206e94
 +    A copy right away, with a name you type; it is pinned. Also in the
 +    game menu (~).
 +
-+Quit without saving
-+    In the game menu (~). Goes back to how the character was when you
-+    loaded it. Backups made since are kept.
++Quit without saving (Ctrl-Q twice)
++    Back to the main menu, with the character as it was when you loaded
++    it. Backups made since are kept. Also in the game menu (~). To abandon
++    the character instead: Q in the game menu.
 +
 +Restoring
 +    The main menu lists each character's backups under Backups, also for

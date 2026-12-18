@@ -37,8 +37,9 @@
     with an optional note;
     pinned backups are never tidied away. Ctrl+V in the game ("Back up
     now", also in the game menu) makes a named, pinned backup.
-  - "Quit without saving" in the game menu: back to how the character was
-    when you loaded it.
+  - "Quit without saving" (Ctrl-Q twice, or the game menu): back to the
+    main menu, with the character as it was when you loaded it. Abandoning
+    the character moved to the game menu only.
   - Tidying keeps the newest 40 backups per character (was 30), plus pinned
     ones. A save already in the backups isn't kept again as "before
     restore".

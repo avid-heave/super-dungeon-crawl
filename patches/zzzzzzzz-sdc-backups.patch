@@ -231,7 +231,7 @@ index 9145412..fd54120 100644
      if (!quiet)
      {
 diff --git a/crawl-ref/source/main.cc b/crawl-ref/source/main.cc
-index 7007e48..4620e78 100644
+index 7007e48..7607ad5 100644
 --- a/crawl-ref/source/main.cc
 +++ b/crawl-ref/source/main.cc
 @@ -113,6 +113,7 @@
@@ -265,7 +265,7 @@ index 7007e48..4620e78 100644
              MEL_ITEM, 'S', CMD_SAVE_GAME_NOW, false));
 +        if (sdc_backups_on())
 +        {
-+            add_entry(new CmdMenuEntry("Quit without saving",
++            add_entry(new CmdMenuEntry("Quit without saving (Ctrl-Q)",
 +                MEL_ITEM, 'X', CMD_SDC_QUIT_NO_SAVE, false));
 +        }
 +        if (sdc_backups_on())
@@ -276,7 +276,22 @@ index 7007e48..4620e78 100644
          add_entry(new CmdMenuEntry("Generate and view character dump",
              MEL_ITEM, '#', CMD_SHOW_CHARACTER_DUMP));
  #ifdef USE_TILE_LOCAL
-@@ -2496,6 +2510,14 @@ void process_command(command_type cmd, command_type prev_cmd)
+@@ -2477,6 +2491,14 @@ void process_command(command_type cmd, command_type prev_cmd)
+ 
+     case CMD_QUIT:
+     {
++        // SDC: with backups (Mac app), Ctrl-Q quits without saving: Ctrl-Q
++        // again and you're back at the main menu, the character as loaded.
++        // Abandoning the character stays in the game menu (~ then Q).
++        if (sdc_backups_on() && !crawl_state.disables[DIS_CONFIRMATIONS])
++        {
++            sdc_quit_without_saving(true);
++            break;
++        }
+         // TODO: msg whether this will start a new game? not very important
+         if (crawl_state.disables[DIS_CONFIRMATIONS]
+             || confirm_prompt("quit", "Are you sure you want to abandon this character%s?",
+@@ -2496,6 +2518,14 @@ void process_command(command_type cmd, command_type prev_cmd)
          debug_terp_dlua(clua);
          break;
  
@@ -291,7 +306,7 @@ index 7007e48..4620e78 100644
  #ifdef __ANDROID__
      case CMD_TOGGLE_TAB_ICONS:
          tiles.toggle_tab_icons();
-@@ -2722,6 +2744,18 @@ void world_reacts()
+@@ -2722,6 +2752,18 @@ void world_reacts()
          update_turn_count();
          msgwin_new_turn();
          crawl_state.lua_calls_no_turn = 0;
@@ -310,7 +325,7 @@ index 7007e48..4620e78 100644
          if ((crawl_state.game_is_sprint() && !(you.num_turns % 256)
                  || crawl_state.save_after_turn)
              && !you_are_delayed()
-@@ -2729,6 +2763,10 @@ void world_reacts()
+@@ -2729,6 +2771,10 @@ void world_reacts()
          {
              // Resting makes the saving quite random, but meh.
              crawl_state.save_after_turn = false;
@@ -323,10 +338,10 @@ index 7007e48..4620e78 100644
          }
 diff --git a/crawl-ref/source/sdc-backups.cc b/crawl-ref/source/sdc-backups.cc
 new file mode 100644
-index 0000000..ffc1738
+index 0000000..dbf150e
 --- /dev/null
 +++ b/crawl-ref/source/sdc-backups.cc
-@@ -0,0 +1,786 @@
+@@ -0,0 +1,800 @@
 +/**
 + * @file
 + * @brief SDC: automatic save backups for the Mac app.
@@ -377,6 +392,7 @@ index 0000000..ffc1738
 +
 +#include "act-iter.h"
 +#include "branch.h"
++#include "macro.h"
 +#include "english.h"
 +#include "files.h"
 +#include "message.h"
@@ -920,15 +936,28 @@ index 0000000..ffc1738
 +    unlink(_session_start().c_str());
 +}
 +
-+void sdc_quit_without_saving()
++void sdc_quit_without_saving(bool by_key)
 +{
 +    if (!_backup_dir() || !file_exists(_session_start()))
 +    {
 +        mpr("This game can't go back to how it was loaded.");
 +        return;
 +    }
-+    if (!yesno("Quit without saving? Everything since you loaded this game "
-+               "is lost (backups made since are kept).", false, 'n'))
++    if (by_key)
++    {
++        // Ctrl-Q: one more Ctrl-Q confirms, any other key cancels
++        mprf(MSGCH_PROMPT, "Quit without saving? Press Ctrl-Q again to "
++                           "confirm.");
++        flush_prev_message();
++        const int c = getchm();
++        if (c != CONTROL('Q') || crawl_state.seen_hups)
++        {
++            canned_msg(MSG_OK);
++            return;
++        }
++    }
++    else if (!yesno("Quit without saving? Everything since you loaded this "
++                    "game is lost (backups made since are kept).", false, 'n'))
 +    {
 +        canned_msg(MSG_OK);
 +        return;
@@ -1115,10 +1144,10 @@ index 0000000..ffc1738
 +}
 diff --git a/crawl-ref/source/sdc-backups.h b/crawl-ref/source/sdc-backups.h
 new file mode 100644
-index 0000000..63e5254
+index 0000000..7d32362
 --- /dev/null
 +++ b/crawl-ref/source/sdc-backups.h
-@@ -0,0 +1,46 @@
+@@ -0,0 +1,47 @@
 +/**
 + * @file
 + * @brief SDC: automatic save backups for the Mac app (see sdc-backups.cc).
@@ -1156,9 +1185,10 @@ index 0000000..63e5254
 +// Ctrl-V / the game menu's "Back up now": a copy now, named and pinned
 +bool sdc_backups_on();
 +void sdc_backup_now();
-+// the game menu's "Quit without saving": back to how the game was when it
-+// was loaded (a copy made then, Backups/NAME/.session-start.cs)
-+void sdc_quit_without_saving();
++// the game menu's "Quit without saving", or Ctrl-Q (by_key: confirmed by
++// pressing Ctrl-Q again): back to how the game was when it was loaded (a
++// copy made then, Backups/NAME/.session-start.cs)
++void sdc_quit_without_saving(bool by_key = false);
 +
 +void sdc_backup_note_rune(int rune);
 +void sdc_backup_note_bought(const string &item_name, int price);
