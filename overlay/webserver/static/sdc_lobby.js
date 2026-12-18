@@ -280,9 +280,12 @@
             var line = el("span", "sdc-bk-line");
             a.appendChild(line);
             // pinned: never tidied away. Click the star or press P to pin
-            // or unpin
-            var star = el("span", "sdc-bk-star" + (pt.pinned ? " sdc-bk-pinned" : ""),
-                          pt.pinned ? "\u2605" : "\u2606");
+            // or unpin.
+            // drawn, not a text star: the font's star is tiny
+            var star = el("span", "sdc-bk-star" + (pt.pinned ? " sdc-bk-pinned" : ""));
+            star.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">'
+                + '<path d="M12 2.6l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.4 6.1 20.7l1.3-6.6'
+                + '-4.9-4.6 6.6-.8z"/></svg>';
             star.title = pt.pinned ? "Pinned: never tidied away. Click or press P to unpin."
                                    : "Pin (P): never tidy this backup away";
             line.appendChild(star);
@@ -411,7 +414,7 @@
         var input = el("input", "text sdc-bk-pin-note");
         input.type = "text";
         input.maxLength = 80;
-        input.placeholder = "optional, e.g. before Vaults:5";
+        input.placeholder = "optional";
         var yes = el("a", "sdc-game-play sdc-bk-btn", "Pin");
         yes.href = "javascript:";
         var no = el("a", "sdc-game-play sdc-bk-btn sdc-bk-cancel", "Cancel");

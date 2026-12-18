@@ -33,7 +33,8 @@
     for trips, buying, gods and runes.
   - A dead character's card shows their level, species, background, what
     killed them and where, god, runes and time played.
-  - Pinning: click a backup's star or press P, with an optional note;
+  - Pinning: click a backup's star (on the row you're on) or press P,
+    with an optional note;
     pinned backups are never tidied away. Ctrl+V in the game ("Back up
     now", also in the game menu) makes a named, pinned backup.
   - "Quit without saving" in the game menu: back to how the character was

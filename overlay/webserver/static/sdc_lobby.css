@@ -315,7 +315,7 @@ body.sdc-local #lobby_body { display: none; }
 /* a point's note, on its own line under the place column: danger in the
    same red as the DIED tag, everything else grey */
 .sdc-bk-sub {
-    padding-left: calc(1em + 10px + 9 * 14px + 18px);
+    padding-left: calc(20px + 14px + 9 * 14px + 18px);
     font-size: 12.5px;
     line-height: 1.35;
     color: var(--sdc-muted);
@@ -324,15 +324,35 @@ body.sdc-local #lobby_body { display: none; }
 .sdc-bk-info { color: var(--sdc-muted); }
 .sdc-game-backup .sdc-bk-who { color: var(--sdc-text); }
 .sdc-bk-fact { white-space: nowrap; }
-/* pin star: gold when pinned, otherwise only shown on the row you're on */
+/* pin star: gold when pinned; otherwise an outline only on the row you're
+   on (the one under the pointer, or the selected one while the pointer is
+   elsewhere), gold under the pointer */
 .sdc-bk-star {
-    width: 1em;
-    margin-right: -8px;
+    position: relative;
+    flex: none;
+    align-self: center;
+    width: 20px;
+    height: 20px;
+    margin: -3px -4px -3px 0;
     color: var(--sdc-muted);
     opacity: 0;
     cursor: pointer;
 }
-.sdc-bk-point:hover .sdc-bk-star, .sdc-bk-point:focus .sdc-bk-star { opacity: 0.6; }
+/* a bigger target than the star itself */
+.sdc-bk-star::before { content: ""; position: absolute; inset: -8px -6px; }
+.sdc-bk-star svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+}
+.sdc-bk-star.sdc-bk-pinned svg { fill: currentColor; }
+.sdc-bk-point:hover .sdc-bk-star, .sdc-bk-point:focus .sdc-bk-star { opacity: 0.85; }
+.sdc-bk-panel:hover .sdc-bk-point:focus:not(:hover) .sdc-bk-star:not(.sdc-bk-pinned) { opacity: 0; }
+#lobby .sdc-bk-point .sdc-bk-star:hover { color: var(--sdc-gold); opacity: 1; }
 .sdc-bk-star.sdc-bk-pinned, .sdc-bk-point:hover .sdc-bk-pinned,
 .sdc-bk-point:focus .sdc-bk-pinned { color: var(--sdc-gold); opacity: 1; }
 .sdc-bk-own { color: var(--sdc-text); }
