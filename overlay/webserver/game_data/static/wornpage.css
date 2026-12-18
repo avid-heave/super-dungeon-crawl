@@ -63,6 +63,13 @@
 .sdc-worn .wp-inv { flex: 1 1 auto; min-width: 0; border-left: 1px solid var(--wp-rule); padding-left: 18px; }
 .sdc-worn .wp-title { color: var(--wp-head); margin-bottom: 6px; letter-spacing: 0.08em; }
 .sdc-worn .wp-cat { color: var(--wp-head); margin: 8px 0 2px; }
+/* equipment groups: small spaced caps like the stats row's headings */
+.sdc-worn .wp-grp {
+    font-size: 11px; letter-spacing: 0.14em; color: var(--wp-dim);
+    margin: 12px 0 3px 22px;
+}
+.sdc-worn .wp-grp.wp-first { margin-top: 2px; }
+.sdc-worn .wp-gap { height: 12px; }
 .sdc-worn .wp-row {
     display: flex; align-items: center; height: 28px; padding: 0 6px;
     white-space: nowrap; overflow: hidden;

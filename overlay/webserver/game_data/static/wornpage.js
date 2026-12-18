@@ -4,10 +4,11 @@
 //   - a stats row in four groups: Health (HP and MP bars), Defence (AC, EV,
 //     SH), Attributes (Str, Int, Dex, with what the gear adds in green) and
 //     From your gear (what the worn items grant: rF+, Regen, ...),
-//   - EQUIPMENT: the body from head to feet, one row per slot (Head, Neck,
-//     Back, Body, Weapon, Offhand, Ring, Ring, Hands, Feet; the owner
-//     dropped Qud's arms and fingers: left and right don't matter here),
-//     with what each holds,
+//   - EQUIPMENT: one row per slot (the owner dropped Qud's arms and
+//     fingers: left and right don't matter here), in small-headed groups
+//     (the owner's choice B): WEAPONS (Weapon, Offhand), ARMOUR (Head,
+//     Back, Body, Hands, Feet, head to feet), JEWELLERY (Neck, Ring, Ring),
+//     then gizmo/talisman after a gap; with what each holds,
 //   - INVENTORY: the gear carried but not worn, by kind,
 //   - a box with the selected item's name and what it does.
 // The game's own menu stays underneath (hidden): arrow keys, letters and
@@ -164,7 +165,19 @@ function ($, comm, api, player, cr, util, stats) {
         $v.append(stats_row());
 
         var eq = $("<div class='wp-eq'>").append($("<div class='wp-title'>").text("EQUIPMENT"));
+        var rank = null;
         (data.rows || []).forEach(function (r) {
+            // groups (owner's choice B): a small heading where a group
+            // starts; rows without a group (gizmo, talisman) get a gap
+            if (r.rank !== undefined && r.rank !== rank)
+            {
+                if (r.group)
+                    eq.append($("<div class='wp-grp'>").toggleClass("wp-first", rank === null)
+                              .text(r.group.toUpperCase()));
+                else if (rank !== null)
+                    eq.append($("<div class='wp-gap'>"));
+                rank = r.rank;
+            }
             var $r = $("<div class='wp-row'>").attr("data-letter", r.letter || "");
             $r.append($("<span class='wp-cur'>"),
                       $("<span class='wp-part'>").css("padding-left", (r.depth * 18) + "px")

@@ -1,8 +1,8 @@
 diff --git a/crawl-ref/source/describe.cc b/crawl-ref/source/describe.cc
-index 04567c6..0e3c68b 100644
+index 04567c6..52287d8 100644
 --- a/crawl-ref/source/describe.cc
 +++ b/crawl-ref/source/describe.cc
-@@ -8871,3 +8871,355 @@ string player_species_name()
+@@ -8871,3 +8871,393 @@ string player_species_name()
          return species::orc_name(you.species);
      return species::name(you.species);
  }
@@ -22,6 +22,33 @@ index 04567c6..0e3c68b 100644
 +    bool again;    // the other hand of a two-handed weapon
 +    bool melded;
 +};
++
++// the Worn page's groups: 0 Weapons, 1 Armour, 2 Jewellery, then rows with
++// no heading (3 gizmo, 4 other slots, 5 talisman)
++static int _sdc_worn_group_rank(const string &part)
++{
++    if (part == "Weapon" || part == "Offhand")
++        return 0;
++    if (part == "Head" || part == "Back" || part == "Body" || part == "Hands"
++        || part == "Feet" || part == "Lower Body" || part == "Floating Nearby")
++    {
++        return 1;
++    }
++    if (part == "Neck" || part == "Ring")
++        return 2;
++    if (part == "Gizmo")
++        return 3;
++    if (part == "Talisman")
++        return 5;
++    return 4;
++}
++
++static const char *_sdc_worn_group_name(const string &part)
++{
++    static const char *names[] = { "Weapons", "Armour", "Jewellery" };
++    const int r = _sdc_worn_group_rank(part);
++    return r < 3 ? names[r] : "";
++}
 +
 +static vector<sdc_worn_row> _sdc_worn_rows()
 +{
@@ -139,6 +166,14 @@ index 04567c6..0e3c68b 100644
 +
 +    if (const item_def *tal = you.active_talisman())
 +        rows.push_back({ "Talisman", 0, tal, false, false });
++
++    // grouped (owner's choice B): weapons, armour head to feet, jewellery,
++    // then anything else (gizmo, other slots, talisman) without a heading
++    stable_sort(rows.begin(), rows.end(),
++                [](const sdc_worn_row &a, const sdc_worn_row &b) {
++                    return _sdc_worn_group_rank(a.part)
++                           < _sdc_worn_group_rank(b.part);
++                });
 +    return rows;
 +}
 +
@@ -288,6 +323,9 @@ index 04567c6..0e3c68b 100644
 +        tiles.json_open_object();
 +        tiles.json_write_string("part", r.part);
 +        tiles.json_write_int("depth", r.depth);
++        // rows of one group are together; "" = no heading
++        tiles.json_write_string("group", _sdc_worn_group_name(r.part));
++        tiles.json_write_int("rank", _sdc_worn_group_rank(r.part));
 +        tiles.json_write_string("letter",
 +            r.item ? string(1, (char)r.item->slot) : string());
 +        if (r.again)

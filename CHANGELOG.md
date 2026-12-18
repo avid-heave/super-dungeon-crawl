@@ -4,9 +4,9 @@
 
 ### Added
 - A Worn page at the front of the inventory (i), in the style of Caves of
-  Qud: your body from head to feet with what each slot holds (Head, Neck,
-  Back, Body, Weapon, Offhand, Ring, Ring, Hands, Feet; a two-handed weapon
-  shows in Offhand too, melded items dimmed, eight rings for an
+  Qud: what each of your slots holds, in small-headed groups (Weapons:
+  Weapon, Offhand; Armour: Head, Back, Body, Hands, Feet; Jewellery: Neck,
+  Ring, Ring; a two-handed weapon shows in Offhand too, melded items dimmed, eight rings for an
   Octopode, floating armour for a Poltergeist), the gear you carry but
   aren't wearing, and a stats row in four groups: health, defence,
   attributes with what your gear adds, and what your gear grants (rF+,
