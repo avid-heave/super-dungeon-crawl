@@ -10,7 +10,17 @@
 //     Back, Body, Hands, Feet, head to feet), JEWELLERY (Neck, Ring, Ring),
 //     then gizmo/talisman after a gap; with what each holds,
 //   - INVENTORY: the gear carried but not worn, by kind,
-//   - a box with the selected item's name and what it does.
+//   - the selected item (mac.18, the owner's pick of the Cogmind-style
+//     mockups, fold version A): a SELECTED ITEM panel at the top of the
+//     right column with its picture, name, slot, one row per number with
+//     dotted leaders (the game's "info" rows, as on the stat sheets, plus
+//     what taking it off would change) and chips for other properties.
+//     SELECTED ITEM (key 1) and INVENTORY (key 2) fold; only foldable
+//     headings get a marker (owner: "[-]" means collapsible). Group and
+//     category headings are teal bars (Cogmind's). Key 3 (or the LAYOUT
+//     hint at the stats row's right) switches to mac.17's look (small grey
+//     group headings, the item in a box under the lists) and back; the
+//     owner preferred a key on the page to another setting.
 // The game's own menu stays underneath (hidden): arrow keys, letters and
 // Enter work as on any inventory page, and the row the game hovers is the
 // one marked here with ">". Clicking a row opens the item, as clicking its
@@ -26,6 +36,25 @@ function ($, comm, api, player, cr, util, stats) {
     api.register_option({ key: "worn_page",
                           label: "Body view on the inventory's Worn page",
                           default: true });
+    // which sections of the panel layout are folded (keys 1 and 2, or a
+    // click on the heading) and which layout shows (key 3: mac.18's item
+    // panel, the default, or mac.17's item box; the owner wanted a key on
+    // the page rather than another setting); remembered between openings
+    var fold = { panel: false, inv: false, box: false };
+    try
+    {
+        var saved = JSON.parse(window.localStorage.getItem("sdc-worn-fold") || "{}");
+        fold.panel = !!saved.panel;
+        fold.inv = !!saved.inv;
+        fold.box = !!saved.box;
+    }
+    catch (err) { }
+    function save_fold()
+    {
+        try { window.localStorage.setItem("sdc-worn-fold", JSON.stringify(fold)); }
+        catch (err) { }
+    }
+    function layout() { return fold.box ? "box" : "panel"; }
 
     var data = null;           // the last sdc_worn message
     var n_data = 0;
@@ -152,7 +181,109 @@ function ($, comm, api, player, cr, util, stats) {
             $("<div class='wp-chips'>").append(grants.length
                 ? grants.map(function (g) { return $("<span class='wp-chip'>").text(g); })
                 : $("<span class='wp-none'>").text("-")));
-        return row.append(health, def, att, gear);
+        var lay = $("<div class='wp-group wp-layout wp-fold' data-fold='box'>").append(
+            $("<div class='wp-head'>").append(document.createTextNode("LAYOUT"),
+                                              $("<span class='wp-kbd'>").text("3")));
+        return row.append(health, def, att, gear, lay);
+    }
+
+    // ------------------------------------------- folding (panel layout)
+
+    function fold_head(text, key, hotkey)
+    {
+        return $("<div class='wp-title wp-fold'>").attr("data-fold", key)
+            .append($("<span class='wp-chev'>"), document.createTextNode(text),
+                    $("<span class='wp-kbd'>").text(hotkey));
+    }
+    function apply_fold(el)
+    {
+        $(el).toggleClass("wp-folded-panel", fold.panel)
+             .toggleClass("wp-folded-inv", fold.inv);
+    }
+    function toggle(key)
+    {
+        fold[key] = !fold[key];
+        save_fold();
+        if (key === "box")
+        {
+            // the other layout: draw the page again
+            $(".menu_inventory").each(function () {
+                if (this.__sdc_worn) { $(this.__sdc_worn.el).remove(); this.__sdc_worn = null; }
+            });
+            sync();
+            return;
+        }
+        $(".sdc-worn").each(function () { apply_fold(this); });
+    }
+    // the Worn page on the topmost popup, if it is showing
+    function top_view()
+    {
+        var pops = document.querySelectorAll("#ui-stack .ui-popup");
+        var top = pops.length ? pops[pops.length - 1] : null;
+        var v = top && top.querySelector(".sdc-worn");
+        return v && v.offsetParent ? v : null;
+    }
+    // 1, 2 and 3 do nothing on the inventory screen in the game, so the
+    // page keeps them: 1 folds the item panel, 2 the inventory (panel
+    // layout only), 3 switches layout
+    window.addEventListener("keydown", function (ev) {
+        if (["1", "2", "3"].indexOf(ev.key) < 0 || ev.ctrlKey || ev.metaKey
+            || ev.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName || ""))
+        {
+            return;
+        }
+        var v = top_view();
+        if (!v || (ev.key !== "3" && !v.classList.contains("wp-L-panel")))
+            return;
+        toggle({ "1": "panel", "2": "inv", "3": "box" }[ev.key]);
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+    }, true);
+
+    // ------------------------------------------- the selected-item panel
+
+    var DOTS = new Array(120).join(".");
+    function lead(label, value)
+    {
+        return $("<div class='wp-lead'>").append(
+            $("<span class='wp-lead-k'>").text(label),
+            $("<span class='wp-lead-dots'>").text(DOTS),
+            $("<span class='wp-lead-v'>").text(value));
+    }
+    // an effect string as a row ("AC+1.1" -> AC, +1.1) or null for a chip
+    function fx_row(f)
+    {
+        var m = /^(AC|EV|SH|Str|Int|Dex|HP|MP|Slay)([+-][\d.]+)$/.exec(f);
+        return m ? [m[1], m[2]] : null;
+    }
+    function fill_panel(body, l)
+    {
+        var $b = $(body).empty();
+        var it = l && (data.items || {})[l];
+        if (!it)
+        {
+            $b.append($("<div class='wp-none'>").text("-"));
+            return;
+        }
+        var row = (data.rows || []).filter(function (r) { return r.letter === l && !r.again; })[0];
+        var top = $("<div class='wp-sel-top'>").append(tile(l, 32),
+            $("<span class='wp-sel-name'>").text(it.name));
+        if (row)
+            top.append($("<span class='wp-sel-slot'>").text(row.part));
+        $b.append(top);
+        var rows = (it.info || []).slice(), chips = [];
+        (it.fx || []).forEach(function (f) {
+            if (/^(Dmg|Delay) /.test(f)) return;   // in the info rows already
+            var r = fx_row(f);
+            if (r) rows.push(r); else chips.push(f);
+        });
+        rows.forEach(function (r) { $b.append(lead(r[0], r[1])); });
+        if (it.melded)
+            chips.unshift("melded");
+        if (chips.length)
+            $b.append($("<div class='wp-chips wp-sel-chips'>").append(chips.map(function (c) {
+                return $("<span class='wp-chip'>").toggleClass("wp-chip-dim", c === "melded").text(c);
+            })));
     }
 
     // ----------------------------------------------------------- the page
@@ -199,11 +330,24 @@ function ($, comm, api, player, cr, util, stats) {
             eq.append($r);
         });
 
-        var carried = $("<div class='wp-inv'>").append($("<div class='wp-title'>").text("INVENTORY"));
+        var panel_layout = layout() === "panel";
+        var right = $("<div class='wp-inv'>");
+        var carried = right;
+        if (panel_layout)
+        {
+            var sel = $("<div class='wp-sel'>").append(
+                fold_head("SELECTED ITEM", "panel", "1"),
+                $("<div class='wp-sel-body wp-fold-body'>"));
+            view.sel = sel.find(".wp-sel-body")[0];
+            carried = $("<div class='wp-inv-body wp-fold-body'>");
+            right.append(sel, fold_head("INVENTORY", "inv", "2"), carried);
+        }
+        else
+            right.append($("<div class='wp-title'>").text("INVENTORY"));
         view.lines.carried.forEach(function (c) {
             if (c.head)
             {
-                carried.append($("<div class='wp-cat'>").text("[-] " + c.head));
+                carried.append($("<div class='wp-cat'>").text(c.head));
                 return;
             }
             var $r = $("<div class='wp-row wp-carried'>").attr("data-letter", c.letter)
@@ -221,7 +365,11 @@ function ($, comm, api, player, cr, util, stats) {
         view.names = {};
         view.lines.carried.forEach(function (c) { if (c.letter) view.names[c.letter] = c.name; });
 
-        $v.append($("<div class='wp-cols'>").append(eq, carried), desc);
+        $v.addClass(panel_layout ? "wp-L-panel" : "wp-L-box");
+        $v.append($("<div class='wp-cols'>").append(eq, right));
+        if (!panel_layout)
+            $v.append(desc);
+        apply_fold($v[0]);
 
         $v.on("mouseenter", ".wp-row[data-letter]", function () {
             var l = this.getAttribute("data-letter");
@@ -231,6 +379,9 @@ function ($, comm, api, player, cr, util, stats) {
         }).on("mouseleave", ".wp-row", function () {
             pointed = null;
             mark(m);
+        }).on("click", ".wp-fold", function (ev) {
+            if (ev.which === 1)
+                toggle(this.getAttribute("data-fold"));
         }).on("click", ".wp-row[data-letter]", function (ev) {
             var l = this.getAttribute("data-letter");
             if (l && ev.which === 1)
@@ -250,6 +401,11 @@ function ($, comm, api, player, cr, util, stats) {
         view.marked = l;
         $(view.el).find(".wp-row.wp-on").removeClass("wp-on");
         (view.rows[l] || []).forEach(function (r) { r.classList.add("wp-on"); });
+        if (view.sel)
+        {
+            fill_panel(view.sel, l);
+            return;
+        }
         var $d = $(view.desc).empty();
         var it = l && (data.items || {})[l];
         if (it)
@@ -332,7 +488,15 @@ function ($, comm, api, player, cr, util, stats) {
     }
     watch();
     api.on("game_init", watch);
-    api.on("setting", function (key) { if (key === "worn_page") soon(); });
+    api.on("setting", function (key) {
+        if (key === "worn_page")
+        {
+            $(".menu_inventory").each(function () {
+                if (this.__sdc_worn) { $(this.__sdc_worn.el).remove(); this.__sdc_worn = null; }
+            });
+            soon();
+        }
+    });
     window.setInterval(watch, 1000);
 
     try {

@@ -4,15 +4,18 @@
 
 ### Added
 - A Worn page at the front of the inventory (i), in the style of Caves of
-  Qud: what each of your slots holds, in small-headed groups (Weapons:
-  Weapon, Offhand; Armour: Head, Back, Body, Hands, Feet; Jewellery: Neck,
-  Ring, Ring; a two-handed weapon shows in Offhand too, melded items dimmed, eight rings for an
-  Octopode, floating armour for a Poltergeist), the gear you carry but
-  aren't wearing, and a stats row in four groups: health, defence,
-  attributes with what your gear adds, and what your gear grants (rF+,
-  Regen...). The selected item's box says what it does for you. Keys,
-  letters and clicks work as on the other pages. Setting: "Body view on
-  the inventory's Worn page" (off: a plain list).
+  Qud: what each of your slots holds, under teal group headings (Weapons;
+  Armour from head to feet; Jewellery; a two-handed weapon shows in
+  Offhand too, melded items dimmed, eight rings for an Octopode, floating
+  armour for a Poltergeist), the gear you carry but aren't wearing, a
+  stats row in four groups (health, defence, attributes with what your
+  gear adds, what your gear grants), and a Selected Item panel with the
+  item's numbers (damage rating, attack delay, base AC, encumbrance...),
+  what taking it off would change and its other properties. Keys: 1 folds
+  the panel, 2 the inventory list, 3 switches to the layout with the item
+  in a box at the bottom; remembered. Keys, letters and clicks work as on
+  the other pages. Setting: "Body view on the inventory's Worn page" (off:
+  a plain list).
 - Save backups in the Mac app: every save the game writes (changing floor,
   every 10 minutes of play, saving and quitting) is copied to a Backups
   folder, per character. The main menu's Backups section lists each

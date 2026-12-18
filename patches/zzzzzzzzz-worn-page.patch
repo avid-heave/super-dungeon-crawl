@@ -1,8 +1,8 @@
 diff --git a/crawl-ref/source/describe.cc b/crawl-ref/source/describe.cc
-index 04567c6..52287d8 100644
+index 04567c6..b2162fa 100644
 --- a/crawl-ref/source/describe.cc
 +++ b/crawl-ref/source/describe.cc
-@@ -8871,3 +8871,393 @@ string player_species_name()
+@@ -8871,3 +8871,480 @@ string player_species_name()
          return species::orc_name(you.species);
      return species::name(you.species);
  }
@@ -301,6 +301,69 @@ index 04567c6..52287d8 100644
 +}
 +#endif
 +
++#ifdef USE_TILE_WEB
++// your attack delay with this weapon, in tenths (as the stat sheet works it
++// out: an unidentified brand doesn't count)
++static int _sdc_your_delay(const item_def &w)
++{
++    item_def dummy = w;
++    if (!w.is_identified())
++    {
++        dummy.brand = SPWPN_NORMAL;
++        if (is_artefact(dummy))
++            artefact_set_property(dummy, ARTP_BRAND, SPWPN_NORMAL);
++    }
++    return (int)round(you.attack_delay_with(&dummy).expected());
++}
++
++// "info": the item's own numbers as label/value rows, the same ones the
++// stat sheets use (weapons: damage rating, your attack delay, the fastest
++// delay and the skill it needs, accuracy, skill, enchantment; armour and
++// shields: base AC or SH, enchantment, encumbrance)
++static void _sdc_write_info(const item_def &it)
++{
++    vector<pair<string, string>> rows;
++    const bool known = it.is_identified();
++    if (it.base_type == OBJ_WEAPONS)
++    {
++        int dmg = 0;
++        damage_rating(&it, &dmg);
++        rows.emplace_back("Damage rating", to_string(dmg));
++        rows.emplace_back("Attack delay",
++                          make_stringf("%.1f", _sdc_your_delay(it) / 10.0));
++        rows.emplace_back("Min delay", make_stringf("%.1f at skill %d",
++                          weapon_min_delay(it, known) / 10.0,
++                          _item_training_target(it) / 10));
++        rows.emplace_back("Accuracy", make_stringf("%+d",
++                          property(it, PWPN_HIT) + (known ? it.plus : 0)));
++        const skill_type sk = item_attack_skill(it);
++        rows.emplace_back("Skill", make_stringf("%s %.1f", skill_name(sk),
++                                                you.skill(sk, 10) / 10.0));
++        rows.emplace_back("Enchantment",
++                          known ? make_stringf("%+d", it.plus) : string("?"));
++    }
++    else if (it.base_type == OBJ_ARMOUR)
++    {
++        rows.emplace_back(is_shield(it) ? "Base SH" : "Base AC",
++                          to_string(property(it, PARM_AC)));
++        rows.emplace_back("Enchantment",
++                          known ? make_stringf("%+d", it.plus) : string("?"));
++        const int enc = -property(it, PARM_EVASION) / 10;
++        if (enc > 0)
++            rows.emplace_back("Encumbrance", to_string(enc));
++    }
++    tiles.json_open_array("info");
++    for (const auto &r : rows)
++    {
++        tiles.json_open_array();
++        tiles.json_write_string(r.first);
++        tiles.json_write_string(r.second);
++        tiles.json_close_array();
++    }
++    tiles.json_close_array();
++}
++#endif
++
 +vector<const item_def*> sdc_worn_page_items();   // used by invent.cc
 +vector<const item_def*> sdc_worn_page_items()
 +{
@@ -347,9 +410,11 @@ index 04567c6..52287d8 100644
 +        vector<string> fx;
 +        if (it->base_type == OBJ_WEAPONS)
 +        {
-+            fx.push_back(make_stringf("Dmg %d", property(*it, PWPN_DAMAGE)));
-+            fx.push_back(make_stringf("Delay %.1f",
-+                                      property(*it, PWPN_SPEED) / 10.0));
++            // the same numbers as the stat sheet: damage rating, your delay
++            int dmg = 0;
++            damage_rating(it, &dmg);
++            fx.push_back(make_stringf("Dmg %d", dmg));
++            fx.push_back(make_stringf("Delay %.1f", _sdc_your_delay(*it) / 10.0));
 +        }
 +        if (!melded && it->base_type != OBJ_TALISMANS)
 +            _sdc_add_unique(fx, _sdc_diff(now, _sdc_snap_without(*it), true));
@@ -374,6 +439,28 @@ index 04567c6..52287d8 100644
 +        for (const string &s : fx)
 +            tiles.json_write_string(s);
 +        tiles.json_close_array();
++        _sdc_write_info(*it);
++        tiles.json_close_object();
++    }
++    // the gear carried but not worn: its numbers and properties, for the
++    // selected-item panel
++    for (const item_def &it : you.inv)
++    {
++        if (!it.defined()
++            || (inventory_category_for(it) != INVENT_GEAR
++                && it.base_type != OBJ_MISSILES)
++            || find(worn.begin(), worn.end(), &it) != worn.end())
++        {
++            continue;
++        }
++        tiles.json_open_object(string(1, (char)it.slot));
++        tiles.json_write_string("name", it.name(DESC_PLAIN, false, true));
++        tiles.json_write_bool("carried", true);
++        tiles.json_open_array("fx");
++        for (const string &s : _sdc_other_props(it))
++            tiles.json_write_string(s);
++        tiles.json_close_array();
++        _sdc_write_info(it);
 +        tiles.json_close_object();
 +    }
 +    tiles.json_close_object();

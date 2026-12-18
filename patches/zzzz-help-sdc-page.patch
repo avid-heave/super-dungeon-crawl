@@ -1,9 +1,9 @@
 diff --git a/crawl-ref/docs/sdc_additions.txt b/crawl-ref/docs/sdc_additions.txt
 new file mode 100644
-index 0000000..1d2d976
+index 0000000..4206e94
 --- /dev/null
 +++ b/crawl-ref/docs/sdc_additions.txt
-@@ -0,0 +1,256 @@
+@@ -0,0 +1,259 @@
 +Super Dungeon Crawl additions
 +=============================
 +
@@ -107,11 +107,14 @@ index 0000000..1d2d976
 +    in groups (Weapons; Armour from head to feet; Jewellery), the gear you
 +    carry but aren't wearing, and along the top your health, defence and
 +    attributes, what your gear adds to them (green) and what it grants
-+    (rF+, Regen, ...). The selected
-+    item's box says what it does: what taking it off would change, plus its
-+    other properties. Arrow keys, letters and Enter work as on the other
-+    pages; Left/Right/Tab switch to Gear, Potions, Scrolls and Evocables
-+    ("Body view on the inventory's Worn page"; off shows a plain list).
++    (rF+, Regen, ...). The Selected Item panel shows the item under the
++    cursor: its numbers (damage rating, attack delay, base AC, ...), what
++    taking it off would change, and its other properties. 1 folds the
++    Selected Item panel, 2 folds the Inventory list, 3 switches to the
++    layout with the item in a box at the bottom and back. Arrow keys,
++    letters and Enter work as on the other pages; Left/Right/Tab switch to
++    Gear, Potions, Scrolls and Evocables ("Body view on the inventory's
++    Worn page"; off shows a plain list).
 +
 +Weapon and armour sheet
 +    Describing a weapon or armour shows a sheet: warnings first, then the

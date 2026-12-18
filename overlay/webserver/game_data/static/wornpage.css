@@ -97,3 +97,48 @@
 }
 .sdc-worn .wp-desc-name { color: #fff; margin-bottom: 4px; }
 .sdc-worn .wp-desc-fx { white-space: pre-wrap; }
+
+/* mac.18 panel layout (the default; "Item box at the bottom" is mac.17's):
+   Cogmind's teal bars for group and category headings, the SELECTED ITEM
+   panel, foldable sections with a marker and a key hint */
+.sdc-worn.wp-L-panel .wp-grp,
+.sdc-worn.wp-L-panel .wp-cat {
+    background: #2a6f7a; color: #071214; font-weight: 600;
+    letter-spacing: 0.12em; font-size: 11px; text-transform: uppercase;
+    padding: 1px 8px; border-radius: 1px; margin: 12px 0 4px 0;
+}
+.sdc-worn.wp-L-panel .wp-grp.wp-first,
+.sdc-worn.wp-L-panel .wp-inv-body > .wp-cat:first-child { margin-top: 2px; }
+.sdc-worn .wp-fold { cursor: pointer; user-select: none; }
+.sdc-worn .wp-chev { display: inline-block; width: 14px; }
+.sdc-worn .wp-chev::before { content: "\25BE"; }
+.sdc-worn.wp-folded-panel .wp-fold[data-fold="panel"] .wp-chev::before,
+.sdc-worn.wp-folded-inv .wp-fold[data-fold="inv"] .wp-chev::before { content: "\25B8"; }
+.sdc-worn .wp-kbd {
+    float: right; font-size: 11px; line-height: 14px; margin-top: 2px;
+    padding: 0 5px; border: 1px solid #3b5450; border-radius: 3px;
+    color: var(--wp-txt); font-weight: 600; letter-spacing: 0;
+}
+.sdc-worn .wp-sel {
+    margin-bottom: 18px; padding-bottom: 12px;
+    border-bottom: 1px solid var(--wp-rule);
+}
+.sdc-worn.wp-folded-panel .wp-sel { margin-bottom: 16px; padding-bottom: 0; border-bottom: none; }
+.sdc-worn.wp-folded-panel .wp-sel-body,
+.sdc-worn.wp-folded-inv .wp-inv-body { display: none; }
+.sdc-worn .wp-sel-top { display: flex; gap: 10px; align-items: center; margin: 2px 0 6px; }
+.sdc-worn .wp-sel-top .wp-pic { margin-right: 0; }
+.sdc-worn .wp-sel-name { color: #fff; }
+.sdc-worn .wp-sel-slot { color: var(--wp-dim); }
+.sdc-worn .wp-lead { display: flex; white-space: pre; line-height: 22px; min-width: 0; }
+.sdc-worn .wp-lead-k { color: var(--wp-txt); }
+.sdc-worn .wp-lead-dots { flex: 1; min-width: 0; overflow: hidden; color: #3b5450; margin: 0 6px; }
+.sdc-worn .wp-lead-v { color: #fff; }
+.sdc-worn .wp-sel-chips { margin-top: 6px; }
+.sdc-worn .wp-chip-dim { color: var(--wp-dim); border-color: #2a3836; }
+
+/* the LAYOUT hint (key 3) at the right end of the stats row */
+.sdc-worn .wp-layout { margin-left: auto; border-left: none; padding-right: 0; }
+.sdc-worn .wp-layout .wp-kbd { float: none; margin: 0 0 0 8px; display: inline-block; }
+.sdc-worn .wp-head { white-space: nowrap; }
+.sdc-worn .wp-layout { padding-left: 12px; }
