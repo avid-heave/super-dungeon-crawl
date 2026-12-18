@@ -4,8 +4,10 @@
 //   - a stats row in four groups: Health (HP and MP bars), Defence (AC, EV,
 //     SH), Attributes (Str, Int, Dex, with what the gear adds in green) and
 //     From your gear (what the worn items grant: rF+, Regen, ...),
-//   - EQUIPMENT: the body as a tree of parts (Head, Neck, Back, Body, Right
-//     Arm > Right Hand > Finger, ...) with what each holds,
+//   - EQUIPMENT: the body from head to feet, one row per slot (Head, Neck,
+//     Back, Body, Weapon, Offhand, Ring, Ring, Hands, Feet; the owner
+//     dropped Qud's arms and fingers: left and right don't matter here),
+//     with what each holds,
 //   - INVENTORY: the gear carried but not worn, by kind,
 //   - a box with the selected item's name and what it does.
 // The game's own menu stays underneath (hidden): arrow keys, letters and

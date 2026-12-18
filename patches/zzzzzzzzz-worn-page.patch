@@ -1,8 +1,8 @@
 diff --git a/crawl-ref/source/describe.cc b/crawl-ref/source/describe.cc
-index 04567c6..297b1cb 100644
+index 04567c6..0e3c68b 100644
 --- a/crawl-ref/source/describe.cc
 +++ b/crawl-ref/source/describe.cc
-@@ -8871,3 +8871,347 @@ string player_species_name()
+@@ -8871,3 +8871,355 @@ string player_species_name()
          return species::orc_name(you.species);
      return species::name(you.species);
  }
@@ -86,35 +86,43 @@ index 04567c6..297b1cb 100644
 +    slot_rows(SLOT_CLOAK, "Back");
 +    slot_rows(SLOT_BODY_ARMOUR, "Body");
 +
-+    // hands: the weapon in the right, the offhand in the left; with two
-+    // rings, one on a finger of each
++    // hands: one row per hand slot, under the game's own slot names (left
++    // and right don't matter in this game). A Coglin's second hand takes a
++    // weapon or an offhand item; the game calls it "Offhand" too.
 +    const int nw = count(SLOT_WEAPON), no = count(SLOT_OFFHAND),
-+              nwo = count(SLOT_WEAPON_OR_OFFHAND), nr = count(SLOT_RING);
-+    const bool hands = nw + no + nwo > 0;
-+    const bool fingers = hands && nr == 2;
-+    if (hands)
++              nwo = count(SLOT_WEAPON_OR_OFFHAND);
++    size_t wrow = SIZE_MAX, orow = SIZE_MAX;
++    for (int i = 0; i < nw; ++i)
 +    {
-+        rows.push_back({ "Right Arm", 0, nullptr, false, false });
-+        size_t rh = add_first("Right Hand", 1,
-+                              { SLOT_WEAPON, SLOT_WEAPON_OR_OFFHAND });
-+        if (fingers)
-+            add("Finger", 2, SLOT_RING, 0);
-+        rows.push_back({ "Left Arm", 0, nullptr, false, false });
-+        size_t lh = add_first("Left Hand", 1,
-+                              { SLOT_OFFHAND, SLOT_WEAPON_OR_OFFHAND });
-+        if (rows[rh].item && !rows[lh].item
-+            && you.hands_reqd(*rows[rh].item) == HANDS_TWO)
-+        {
-+            rows[lh].item = rows[rh].item;
-+            rows[lh].melded = rows[rh].melded;
-+            rows[lh].again = true;
-+        }
-+        if (fingers)
-+            add("Finger", 2, SLOT_RING, 1);
++        const size_t r = add("Weapon", 0, SLOT_WEAPON, i);
++        if (i == 0)
++            wrow = r;
 +    }
++    for (int i = 0; i < no; ++i)
++    {
++        const size_t r = add("Offhand", 0, SLOT_OFFHAND, i);
++        if (i == 0)
++            orow = r;
++    }
++    for (int i = 0; i < nwo; ++i)
++    {
++        const size_t r = add_first(wrow == SIZE_MAX ? "Weapon" : "Offhand", 0,
++                                   { SLOT_WEAPON_OR_OFFHAND });
++        if (wrow == SIZE_MAX)
++            wrow = r;
++        else if (orow == SIZE_MAX)
++            orow = r;
++    }
++    // a two-handed weapon fills the offhand too (dimmed there)
++    if (wrow != SIZE_MAX && orow != SIZE_MAX && rows[wrow].item
++        && !rows[orow].item && you.hands_reqd(*rows[wrow].item) == HANDS_TWO)
++    {
++        rows[orow].item = rows[wrow].item;
++        rows[orow].melded = rows[wrow].melded;
++        rows[orow].again = true;
++    }
++    slot_rows(SLOT_RING, "Ring");
 +    slot_rows(SLOT_GLOVES, "Hands");
-+    if (!fingers)
-+        slot_rows(SLOT_RING, "Ring");
 +    slot_rows(SLOT_BOOTS, "Feet");
 +    slot_rows(SLOT_BARDING, "Lower Body");
 +    slot_rows(SLOT_GIZMO, "Gizmo");
