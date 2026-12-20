@@ -1,0 +1,420 @@
+diff --git a/crawl-ref/source/invent.cc b/crawl-ref/source/invent.cc
+index 700f220..a5f6093 100644
+--- a/crawl-ref/source/invent.cc
++++ b/crawl-ref/source/invent.cc
+@@ -47,6 +47,9 @@
+ #include "throw.h"
+ #include "tilepick.h"
+ #include "tile-env.h"
++#ifdef USE_TILE_WEB
++#include "tileweb.h"
++#endif
+ 
+ ///////////////////////////////////////////////////////////////////////////////
+ // Inventory menu shenanigans
+@@ -468,6 +471,7 @@ void InvMenu::set_page(int page)
+     }
+     get_selected(&sel);
+     update_title();
++    sdc_drop_send();
+ }
+ 
+ void InvMenu::hover_item(const item_def* item)
+@@ -486,8 +490,319 @@ void InvMenu::hover_item(const item_def* item)
+     }
+ }
+ 
++// SDC: the drop menu (session 16, the owner's design C). The item symbols
++// ([ ) " = ! ? / and the rest; on every item as a second hotkey) jump to
++// their section, switching page if needed, instead of picking every item of
++// that kind (which included what you're wearing). The section is then
++// "armed": the page outlines its heading, and Space or . picks every item
++// in it you aren't wearing (or puts them all back if they're all picked).
++// - clears the picks on every page. In WebTiles the page gets "sdc_drop"
++// after every key: the page's rows, every pick and the armed section.
++bool InvMenu::sdc_drop_menu() const
++{
++    return type == menu_type::drop && (flags & MF_PAGED_INVENTORY);
++}
++
++static bool _sdc_item_has_class_key(const item_def &item, int key)
++{
++    if (item.base_type == OBJ_JEWELLERY)
++        return key == (item.sub_type >= AMU_FIRST_AMULET ? '"' : '=');
++    vector<char> glyphs;
++    get_class_hotkeys(item.base_type, glyphs);
++    return find(glyphs.begin(), glyphs.end(), (char)key) != glyphs.end();
++}
++
++static bool _sdc_is_class_key(int key)
++{
++    return key > 0 && key < 128 && strchr(")([\"=!?/:|%}", key);
++}
++
++// the drop menu's own rule (InvMenu::is_selectable also applies the drop
++// filter, which is only meant for ',')
++bool InvMenu::sdc_can_pick(int index) const
++{
++    InvEntry *ie = dynamic_cast<InvEntry*>(items[index]);
++    if (!ie || ie->hotkeys.empty())
++        return false;
++    if (ie->is_cursed() && ie->is_equipped())
++        return false;
++    const string text = ie->get_text();
++    return text.find("!*") == string::npos && text.find("!d") == string::npos;
++}
++
++bool InvMenu::sdc_jump(int key)
++{
++    // the first page (from this one on) with an item of that kind
++    const int n = page_modes.size();
++    int page = -1;
++    for (int k = 0; k < n && page < 0; ++k)
++    {
++        const int p = (cur_osel + k) % n;
++        for (const auto &item : you.inv)
++        {
++            if (item.defined() && item_is_droppable(item)
++                && item_is_selected(item, page_modes[p])
++                && _sdc_item_has_class_key(item, key))
++            {
++                page = p;
++                break;
++            }
++        }
++    }
++    if (page < 0)
++        return false;
++    if (page != cur_osel)
++        set_page(page);
++
++    const int first = hotkey_range(key).first;
++    if (first < 0)
++        return false;
++    int heading = first;
++    while (heading > 0 && items[heading]->level == MEL_ITEM)
++        --heading;
++    if (items[heading]->level == MEL_ITEM)
++        return false;
++    // hover the section's first item (the web page can't hover a heading)
++    set_hovered(heading + 1, true);
++#ifdef USE_TILE_WEB
++    webtiles_update_scroll_pos(true);
++#endif
++    sdc_armed = heading;
++    sdc_armed_hover = last_hovered;
++    return true;
++}
++
++void InvMenu::sdc_pick_section(int heading)
++{
++    vector<int> pick;
++    bool all = true;
++    for (int i = heading + 1;
++         i < static_cast<int>(items.size()) && items[i]->level == MEL_ITEM; ++i)
++    {
++        InvEntry *ie = dynamic_cast<InvEntry*>(items[i]);
++        if (!ie || ie->is_equipped() || !sdc_can_pick(i))
++            continue;
++        pick.push_back(i);
++        if (ie->selected_qty < ie->quantity)
++            all = false;
++    }
++    for (int i : pick)
++        select_item_index(i, all ? MENU_SELECT_CLEAR : MENU_SELECT_ALL);
++    get_selected(&sel);
++    update_title();
++}
++
++bool InvMenu::process_key(int keyin)
++{
++    if (!sdc_drop_menu())
++        return Menu::process_key(keyin);
++
++    const int armed = sdc_armed;
++    sdc_armed = -1;
++    bool ret = true;
++    if (_sdc_is_class_key(keyin))
++    {
++        lastch = keyin;
++        num = -1;
++        sdc_jump(keyin);
++    }
++    else if ((keyin == ' ' || keyin == '.') && armed >= 0
++             && armed < static_cast<int>(items.size())
++             && last_hovered == sdc_armed_hover)
++    {
++        lastch = keyin;
++        num = -1;
++        sdc_pick_section(armed);
++    }
++    else
++        ret = Menu::process_key(keyin);
++    sdc_drop_send();
++    return ret;
++}
++
++void InvMenu::set_hovered(int index, bool force)
++{
++    const bool was_armed = sdc_armed >= 0;
++    if (index != sdc_armed_hover)
++        sdc_armed = -1;
++    Menu::set_hovered(index, force);
++    if (was_armed && sdc_armed < 0)
++        sdc_drop_send();
++}
++
++void InvMenu::sdc_drop_command(int put_back, int page, bool disarm)
++{
++    if (!sdc_drop_menu())
++        return;
++    if (disarm)
++        sdc_armed = -1;
++    if (page >= 0 && page < static_cast<int>(page_modes.size())
++        && page != cur_osel)
++    {
++        sdc_armed = -1;
++        set_page(page);
++        if (items.empty())
++            cycle_page(1);
++    }
++    if (put_back >= 0)
++    {
++        bool here = false;
++        for (size_t i = 0; i < items.size(); ++i)
++        {
++            InvEntry *ie = dynamic_cast<InvEntry*>(items[i]);
++            if (ie && ie->item && ie->item->link == put_back)
++            {
++                select_item_index(i, MENU_SELECT_CLEAR);
++                get_selected(&sel);
++                here = true;
++            }
++        }
++        if (!here)
++        {
++            for (auto &page_sel : offscreen_sel)
++            {
++                page_sel.erase(remove_if(page_sel.begin(), page_sel.end(),
++                                         [put_back](const SelItem &s)
++                                         { return s.slot == put_back; }),
++                               page_sel.end());
++            }
++        }
++        update_title();
++    }
++    sdc_drop_send();
++}
++
++static const char *_sdc_page_name(int mode)
++{
++    switch (mode)
++    {
++    case OSEL_GEAR: return "Gear";
++    case OBJ_POTIONS: return "Potions";
++    case OBJ_SCROLLS: return "Scrolls";
++    case OSEL_EVOKABLE_ALL: return "Evocables";
++    default: return "Worn";
++    }
++}
++
++void InvMenu::sdc_drop_send() const
++{
++#ifdef USE_TILE_WEB
++    if (!sdc_drop_menu())
++        return;
++    tiles.json_open_object();
++    tiles.json_write_string("msg", "sdc_drop");
++    tiles.json_write_int("page", cur_osel);
++    tiles.json_write_int("armed", sdc_armed);
++    tiles.json_write_int("armed_hover", sdc_armed_hover);
++
++    tiles.json_open_array("pages");
++    for (int mode : page_modes)
++    {
++        bool has = false;
++        for (const auto &item : you.inv)
++            if (item.defined() && item_is_droppable(item)
++                && item_is_selected(item, mode))
++            {
++                has = true;
++                break;
++            }
++        tiles.json_open_object();
++        tiles.json_write_string("name", _sdc_page_name(mode));
++        tiles.json_write_bool("has", has);
++        tiles.json_close_object();
++    }
++    tiles.json_close_array();
++
++    // this page: headings (with the section's item symbols) and items
++    tiles.json_open_array("rows");
++    for (int i = 0; i < static_cast<int>(items.size()); ++i)
++    {
++        const MenuEntry *me = items[i];
++        if (me->level == MEL_SUBTITLE)
++        {
++            const InvEntry *next = i + 1 < static_cast<int>(items.size())
++                ? dynamic_cast<const InvEntry*>(items[i + 1]) : nullptr;
++            if (!next || !next->item)
++                continue;
++            const object_class_type cls = next->item->base_type;
++            vector<char> glyphs;
++            get_class_hotkeys(cls, glyphs);
++            tiles.json_open_object();
++            tiles.json_write_int("i", i);
++            tiles.json_write_string("head", item_class_name(cls));
++            tiles.json_write_string("keys", string(glyphs.begin(), glyphs.end()));
++            tiles.json_close_object();
++            continue;
++        }
++        const InvEntry *ie = dynamic_cast<const InvEntry*>(me);
++        if (!ie || !ie->item || ie->hotkeys.empty())
++            continue;
++        const item_def &it = *ie->item;
++        tiles.json_open_object();
++        tiles.json_write_int("i", i);
++        tiles.json_write_int("slot", it.link);
++        tiles.json_write_string("letter", string(1, (char)ie->hotkeys[0]));
++        tiles.json_write_string("name", it.name(DESC_A, false));
++        tiles.json_write_int("qty", ie->quantity);
++        tiles.json_write_int("sel", ie->selected_qty);
++        if (ie->is_equipped())
++        {
++            tiles.json_write_string("eq", item_is_melded(it) ? "melded"
++                : it.base_type == OBJ_WEAPONS || it.base_type == OBJ_STAVES
++                  ? "weapon" : "worn");
++        }
++        if (!sdc_can_pick(i))
++            tiles.json_write_bool("locked", true);
++        tiles.json_close_object();
++    }
++    tiles.json_close_array();
++
++    // everything picked, page by page
++    tiles.json_open_array("picked");
++    for (int p = 0; p < static_cast<int>(page_modes.size()); ++p)
++    {
++        vector<SelItem> ps;
++        if (p == cur_osel)
++        {
++            for (const MenuEntry *me : items)
++            {
++                const InvEntry *ie = dynamic_cast<const InvEntry*>(me);
++                if (ie && ie->item && ie->selected_qty > 0)
++                    ps.emplace_back(ie->item->link, ie->selected_qty, ie->item);
++            }
++        }
++        else if (p < static_cast<int>(ARRAYSZ(offscreen_sel)))
++            ps = offscreen_sel[p];
++        for (const SelItem &s : ps)
++        {
++            if (!s.item)
++                continue;
++            tiles.json_open_object();
++            tiles.json_write_int("page", p);
++            tiles.json_write_int("slot", s.item->link);
++            tiles.json_write_string("letter", string(1, (char)s.item->slot));
++            tiles.json_write_string("name", s.item->name(DESC_A, false));
++            tiles.json_write_int("qty", s.item->quantity);
++            tiles.json_write_int("n", s.quantity);
++            tiles.json_close_object();
++        }
++    }
++    tiles.json_close_array();
++    tiles.json_close_object();
++    tiles.finish_message();
++#endif
++}
++
+ bool InvMenu::process_command(command_type cmd)
+ {
++    // SDC: in the drop menu, - clears the picks on every page (the floor
++    // column shows them all)
++    if (sdc_drop_menu() && cmd == CMD_MENU_CLEAR_SELECTION)
++    {
++        for (auto &page_sel : offscreen_sel)
++            page_sel.clear();
++    }
++
+     if (flags & MF_PAGED_INVENTORY)
+     {
+         if (cmd == CMD_MENU_ACCEPT_SELECTION)
+@@ -1037,6 +1352,8 @@ menu_letter InvMenu::load_items(const vector<const item_def*> &mitems,
+         // Mention the class selection shortcuts.
+         if (is_set(MF_SECONDARY_SCROLL))
+             select_all = "go to first";
++        else if (sdc_drop_menu())
++            select_all = "jump"; // SDC: the symbols jump in the drop menu
+         else if (is_set(MF_MULTISELECT))
+             select_all = "select all";
+         else
+diff --git a/crawl-ref/source/invent.h b/crawl-ref/source/invent.h
+index af2fc19..3e79063 100644
+--- a/crawl-ref/source/invent.h
++++ b/crawl-ref/source/invent.h
+@@ -173,6 +173,16 @@ public:
+     // in front of the paged inventory's pages. Call before the first set_page.
+     void sdc_use_worn_page();
+ 
++    // SDC: the drop menu (dropmenu.js): the page's "sdc_drop" message, and
++    // what the page asks for by clicking (put back an item on any page,
++    // switch page, stop the jumped-to section from being outlined)
++    bool sdc_drop_menu() const;
++    void sdc_drop_send() const;
++    void sdc_drop_command(int put_back, int page, bool disarm);
++
++    bool process_key(int keyin) override;
++    void set_hovered(int index, bool force = false) override;
++
+ protected:
+     void do_preselect(InvEntry *ie);
+     bool examine_index(int i) override;
+@@ -199,6 +209,15 @@ protected:
+     // SDC_OSEL_WORN in invent.cc)
+     vector<int> page_modes;
+     void sdc_load_worn_items();
++
++    // SDC drop menu: the heading the last item symbol jumped to (-1: none)
++    // and the item hovered then; Space picks the section while the hover
++    // stays there
++    int sdc_armed = -1;
++    int sdc_armed_hover = -1;
++    bool sdc_jump(int key);
++    void sdc_pick_section(int heading);
++    bool sdc_can_pick(int index) const;
+ };
+ 
+ void get_class_hotkeys(const int type, vector<char> &glyphs);
+diff --git a/crawl-ref/source/tileweb.cc b/crawl-ref/source/tileweb.cc
+index b93bb4d..893a6e8 100644
+--- a/crawl-ref/source/tileweb.cc
++++ b/crawl-ref/source/tileweb.cc
+@@ -497,6 +497,27 @@ wint_t TilesFramework::_handle_control_message(sockaddr_un addr, string data)
+         }
+ 
+     }
++    else if (msgtype == "sdc_drop_cmd")
++    {
++        // SDC: clicks on the drop menu page (dropmenu.js): put back an
++        // item from any page, switch page, or forget the jumped-to section
++        JsonWrapper put_back = json_find_member(obj.node, "put_back");
++        JsonWrapper page = json_find_member(obj.node, "page");
++        JsonWrapper disarm = json_find_member(obj.node, "disarm");
++        InvMenu *im = !m_menu_stack.empty()
++                      && m_menu_stack.back().type == UIStackFrame::MENU
++                      ? dynamic_cast<InvMenu*>(m_menu_stack.back().menu)
++                      : nullptr;
++        if (im)
++        {
++            im->sdc_drop_command(
++                put_back.node && put_back->tag == JSON_NUMBER
++                    ? (int) put_back->number_ : -1,
++                page.node && page->tag == JSON_NUMBER ? (int) page->number_ : -1,
++                disarm.node && disarm->tag == JSON_BOOL && disarm->bool_);
++            flush_messages();
++        }
++    }
+     else if (msgtype == "menu_scroll")
+     {
+         JsonWrapper first = json_find_member(obj.node, "first");

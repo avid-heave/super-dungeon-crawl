@@ -600,6 +600,14 @@ stops the build; `SDC_ALLOW_PATCH_FAIL=1` builds without it instead.
   off would change, worked out like the gear sheets, plus its other short
   properties), what the gear adds to Str/Int/Dex and what it grants, for
   the page's Caves of Qud style view (`wornpage.js`).
+- `zzzzzzzzzz-drop-menu.patch` (`invent.cc`, `invent.h`, `tileweb.cc`): in
+  the drop menu (`d`) the item symbols (`[ ) " = ! ?` and the rest) jump to
+  their section, switching page if needed, instead of picking every item of
+  that kind; Space then picks the section minus worn items; `-` clears the
+  picks on every page. The game sends `sdc_drop` after every key (the page's
+  rows, every pick on every page, the jumped-to section) and takes
+  `sdc_drop_cmd` from the page (put back an item, switch page) for the pack
+  and floor columns (`dropmenu.js`).
 
 To revert them, `git checkout` those files in `$SDC_BUILD/crawl` and rebuild.
 

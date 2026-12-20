@@ -35,6 +35,7 @@
 @import url("turnplay.css");
 @import url("identcard.css");
 @import url("wornpage.css");
+@import url("dropmenu.css");
 
 /* Super Dungeon Crawl — phosphor look + floating HUD. Classes are set on <body> by crt.js */
 

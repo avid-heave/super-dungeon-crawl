@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..f1bbf75
 --- /dev/null
 +++ b/crawl-ref/docs/sdc_additions.txt
-@@ -0,0 +1,264 @@
+@@ -0,0 +1,277 @@
 +Super Dungeon Crawl additions
 +=============================
 +
@@ -119,6 +119,19 @@ index 0000000..f1bbf75
 +    letters and Enter work as on the other pages; Left/Right/Tab switch to
 +    Gear, Potions, Scrolls and Evocables ("Body view on the inventory's
 +    Worn page"; off shows a plain list).
++
++Drop menu
++    The drop menu (d) shows your pack on the left and what you've picked on
++    the right, under On the floor, grouped by the page it came from. Picked
++    items fade in the pack; part of a stack shows # and how many stay. Each
++    page has its own letters, so letters put back items from the page
++    you're on; click any item on the floor side to put it back. The page
++    tabs show how many items are picked on each page. [ ) " = ! ? and the
++    other item symbols jump to their section, switching page if needed,
++    instead of picking every item of that kind; Space then picks the whole
++    section except what you're wearing (again puts it back). - clears the
++    picks on every page ("Drop menu with pack and floor columns"; off shows
++    the plain list, where the symbols still jump).
 +
 +Weapon and armour sheet
 +    Describing a weapon or armour shows a sheet: warnings first, then the

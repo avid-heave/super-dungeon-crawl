@@ -3,6 +3,13 @@
 ## Unreleased
 
 ### Added
+- The drop menu (d) shows your pack on the left and what you've picked on
+  the right, under On the floor, grouped by the page it came from (each
+  page has its own letters: letters put back items from the page you're
+  on, a click puts back any). Picked items fade in the pack; part of a
+  stack shows how many stay; the page tabs show how many are picked on
+  each page. Setting: "Drop menu with pack and floor columns".
+
 - `build-earlier-version.command` goes back to an earlier version of the
   Mac app if a new build is broken: pick one from the list of recent
   versions; one built on this Mac before opens at once (every build now
@@ -186,6 +193,10 @@
   the same preview behind its "If you switch" lines.
 
 ### Changed
+- In the drop menu, `[ ) " = ! ?` and the other item symbols jump to their
+  section (switching page if needed) instead of picking every item of that
+  kind, worn ones included. Space then picks the section except what you're
+  wearing. `-` clears the picks on every page, not just the one shown.
 - Attack lines show only while a busy turn replays (Effects > "Attack
   lines": Only during replays / Always / Off), in a thin, quiet style
   ("Attack line look": Thin / Dotted / Chevron at target / Bold), and the
