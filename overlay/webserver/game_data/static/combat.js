@@ -60,6 +60,8 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
                                     ["off", "Off"]] });
     api.register_option({ key: "wound_words", label: "Health words on hit",
                           default: true });
+    api.register_option({ key: "kill_marker", label: "Headstone when you kill",
+                          default: true });
     api.register_option({ key: "log_colours", label: "Combat log colours",
                           default: true });
 
@@ -861,6 +863,54 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
                    { transform: "translateY(0)", opacity: 1, offset: 0.8 },
                    { transform: "translateY(3px)", opacity: 0 }],
                 { duration: 1500 });
+        }, delay || 0);
+    }
+
+    // Kill marker (session 14, owner's pick C of skull / ghost / headstone):
+    // a small "RIP" headstone rises out of the floor beside the tile where
+    // your victim fell, as the kill number pops, stands a moment and fades.
+    // Shown for every kill of yours, numbers or not. Option kill_marker.
+    var STONE_SVG = '<svg viewBox="0 0 24 26" width="100%" height="100%">'
+        + '<path d="M4.5 24V10.5C4.5 6 7.8 2.5 12 2.5s7.5 3.5 7.5 8V24Z"'
+        + ' fill="#9aa1ad" stroke="#22262e" stroke-width="1.6"/>'
+        + '<path d="M2.5 24h19" stroke="#22262e" stroke-width="1.8"'
+        + ' stroke-linecap="round"/>'
+        + '<text x="12" y="15.2" text-anchor="middle" font-family="Georgia,'
+        + 'serif" font-weight="bold" font-size="6.2" fill="#2b2f37">RIP</text>'
+        + '</svg>';
+
+    function show_headstone(pos, delay)
+    {
+        if (!api.get("kill_marker")) return;
+        var a = anchor_of(pos);
+        if (!a || !document.body.animate) return;
+        var a0 = { x: a.x, y: a.y, cw: a.cw, ch: a.ch };
+        var h = pinned(pos, a0, (delay || 0) + 2000);
+        var sw = Math.max(14, Math.round(a.cw * 0.62));
+        var sh = Math.round(sw * 26 / 24);
+        // a clip box with its floor at the tile's bottom edge, so the stone
+        // comes up out of the ground
+        var clip = mk("left:" + (a.x + a.cw * 0.9 - sw / 2 - 4) + "px;top:"
+                      + (a.y + a.ch * 0.5 - sh) + "px;width:" + (sw + 8)
+                      + "px;height:" + (sh + 4) + "px;overflow:hidden;"
+                      + "visibility:hidden", "cb-rip", h);
+        var el = mk("left:4px;top:4px;width:" + sw + "px;height:" + sh
+                    + "px;filter:drop-shadow(0 1px 0 #000)", "", clip);
+        el.innerHTML = STONE_SVG;
+        window.setTimeout(function () {
+            if (!clip.parentNode) return;
+            clip.style.visibility = "";
+            fx_anim(el, reduced()
+                ? [{ opacity: 0 }, { opacity: 1, offset: 0.15 },
+                   { opacity: 1, offset: 0.8 }, { opacity: 0 }]
+                : [{ transform: "translateY(100%)", opacity: 1 },
+                   { transform: "translateY(-6%)", opacity: 1, offset: 0.2 },
+                   { transform: "translateY(0)", opacity: 1, offset: 0.28 },
+                   { transform: "translateY(0)", opacity: 1, offset: 0.8 },
+                   { transform: "translateY(0)", opacity: 0 }],
+                { duration: 1300 }, function () {
+                    if (clip.parentNode) clip.parentNode.removeChild(clip);
+                });
         }, delay || 0);
     }
 
@@ -1814,6 +1864,7 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
                                    : pos, s.name);
             if (dl === null) dl = Math.min(order, 8) * STAGGER;
             show_fx(ev, pos, dl, null, { batched: true });
+            if (s.kill) show_headstone(pos, dl);
             if (s.wound && !s.kill)
                 show_wound(s.wound, pos, dl + 220);
             order++;
@@ -1948,7 +1999,8 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
         {
         case "heavy": ev.sev = 3; ev.damage = 41; ev.verb = "smash"; break;
         case "kill": ev.result = "kill"; ev.sev = 2; ev.damage = 20;
-            group = "OUT white-hot kill (target tile)"; break;
+            group = "OUT white-hot kill (target tile)";
+            show_headstone(pos, 0); break;
         case "miss": ev.result = "miss"; ev.damage = null; ev.close = "closely";
             group = omiss; break;
         case "num_hit": mode = "numbers"; ev.damage = 9; ev.sev = 1; break;

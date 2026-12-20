@@ -239,7 +239,7 @@ function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
                       "quickbar_confirm"]],
         ["Effects", ["#CRT", "filter", "curve_amount", "bleed_amount",
                      "hud_crt", "scan_sweep", "#2.5D", "depth", "depth_rot_lock",
-                     "depth_height", "#Visual effects", "alive", "combat_text", "wound_words",
+                     "depth_height", "#Visual effects", "alive", "combat_text", "wound_words", "kill_marker",
                      "gold_popup", "scroll_outline", "pickup_popup", "status_words", "#Busy turns", "turn_replay", "replay_speed", "attack_lines", "attack_line_style", "fight_numbers",
                      "ranged_feel", "splash", "light_amount",
                      "fogedge_amount"]],

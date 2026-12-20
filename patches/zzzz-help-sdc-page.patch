@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..f1bbf75
 --- /dev/null
 +++ b/crawl-ref/docs/sdc_additions.txt
-@@ -0,0 +1,260 @@
+@@ -0,0 +1,264 @@
 +Super Dungeon Crawl additions
 +=============================
 +
@@ -71,6 +71,10 @@ index 0000000..f1bbf75
 +Health words
 +    "heavily wounded" and the like appear under a monster when you hit it
 +    ("Health words on hit").
++
++Headstone on a kill
++    When you kill a monster, a small headstone marked RIP rises out of the
++    floor beside where it fell, then fades ("Headstone when you kill").
 +
 +Monster status words
 +    When a monster you can see is slowed, confused, paralysed, scared,

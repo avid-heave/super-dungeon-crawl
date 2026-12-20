@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Added
+- A small headstone marked RIP rises beside a monster you kill, as its
+  number pops, then fades. Setting: "Headstone when you kill".
 - A Worn page at the front of the inventory (i), in the style of Caves of
   Qud: what each of your slots holds, under teal group headings (Weapons;
   Armour from head to feet; Jewellery; a two-handed weapon shows in
