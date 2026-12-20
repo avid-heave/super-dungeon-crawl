@@ -265,6 +265,45 @@ body.sdc-local #lobby_body { display: none; }
 
 .sdc-game-playing .sdc-game-tag { color: var(--sdc-accent); }
 
+/* when each character was last played; the last played on a wide card on
+   top (sdc_lobby.js last_card, the owner's pick C) */
+#lobby .sdc-game-when { margin-top: auto; font-size: 12px; color: var(--sdc-muted); }
+#lobby .sdc-game.sdc-game-last {
+    margin-bottom: 12px;
+    border-color: var(--sdc-gold);
+    background: linear-gradient(180deg, rgba(242, 232, 58, 0.09), rgba(242, 232, 58, 0.02) 60%),
+                var(--sdc-panel);
+}
+#lobby .sdc-game-last:not(.sdc-game-playing) .sdc-game-tag {
+    background: var(--sdc-gold);
+    border-color: var(--sdc-gold);
+    color: #141400;
+}
+#lobby .sdc-game-last a.sdc-game-play {
+    flex-direction: row;
+    align-items: center;
+    gap: 18px;
+    padding: 16px 18px;
+}
+#lobby .sdc-last-main { display: flex; flex: 1; flex-direction: column; gap: 6px; min-width: 0; }
+#lobby .sdc-game-last .sdc-game-name { font-size: 24px; }
+#lobby .sdc-last-side {
+    display: flex; flex: none; flex-direction: column; align-items: flex-end; gap: 6px;
+    font-size: 13px; color: #e8e2a0;
+}
+#lobby .sdc-last-where { white-space: pre; }
+#lobby .sdc-last-key { font-size: 12px; color: var(--sdc-muted); }
+#lobby .sdc-last-key b {
+    margin-right: 4px; padding: 0 5px;
+    border: 1px solid #6d6720; border-radius: 3px;
+    color: var(--sdc-text); font-weight: normal;
+}
+@media (max-width: 560px) {
+    #lobby .sdc-game-last a.sdc-game-play { flex-direction: column; align-items: stretch; gap: 8px; }
+    #lobby .sdc-last-side { align-items: flex-start; }
+    #lobby .sdc-last-key { display: none; }
+}
+
 .sdc-newchar { padding: 0 16px 14px; }
 .sdc-newchar[hidden] { display: none; }
 .sdc-newchar-row { display: flex; gap: 8px; }

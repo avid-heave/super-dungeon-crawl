@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..f1bbf75
 --- /dev/null
 +++ b/crawl-ref/docs/sdc_additions.txt
-@@ -0,0 +1,277 @@
+@@ -0,0 +1,278 @@
 +Super Dungeon Crawl additions
 +=============================
 +
@@ -37,6 +37,7 @@ index 0000000..f1bbf75
 +
 +Main menu    Arrow keys move between the cards, Enter or Space opens one,
 +             Esc closes a name box, Tab and Shift+Tab step through.
++             The character you played last is on top; Enter continues it.
 +
 +M            In a stat sheet (weapons, armour, rings, amulets, talismans):
 +             show the game's full text.

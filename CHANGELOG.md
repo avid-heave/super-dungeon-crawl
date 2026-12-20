@@ -193,6 +193,11 @@
   the same preview behind its "If you switch" lines.
 
 ### Changed
+- The main menu shows the character you played last on a wide card at the
+  top of Continue, with where it is and when you played, and the keyboard
+  starts on it (Enter continues it). The others follow newest first, each
+  with when it was last played. Before, they were sorted by name. (Mac and
+  Windows apps; the play-from-source server keeps the old order.)
 - In the drop menu, `[ ) " = ! ?` and the other item symbols jump to their
   section (switching page if needed) instead of picking every item of that
   kind, worn ones included. Space then picks the section except what you're

@@ -564,6 +564,8 @@ sealed class LocalServer
                     ["game"] = game,
                     ["desc"] = info?.GetValueOrDefault("short_desc") as string ?? "",
                     ["playing"] = info != null && info.GetValueOrDefault("loadable") is false,
+                    // when it was last saved: the main menu puts the last played first
+                    ["time"] = new DateTimeOffset(File.GetLastWriteTimeUtc(file)).ToUnixTimeSeconds(),
                 });
             }
         }

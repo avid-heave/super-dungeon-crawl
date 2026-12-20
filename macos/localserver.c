@@ -1035,7 +1035,8 @@ static char **list_saves(const char *dir, size_t *count)
     return list;
 }
 
-/* every save (saves/, saves/sprint/, saves/descent/) as the lobby's "chars" */
+/* every save (saves/, saves/sprint/, saves/descent/) as the lobby's "chars",
+ * with each save's modification time ("time") */
 static void saved_characters(sdc_server *s, sb *out)
 {
     static const char *subs[] = { "", "sprint", "descent" };
@@ -1071,6 +1072,11 @@ static void saved_characters(sdc_server *s, sb *out)
             sb_json(out, sb_str(&desc));
             sb_add(out, ",\"playing\":");
             sb_add(out, known && !loadable ? "true" : "false");
+            /* when it was last saved (crawl saves on every exit and on
+             * loading): the main menu puts the last played first */
+            struct stat st;
+            if (stat(path.p, &st) == 0)
+                sb_printf(out, ",\"time\":%lld", (long long)st.st_mtime);
             sb_addc(out, '}');
             sb_free(&path);
             sb_free(&type);

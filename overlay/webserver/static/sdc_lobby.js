@@ -7,7 +7,12 @@
 //
 //   {
 //     "user":  "player",
-//     "chars": [{"name", "mode", "game", "desc", "playing"}],
+//     "chars": [{"name", "mode", "game", "desc", "playing", "time"}],
+//              ("time": when the save was last written, Unix seconds; the
+//              Mac and Windows apps send it. With it the last played
+//              character gets a wide card on top and the rest follow
+//              newest first, each with its time; without it the server's
+//              order stays.)
 //     "modes": [{"game", "mode", "label", "rc"}],
 //     "error": "optional message",
 //     "notice": "optional message that isn't an error" (e.g. "Restored ..."),
@@ -75,7 +80,7 @@
         return s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
     }
 
-    function char_card(c)
+    function char_card(c, with_time)
     {
         var card = el("div", "sdc-game " + (c.playing ? "sdc-game-playing"
                                                       : "sdc-game-continue"));
@@ -95,7 +100,44 @@
         if (c.mode !== "normal")
             a.appendChild(el("span", "sdc-game-mode",
                              MODE_LABELS[c.mode] || c.mode));
+        if (with_time && c.time)
+            a.appendChild(el("span", "sdc-game-when", when(c.time)));
         card.appendChild(a);
+        return card;
+    }
+
+    // the last played character (session 16, the owner's pick C): a wide
+    // card above the others, with where it is (its newest backup, Mac app)
+    // and when it was played; the keyboard starts on it
+    function last_card(c, data)
+    {
+        var card = char_card(c);
+        card.classList.add("sdc-game-last");
+        var a = card.querySelector(".sdc-game-play");
+        if (!c.playing)
+            a.querySelector(".sdc-game-tag").textContent = "Last played";
+        var main = el("span", "sdc-last-main");
+        while (a.firstChild)
+            main.appendChild(a.firstChild);
+        a.appendChild(main);
+        var side = el("span", "sdc-last-side");
+        var where = [];
+        (data.backups || []).forEach(function (b) {
+            if (b.name === c.name && c.mode === "normal" && b.saved
+                && b.points && b.points.length && b.points[0].place)
+            {
+                where = [b.points[0].place];
+            }
+        });
+        if (c.time)
+            where.push(when(c.time));
+        if (where.length)
+            side.appendChild(el("span", "sdc-last-where", where.join("  \u00b7  ")));
+        var key = el("span", "sdc-last-key");
+        key.appendChild(el("b", null, "Enter"));
+        key.appendChild(document.createTextNode("continue"));
+        side.appendChild(key);
+        a.appendChild(side);
         return card;
     }
 
@@ -521,13 +563,27 @@
         if (data.notice)
             root.appendChild(el("div", "sdc-lobby-notice", data.notice));
 
-        var chars = data.chars || [];
+        var chars = (data.chars || []).slice();
         if (chars.length)
         {
             root.appendChild(el("h2", "sdc-section-title", "Continue"));
-            var grid = el("div", "sdc-games");
-            chars.forEach(function (c) { grid.appendChild(char_card(c)); });
-            root.appendChild(grid);
+            // newest first, the last played on its own wide card
+            var timed = chars.some(function (c) { return c.time; });
+            if (timed)
+            {
+                chars = chars.map(function (c, i) { return [c, i]; })
+                    .sort(function (x, y) {
+                        return (y[0].time || 0) - (x[0].time || 0) || x[1] - y[1];
+                    })
+                    .map(function (x) { return x[0]; });
+                root.appendChild(last_card(chars.shift(), data));
+            }
+            if (chars.length)
+            {
+                var grid = el("div", "sdc-games");
+                chars.forEach(function (c) { grid.appendChild(char_card(c, timed)); });
+                root.appendChild(grid);
+            }
         }
 
         var backups = (data.backups || []).filter(function (b) {
