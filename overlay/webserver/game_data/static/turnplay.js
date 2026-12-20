@@ -94,6 +94,7 @@ function ($, api, player, dungeon_renderer, map_knowledge, kit, comm) {
     {
         if (!e || now() - init_time < 1500) return;
         e.t_arr = now();
+        api.emit("atk", e);     // combat.js: numbers for your own fights
         recent.push(e);
         if (recent.length > 80) recent.shift();
         if (!burst)

@@ -200,6 +200,19 @@
   are now evenly spaced.
 
 ### Fixed
+- Damage numbers went missing on big hits and kills: crawl has dozens of
+  words for a heavy blow ("You eviscerate the orc", "You open the kobold
+  like a pillowcase") and lines with an unknown one showed no number, so a
+  monster you killed often just vanished. Numbers now come from the game's
+  own record of each attack, so every hit and kill gets one, also during
+  slow turn replays. The number is the whole blow from the log line ("for
+  157"), even when the monster had less health left.
+- A line could show its number twice when a prompt's text cursor came and
+  went on it; a stab's announcement ("You pounce on the unaware orc!") no
+  longer counts as a hit; up to 14 numbers can share the screen (was 10,
+  counting ones still waiting in a replay).
+- With a kick, headbutt or bite after your main attack, the main attack's
+  number is no longer replaced by the extra attack's.
 - A Mac app built on a Mac with only Apple's tools stayed on the game's
   loading screen after picking a character: the build left out the tile
   pictures the game page needs. It now builds them and stops if they're

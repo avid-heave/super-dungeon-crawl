@@ -366,7 +366,9 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge) {
     function node_text(node)
     {
         var c = node.cloneNode(true);
-        var g = c.querySelectorAll(".prefix_glyph");
+        // (and the prompt's text cursor "_": it comes and goes on the last
+        // line, which must not make the line count as new again)
+        var g = c.querySelectorAll(".prefix_glyph, #text_cursor");
         for (var i = 0; i < g.length; i++)
             g[i].parentNode.removeChild(g[i]);
         return (c.textContent || "").trim();
@@ -385,8 +387,10 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge) {
         var old = seen_msg.get(el);
         if (old === text) return;
         seen_msg.set(el, text);
+        // shorter than before (part taken away): nothing new in it
+        var cut = old !== undefined && old.indexOf(text) === 0;
         api.emit("message_el", el);
-        if (quiet || in_grace) return;
+        if (quiet || in_grace || cut) return;
         var fresh = (old !== undefined && text.indexOf(old) === 0)
                     ? text.slice(old.length) : text;
         emit_text(fresh.trim());

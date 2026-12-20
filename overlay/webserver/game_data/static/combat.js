@@ -64,12 +64,17 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
                           default: true });
 
     var MSG_GRACE = 1500;
-    var MAX_WORDS = 10;           // a cleave on a crowd needs several at once
+    var MAX_WORDS = 14;           // on screen at the same moment; a cleave
+                                  // on a crowd needs several at once
     var MAX_BLOOD = 60;
 
     var layer = null;
     var init_time = 0;
-    var words = 0;
+    // numbers / words on screen or waiting to play: [{from, to}] in now()
+    // time. Each one ends itself after WORD_MAX_MS even if its animation
+    // never reports back, so a lost callback can't block every later number.
+    var words = [];
+    var WORD_MS = 1200, WORD_MAX_MS = 2600;
     var blood_els = 0;
     var last_hit_msg = -1e9;      // last "mon_hit" message time
     var last_dir = null;
@@ -426,6 +431,20 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
     // brand: a weapon/missile hit whose brand triggered: the number takes
     //      the element look + effect (fam) and a gold underline (cb-brand)
     //      that marks it as a weapon hit rather than a spell.
+    // A place for one more number starting at `from`, or null when
+    // MAX_WORDS already overlap it
+    function word_slot(from)
+    {
+        var t = now();
+        words = words.filter(function (w) { return w.to > t; });
+        var busy = words.filter(function (w) {
+            return w.from < from + WORD_MS && w.to > from; }).length;
+        if (busy >= MAX_WORDS) return null;
+        var w = { from: from, to: from + WORD_MAX_MS };
+        words.push(w);
+        return w;
+    }
+
     function show_fx(ev, pos, delay, mode, opt)
     {
         opt = opt || {};
@@ -441,22 +460,22 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
             if (t - (tile_t[key] || 0) < 100 && kind !== "kill") return;
             tile_t[key] = t;
         }
-        if (words >= MAX_WORDS)
-        { trace({ ev: "drop", why: "max_words", pos: pos }); return; }
-        words++;
+        var tok = word_slot(t + (delay || 0));
+        if (!tok) { trace({ ev: "drop", why: "max_words", pos: pos }); return; }
+        var done = function () { tok.to = Math.min(tok.to, now()); };
         mode = mode || api.get("combat_text");
-        if (mode === "off") { words--; return; }   // blood still shows
+        if (mode === "off") { done(); return; }   // blood still shows
         var numbers = mode !== "words";
         var sev = ev.sev || 0, text, i;
         if (kind === "deflect")
         {
-            show_deflect(ev, pos, a, a0, delay, incoming);
+            show_deflect(ev, pos, a, a0, delay, incoming, done);
             return;
         }
         var fam = kind === "miss" ? null : ev.fam;
         // numbers mode never shows onomatopoeia: no damage figure, no text
         if (numbers && kind !== "miss" && !(ev.damage > 0))
-        { words--; return; }
+        { trace({ ev: "drop", why: "no_damage", pos: pos }); done(); return; }
         if (kind === "miss")
             text = numbers ? "MISS" : word_for("miss", 0, "");
         else if (fam && !numbers)
@@ -506,7 +525,6 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
         if (fam) spellfx.prepare(el, fam, text);
         else el.textContent = text;
         el.style.marginLeft = (-el.offsetWidth / 2) + "px";
-        var done = function () { words--; };
 
         var run = function () {
             if (!el.parentNode) { done(); return; }
@@ -528,12 +546,14 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
                 var sdir = incoming ? (Math.random() < 0.5 ? -1 : 1)
                            : (sp && pos.x !== sp.x ? (pos.x > sp.x ? 1 : -1)
                               : sd);
-                spellfx.play(fam, { a: a, el: el, fs: fs, inc: incoming,
+                if (!spellfx.play(fam, { a: a, el: el, fs: fs, inc: incoming,
                                     sev: sev, big: sev >= 2 || kind === "kill",
                                     dir: sdir, name: ev.spell, done: done,
                                     H: { mk: function (css, c) {
                                              return mk(css, c, h); },
-                                         fx_anim: fx_anim } });
+                                         fx_anim: fx_anim } }))
+                    fx_anim(el, [{ opacity: 0 }, { opacity: 1, offset: 0.15 },
+                                 { opacity: 0 }], { duration: 600 }, done);
                 if (ev.brand && !incoming)
                     burst(a, false, "#fff3b0", "#ffe27a");  // the weapon impact
                 if (kind === "kill" && !incoming) kill_debris(a);
@@ -670,7 +690,7 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
         return found;
     }
 
-    function show_deflect(ev, pos, a, a0, delay, incoming)
+    function show_deflect(ev, pos, a, a0, delay, incoming, done)
     {
         var key = String(ev.label).toLowerCase().replace(/[^a-z]/g, "");
         var d = DEFL[key] || DEFL.block;
@@ -695,7 +715,6 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
                       + (a.y - a.ch * 0.55) + "px;width:" + (a.cw * 1.1)
                       + "px;height:" + (a.ch * 1.1) + "px;visibility:hidden",
                       "cb-defl-ring" + (elem ? " cb-defl-" + elem : ""), h);
-        var done = function () { words--; };
         window.setTimeout(function () {
             if (!el.parentNode) { done(); return; }
             el.style.visibility = "";
@@ -795,6 +814,7 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
     {
         var d = (h.hp_before || 0) - (h.hp_after || 0);
         if (!(d > 0) || !player.pos) return;
+        trace({ ev: "tick", dmg: d, src: src });
         var fam = src === "poison" ? "poison" : null;
         if (!fam)
         {
@@ -1075,7 +1095,7 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
         + RES_TAIL + "(!+|\\.)$");
     var PROJ_MISS_RE = new RegExp("^The (?:[a-z-]+ )*?" + PROJ
         + "(?: (completely|closely|barely))? misses (?:the |an? )?([^,!.]+?)\\.$");
-    var ATK_VERB = /^(hit|slash|slice|stab|pierc|impal|skewer|bludgeon|whack|smash|hack|chop|cleav|crush|pummel|thump|punch|kick|headbutt|butt|claw|bit|slap|sting|touch|pound|thrash|lash|sever|shred|mangl|batter|hammer|bash|spear|lanc|gor|rip|pulveris|slam|nick|peck|squeez|trampl|whip|tail|clob|rend|tear|scratch|spik|stomp|buffet|knock|lacerat|punctur|jab|prick|carv|flay|dissect|constrict|smit|strik|struck)/;
+    var ATK_VERB = /^(hit|slash|slice|stab|pierc|impal|skewer|bludgeon|whack|smash|hack|chop|cleav|crush|pummel|thump|punch|kick|headbutt|butt|claw|bit|slap|sting|touch|pound|thrash|lash|sever|shred|mangl|batter|hammer|bash|spear|lanc|gor|rip|pulveris|slam|nick|peck|squeez|trampl|whip|tail|clob|rend|tear|scratch|spik|stomp|buffet|knock|lacerat|punctur|jab|prick|carv|flay|dissect|constrict|smit|strik|struck|eviscerat|disembowel|spit|stick|perforat|dic|fractur|shav|sock|shatter|splatter|flog|flagellat|open|cut|beat|flatten|squash|attack|maul|pounc|nip|snap|gouge|chomp|body-slam|engulf|smack|swat|flutter|unfurl|blast|tentacle)/;
     // auxiliary unarmed attacks land on the primary target (never cleave)
     var AUX_VERB = /^(kick|headbutt|peck|tail-slap|bite|gore|tentacle-slap|pseudopod|touch)/;
 
@@ -1292,11 +1312,22 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
             return { k: "hit", target: m[2], verb: m[1], sev: ps, damage: pd,
                      proj: true };
         }
-        if (/^You /.test(s) && (m = HIT_RE.exec(s)))
+        // a stab's announcement, not a hit ("You pounce on the unaware orc!",
+        // "You strike the orc from behind!"; attack.cc stab_message)
+        if (/^You (?:pounce on|strike) (?:the |an? )?.+(?: from behind|unaware .+)!$/.test(s)
+            || /^You pounce on the unaware /.test(s))
+            return null;
+        // ("You clumsily bash ...", "You pounce on ...", "You flutter at ...")
+        var sh = s.replace(/^You (?:clumsily|stealthily) /, "You ");
+        if (/^You /.test(sh) && (m = HIT_RE.exec(sh)))
         {
-            if (!ATK_VERB.test(m[1])) return null;
-            var d = dmg_of(s);
-            return { k: "hit", target: m[2], verb: m[1], damage: d,
+            var d = dmg_of(sh);
+            // a verb not in the list still counts when the line carries the
+            // patched binary's damage (" for N"): crawl has many big-hit verbs
+            if (!ATK_VERB.test(m[1]) && d === null) return null;
+            return { k: "hit", verb: m[1], damage: d,
+                     target: m[2].replace(/^(?:at|on|around|to)\s+(?:the |an? )?/, "")
+                                 .replace(/(?:'s weak point| like .+| into .+| mercilessly| balefully)$/, ""),
                      sev: d !== null ? sev_of_dmg(d) : sev_of(m[3]) };
         }
         if (!/^(You|Your)\b/.test(s) && (m = MON_HIT_RE.exec(s))
@@ -1331,6 +1362,7 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
     var BATCH_MAX_MS = 400;
     var STAGGER = 70;
     var batch = null;
+    var orphans = [];             // attack records shown without their line
     var recent_msg = {};
     var recent_text = [];         // [{t, s}] last plain lines (tick causes)
 
@@ -1361,20 +1393,131 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
             { trace({ ev: "dup", text: part }); return; }
             recent_msg[part] = t;
             if (c.k === "mon_hit" || c.k === "mon_brand") last_hit_msg = t;
-            if (!batch)
+            open_batch(t).evs.push(c);
+            wait_flush(t);
+        });
+    }
+
+    function open_batch(t)
+    {
+        if (!batch)
+        {
+            var p = player.pos;
+            batch = { pre: snap, evs: [], atks: [],
+                      ppos: p ? { x: p.x, y: p.y } : null,
+                      ppos0: last_ppos ? { x: last_ppos.x, y: last_ppos.y }
+                                       : null,
+                      dir: last_dir, t0: t, timer: 0 };
+        }
+        return batch;
+    }
+
+    // debounce: wait for the rest of this action's lines
+    function wait_flush(t)
+    {
+        if (batch.timer) window.clearTimeout(batch.timer);
+        batch.timer = window.setTimeout(flush,
+            Math.max(0, Math.min(FLUSH_MS, batch.t0 + BATCH_MAX_MS - t)));
+    }
+
+    // The patched binary's own record of each attack you or a monster make
+    // on each other ("sdc_atk", relayed by turnplay.js): who, where, damage
+    // (weapon + brand) and whether it killed. It is the authority for the
+    // number and the place; the log lines add the look (verb, brand, wound).
+    // An attack whose line wasn't recognised (crawl has dozens of big-hit
+    // verbs: "You eviscerate the goblin") still gets its number this way.
+    api.on("atk", function (e) {
+        if (!e || (e.af !== "p" && e.df !== "p") || e.af === e.df) return;
+        if (now() - init_time < MSG_GRACE) return;
+        var t = now();
+        if (e.df === "p" && e.r === "hit" && e.n > 0) last_hit_msg = t;
+        open_batch(t).atks.push(e);
+        wait_flush(t);
+    });
+
+    // a strike's damage as its lines give it (hit + brand lines)
+    function line_damage(s)
+    {
+        var d = s.damage;
+        (s.brands || []).forEach(function (br) {
+            if (br.damage) d = (d || 0) + br.damage; });
+        return d;
+    }
+
+    // Pair each attack record with a strike from the log lines (same target
+    // name, same result, in order); records with no line become strikes.
+    function reconcile(st, atks)
+    {
+        atks.forEach(function (e) {
+            var hit = e.r === "hit";
+            var k = hit ? "hit" : e.r === "block" ? "deflect" : "miss";
+            if (e.af === "p")
             {
-                var p = player.pos;
-                batch = { pre: snap, evs: [],
-                          ppos: p ? { x: p.x, y: p.y } : null,
-                          ppos0: last_ppos ? { x: last_ppos.x, y: last_ppos.y }
-                                           : null,
-                          dir: last_dir, t0: t, timer: 0 };
+                // same name and result; among same-named monsters (a cleave
+                // on three goblins) the line with the same damage first
+                var dn = norm_name(e.dn);
+                var fits = st.out.filter(function (x) {
+                    return !x.atk && x.k === k && name_match(x.name, dn); });
+                // (the line's number can be bigger: it is the whole blow,
+                // the record only what the monster had left)
+                var s = fits.filter(function (x) {
+                            return hit && line_damage(x) === e.n; })[0]
+                        || fits.filter(function (x) {
+                            return line_damage(x) !== null; })[0]
+                        || fits[0];
+                if (!s)
+                {
+                    if (hit && !(e.n > 0) && !e.k) return;   // nothing to show
+                    s = { k: k, name: dn, damage: null, sev: 0,
+                          kind: "melee", brands: [], kill: false,
+                          label: k === "deflect" ? "BLOCK" : null };
+                    st.out.push(s);
+                    // its line may still come in the next batch
+                    orphans.push({ e: e, k: k, name: dn, t: now() });
+                }
+                s.atk = e;
+                if (hit && e.n > 0 && line_damage(s) === null) s.atk_n = e.n;
+                if (hit && e.k) s.kill = true;
+                return;
             }
-            batch.evs.push(c);
-            // debounce: wait for the rest of this action's lines
-            if (batch.timer) window.clearTimeout(batch.timer);
-            batch.timer = window.setTimeout(flush,
-                Math.max(0, Math.min(FLUSH_MS, batch.t0 + BATCH_MAX_MS - t)));
+            var an = norm_name(e.an), o = null;
+            var ck = hit ? "mon_hit" : e.r === "block" ? "mon_deflect"
+                                                        : "mon_miss";
+            for (var j = 0; j < st.inc.length && !o; j++)
+            {
+                var y = st.inc[j];
+                if (!y.atk && y.c.k === ck
+                    && (!y.c.attacker || name_match(norm_name(y.c.attacker), an)))
+                    o = y;
+            }
+            if (!o)
+            {
+                if (hit && !(e.n > 0)) return;
+                o = { c: { k: ck, attacker: an, damage: null, sev: 0,
+                           label: ck === "mon_deflect" ? "BLOCK" : null },
+                      brands: [], order: st.out.length + st.inc.length };
+                st.inc.push(o);
+            }
+            o.atk = e;
+            if (hit && e.n > 0 && o.c.damage == null) o.atk_n = e.n;
+        });
+        // lines whose attack was already shown from its record alone, in
+        // the batch before (a missile's line can come a few frames late):
+        // don't show the number twice
+        var t = now();
+        orphans = orphans.filter(function (r) { return t - r.t < 1500; });
+        st.out.forEach(function (x) {
+            if (x.atk) return;
+            for (var i = 0; i < orphans.length; i++)
+            {
+                var r = orphans[i];
+                if (r.k === x.k && name_match(x.name, r.name))
+                {
+                    x.shown = r.e;
+                    orphans.splice(i, 1);
+                    return;
+                }
+            }
         });
     }
 
@@ -1548,6 +1691,24 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
         var ctx = { ppos: b.ppos || player.pos, ppos0: b.ppos0, dir: b.dir,
                     reach: weapon_reaches() ? 2 : 1, used: {} };
         var groups = [], gmap = {};
+        function assign(s, c)
+        {
+            s.cand = c;
+            var u = ctx.used[c.key] || (ctx.used[c.key] = { groups: {} });
+            u.groups[s.group] = true;
+            if (s.kill) u.killed = true;
+        }
+        // strikes with an attack record: the monster that stood there
+        strikes = strikes.filter(function (s) {
+            if (!s.atk) return true;
+            s.group = "atk";
+            var at = cands.filter(function (c) {
+                return c.px === s.atk.dx && c.py === s.atk.dy; });
+            var c = at.filter(function (c) { return name_match(c.name, s.name); })[0]
+                    || at[0];
+            if (c) assign(s, c);
+            return false;
+        });
         strikes.forEach(function (s) {
             // penetrating missiles hit a line of monsters (one strike each);
             // plain ones stop at their target, and a coglin's two launchers
@@ -1558,13 +1719,6 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
             if (!gmap[s.group]) { gmap[s.group] = []; groups.push(s.group); }
             gmap[s.group].push(s);
         });
-        function assign(s, c)
-        {
-            s.cand = c;
-            var u = ctx.used[c.key] || (ctx.used[c.key] = { groups: {} });
-            u.groups[s.group] = true;
-            if (s.kill) u.killed = true;
-        }
         groups.forEach(function (g) {
             var list = gmap[g];
             ctx.excl = g === "melee" ? cleave : g !== "proj";
@@ -1616,14 +1770,26 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
         if (!b || !b.evs.length) return;
         var t = now();
         var st = build_strikes(b.evs);
+        reconcile(st, b.atks || []);
         resolve(st.out, b, scan_mons());
         var order = 0;
         var all = st.out.map(function (s, i) { return { s: s, i: i }; });
         all.forEach(function (o) {
             var s = o.s;
-            var pos = s.cand ? { x: s.cand.x, y: s.cand.y } : locate(s.name);
+            var pos = s.atk ? { x: s.atk.dx, y: s.atk.dy }
+                      : s.cand ? { x: s.cand.x, y: s.cand.y } : locate(s.name);
+            // a survivor that has moved since: follow it
+            if (s.atk && s.cand && !s.cand.gone && !s.kill)
+                pos = { x: s.cand.x, y: s.cand.y };
             trace({ ev: "strike", name: s.name, k: s.k, kill: s.kill,
-                    dmg: s.damage, cand: !!s.cand, pos: pos });
+                    dmg: s.damage, atk: s.atk_n || null, cand: !!s.cand,
+                    pos: pos });
+            if (s.shown)
+            {
+                if (s.wound && !s.kill)
+                    show_wound(s.wound, { x: s.shown.dx, y: s.shown.dy }, 0);
+                return;
+            }
             if (!pos) return;
             var bdmg = null, bfam = null, bsev = 0, bres = null;
             s.brands.forEach(function (br) {
@@ -1634,6 +1800,7 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
             });
             var dmg = s.damage;
             if (bdmg !== null) dmg = (dmg || 0) + bdmg;
+            if (s.atk_n) dmg = s.atk_n;     // no number in its lines
             var ev = { dir: "out", result: s.kill ? "kill" : s.k, damage: dmg,
                        sev: dmg !== null ? sev_of_dmg(dmg)
                             : Math.max(s.sev || 0, bsev),
@@ -1642,8 +1809,9 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
                        brand: !s.fam && !!bfam, label: s.label,
                        res: s.res || bres };
             // a replayed turn (turnplay.js) sets the time of each number
-            var dl = turnplay.slot("out", s.cand ? { x: s.cand.px, y: s.cand.py }
-                                                 : pos, s.name);
+            var dl = turnplay.slot("out", s.atk ? { x: s.atk.dx, y: s.atk.dy }
+                                   : s.cand ? { x: s.cand.px, y: s.cand.py }
+                                   : pos, s.name);
             if (dl === null) dl = Math.min(order, 8) * STAGGER;
             show_fx(ev, pos, dl, null, { batched: true });
             if (s.wound && !s.kill)
@@ -1661,6 +1829,7 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
             });
             var dmg = c.damage === undefined ? null : c.damage;
             if (bdmg !== null) dmg = (dmg || 0) + bdmg;
+            if (o.atk_n) dmg = o.atk_n;
             var ev = { dir: "in", result: c.k === "mon_hit" ? "hit"
                                   : c.k === "mon_deflect" ? "deflect" : "miss",
                        label: c.label, res: c.res || bres,
@@ -1719,7 +1888,7 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
     {
         if (layer && layer.parentNode) layer.parentNode.removeChild(layer);
         layer = null;
-        words = 0;
+        words = [];
         tile_live = {};
         blood_els = 0;
     }
@@ -1732,6 +1901,7 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
         last_ppos = null;
         snap = [];
         batch = null;
+        orphans = [];
     });
 
     api.on("game_cleanup", function () {
