@@ -62,7 +62,7 @@ main() {
       printf '%s\n' "$out" | tail -3 | sed 's/^/    /' >&2
     fi
   fi
-  ui_kv "Build" "$(tr -d ' \n' < macos/VERSION 2>/dev/null || echo '?')"
+  ui_kv "Version" "$(version_label)"
   subject="$(git log -1 --format=%s 2>/dev/null || true)"
   [ "${#subject}" -le 60 ] || subject="${subject:0:57}..."
   ui_kv "Code" "$(git rev-parse --short HEAD 2>/dev/null || echo '?')  $subject"
@@ -81,7 +81,7 @@ main() {
   dmg="$HERE/dist/super-dungeon-crawl-macos-$SDC_MAC_ARCH.dmg"
   if [ -d .git ] && [ -z "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]; then
     keep_dmg "$(git rev-parse --short=7 HEAD)" \
-      "$(tr -d ' \n' < macos/VERSION 2>/dev/null || echo build)" "$dmg" >/dev/null \
+      "$(version_label | tr -d '()')" "$dmg" >/dev/null \
       || ui_warn "Couldn't keep a copy of this build in dist/kept."
   fi
   ui_kv "Next" "drag the app onto Applications in the window that opens"

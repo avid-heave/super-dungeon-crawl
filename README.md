@@ -429,6 +429,37 @@ cc -O2 -o sdc-headless macos/headless.c macos/localserver.c -lpthread
 ./sdc-headless GAME_ROOT     # GAME_ROOT: bin/crawl, bin/crawlhost, crawl/, web/
 ```
 
+#### Versions of the Mac app
+
+The Mac app has its own version, following
+[Semantic Versioning](https://semver.org/), plus a build number. The main
+menu's last line shows both, then the releases it is built on, for example
+`Super Dungeon Crawl for Mac 1.0.0 (build 20) · based on SDC 1.7.1 · Stone
+Soup 0.35.0`. Finder shows the version and the build number in the app's
+info.
+
+- `macos/VERSION` is the version, `MAJOR.MINOR.PATCH`. What players rely on
+  (the "public API" Semantic Versioning asks a project to declare) is that
+  their saves, settings and backups carry over from one build to the next.
+  - MAJOR goes up when they may not: saves from earlier builds may not load,
+    settings or backups are lost, or the game underneath changes (a new
+    Stone Soup or Super Dungeon Crawl release).
+  - MINOR goes up for a new feature, screen, key or setting.
+  - PATCH goes up for fixes and adjustments to existing features.
+  - Raising one number resets the ones after it (1.4.3 -> 1.5.0 -> 2.0.0).
+    Every pushed change to the game raises at least PATCH, so two builds
+    never share a version.
+- `macos/BUILD` is the build number: one more for every pushed change to the
+  game, never reset (the "+20" of `1.0.0+20` in Semantic Versioning's
+  terms). Changes to tools, notes or the CI alone don't raise either file.
+- `macos/UPSTREAM_VERSION` is the Super Dungeon Crawl release the fork is
+  based on.
+
+Versions 1.0.0 (build 20) and later use this scheme. Earlier builds were
+numbered `1.7.1-mac.1` to `1.7.1-mac.19`; `build-earlier-version.command`
+still shows those numbers for them. `CHANGELOG.md` has one section per
+version.
+
 Without `SDC_MAC_SIGN_ID` the app is ad-hoc signed: it runs on the Mac that
 built it, and other Macs ask to allow it once (see
 [macOS](#macos-apple-silicon)). With a Developer ID and the

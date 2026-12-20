@@ -19,8 +19,9 @@
 #   SDC_JOBS         parallel build jobs (default: all cores)
 #   SDC_MAC_ARCH     arm64 (default, Apple silicon), x86_64, or universal
 #   SDC_DIST         where the .dmg goes (default dist/ in the checkout)
-#   SDC_VERSION      version shown in Finder (default: macos/VERSION, else
-#                    git describe)
+#   SDC_VERSION      the port's version, shown in Finder (default:
+#                    macos/VERSION, else git describe)
+#   SDC_BUILD_NUMBER the build number (default: macos/BUILD, else 0)
 #   SDC_MAC_SIGN_ID  codesign identity, e.g. "Developer ID Application: Name
 #                    (TEAMID)"; default "-" (ad-hoc: runs, but Gatekeeper
 #                    warns on other Macs)
@@ -220,18 +221,32 @@ stage() {
 }
 
 version() {
-  # SDC_VERSION, else the fork's build number in macos/VERSION (raised by
-  # hand for each build handed to players), else git describe
+  # the Mac port's own version (semantic: see the README's "Versions"):
+  # SDC_VERSION, else macos/VERSION, else git describe
   local v="${SDC_VERSION:-}"
   [ -n "$v" ] || [ ! -s "$HERE/macos/VERSION" ] || v="$(tr -d ' \n' < "$HERE/macos/VERSION")"
   [ -n "$v" ] || v="$(git -C "$HERE" describe --tags --always 2>/dev/null || echo dev)"
   echo "${v#v}"
 }
 
+build_number() {
+  # one more for every pushed change to the game: SDC_BUILD_NUMBER, else
+  # macos/BUILD, else 0
+  local b="${SDC_BUILD_NUMBER:-}"
+  [ -n "$b" ] || [ ! -s "$HERE/macos/BUILD" ] || b="$(tr -d ' \n' < "$HERE/macos/BUILD")"
+  echo "${b:-0}"
+}
+
+# "1.0.0 (build 20)"
+version_label() { echo "$(version) (build $(build_number))"; }
+
 build_app() {
   [ -x "$GAME/bin/crawl" ] || { ui_fail "run build first"; exit 1; }
-  local v short
+  local v short build base
   v="$(version)"
+  build="$(build_number)"
+  # the Super Dungeon Crawl release the fork is based on (macos/UPSTREAM_VERSION)
+  base="$(tr -d ' \n' < "$HERE/macos/UPSTREAM_VERSION" 2>/dev/null || true)"
   # CFBundleShortVersionString wants numbers: 1.7.1-3-gabc -> 1.7.1
   short="$(sed -E 's/^([0-9]+(\.[0-9]+){0,2}).*/\1/' <<<"$v")"
   [[ "$short" =~ ^[0-9] ]] || short=0.0
@@ -246,8 +261,8 @@ build_app() {
     -o "$APP/Contents/MacOS/super-dungeon-crawl" \
     "$HERE/macos/main.m" "$HERE/macos/localserver.c" \
     -framework Cocoa -framework WebKit
-  sed -e "s/@VERSION@/$short/g" -e "s/@BUILD@/$v/g" -e "s/@MIN_MACOS@/$MIN_MACOS/g" \
-      -e "s/@CRAWL@/$crawl_v/g" \
+  sed -e "s/@VERSION@/$short/g" -e "s/@BUILD@/$build/g" -e "s/@MIN_MACOS@/$MIN_MACOS/g" \
+      -e "s/@CRAWL@/$crawl_v/g" -e "s/@BASE@/$base/g" \
     "$HERE/macos/Info.plist" > "$APP/Contents/Info.plist"
   plutil -lint "$APP/Contents/Info.plist" >/dev/null
   cp "$HERE/macos/AppIcon.icns" "$APP/Contents/Resources/"
@@ -268,8 +283,8 @@ build_app() {
     codesign "$@" "$app/Contents/MacOS/crawl" "$app/Contents/MacOS/crawlhost" &&
     codesign "$@" "$app" &&
     codesign --verify --strict --deep "$app"' _ "$APP" "${opts[@]}"
-  if [ "$UI_TTY" = 1 ]; then ui_info "$APP ($v)"
-  else echo "Built: $APP ($v, $ARCH, signed: $SIGN_ID)"; fi
+  if [ "$UI_TTY" = 1 ]; then ui_info "$APP ($v, build $build)"
+  else echo "Built: $APP ($v, build $build, $ARCH, signed: $SIGN_ID)"; fi
 }
 
 package() {
@@ -307,12 +322,12 @@ summary() { # START_SECONDS
   local dmg="$DIST/super-dungeon-crawl-macos-$ARCH.dmg"
   if [ "$UI_TTY" = 1 ]; then
     printf '\n%s%s%s Built Super Dungeon Crawl %s%s  %s%s%s\n' "$UI_G" "$UI_B" \
-      "$UI_OK" "$(version)" "$UI_0" "$UI_D" "$(ui_dur $((SECONDS - $1)))" "$UI_0"
+      "$UI_OK" "$(version_label)" "$UI_0" "$UI_D" "$(ui_dur $((SECONDS - $1)))" "$UI_0"
     ui_kv "Disk image" "$dmg"
     ui_kv "Size" "$(size_of "$dmg")"
     ui_kv "For" "$ARCH, macOS $MIN_MACOS or later"
   else
-    echo "Built $(version) in $(ui_dur $((SECONDS - $1))): $dmg"
+    echo "Built $(version_label) in $(ui_dur $((SECONDS - $1))): $dmg"
   fi
 }
 

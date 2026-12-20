@@ -447,12 +447,14 @@ body.sdc-local #lobby_body { display: none; }
 #lobby .sdc-rc-links a { color: var(--sdc-muted); margin-right: 16px; }
 #lobby .sdc-rc-links a:hover { color: var(--sdc-accent); }
 
-/* Build number in the corner (the Mac app sends it) ---------------------- */
+/* Version line at the end of the menu (the Mac app sends it: "Super
+   Dungeon Crawl for Mac 1.0.0 (build 20) · based on SDC 1.7.1 · Stone Soup
+   0.35.0"). In the page, not fixed in the corner: the longer line would
+   cover cards scrolled under it. ------------------------------------------ */
 
 .sdc-version {
-    position: fixed;
-    right: max(10px, env(safe-area-inset-right));
-    bottom: max(8px, env(safe-area-inset-bottom));
+    margin-top: 28px;
+    text-align: right;
     font-size: 11px;
     letter-spacing: 0.06em;
     color: var(--sdc-muted);

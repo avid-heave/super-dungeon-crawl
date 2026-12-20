@@ -213,9 +213,16 @@ static BOOL prepare_work_dir(NSString *gameDir, NSString *workDir, NSError **err
     _server = sdc_server_new(web.fileSystemRepresentation, host.fileSystemRepresentation,
                              crawl.fileSystemRepresentation, work.fileSystemRepresentation);
     sdc_server_set_debug(_server, self.debug);
-    /* the build number in the lobby's corner, as in the About box */
+    /* the lobby's corner: "Super Dungeon Crawl for Mac 1.0.0 (build 20) ·
+     * based on SDC 1.7.1 · Stone Soup 0.35.0" (the port's own version and
+     * build number, then the releases it is built on) */
     NSDictionary *info = NSBundle.mainBundle.infoDictionary;
-    NSString *label = info[@"CFBundleVersion"] ?: @"";
+    NSString *label = [NSString stringWithFormat:@"Super Dungeon Crawl for Mac %@ (build %@)",
+                       info[@"CFBundleShortVersionString"] ?: @"?",
+                       info[@"CFBundleVersion"] ?: @"?"];
+    NSString *baseVersion = info[@"SDCBaseVersion"];
+    if (baseVersion.length)
+        label = [label stringByAppendingFormat:@" \u00b7 based on SDC %@", baseVersion];
     NSString *crawlVersion = info[@"SDCStoneSoupVersion"];
     if (crawlVersion.length)
         label = [label stringByAppendingFormat:@" \u00b7 Stone Soup %@", crawlVersion];

@@ -1,8 +1,23 @@
 # Changelog
 
-## Unreleased
+## Mac app 1.0.0 (build 20), 2026-12-20
 
-### Added
+The first version under the Mac app's own version numbers (see "Versions of
+the Mac app" in the README). It contains everything below, which came in
+builds `1.7.1-mac.1` to `1.7.1-mac.19` on top of Super Dungeon Crawl 1.7.1;
+from here on each version gets its own section.
+
+### Changed in 1.0.0 itself
+- The main menu's last line reads "Super Dungeon Crawl for Mac 1.0.0
+  (build 20) · based on SDC 1.7.1 · Stone Soup 0.35.0" (was
+  "1.7.1-mac.19 · Stone Soup 0.35.0"), and it sits at the end of the menu
+  instead of floating in the window's corner. Finder shows 1.0.0 and build
+  20. Kept disk images are named like "Super Dungeon Crawl 1.0.0 build 20
+  abc1234.dmg".
+
+### Up to build mac.19
+
+#### Added
 - The drop menu (d) shows your pack on the left and what you've picked on
   the right, under On the floor, grouped by the page it came from (each
   page has its own letters: letters put back items from the page you're
@@ -192,7 +207,7 @@
   working, and how the form grows with skill. The game's numbers come from
   the same preview behind its "If you switch" lines.
 
-### Changed
+#### Changed
 - The main menu shows the character you played last on a wide card at the
   top of Continue, with where it is and when you played, and the keyboard
   starts on it (Enter continues it). The others follow newest first, each
@@ -226,7 +241,7 @@
   value, and NOISE, SPEED or TURN under the meters above them. The six values
   are now evenly spaced.
 
-### Fixed
+#### Fixed
 - A status badge's description (Fast, Drain, Fly...) opened above and to
   the left of the pointer, mostly off screen for the badges under the stats
   panel at the top of the window. It now opens just under the badge, kept

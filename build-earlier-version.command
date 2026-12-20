@@ -83,12 +83,12 @@ main() {
   for c in "${LIST[@]}"; do
     i=$((i + 1))
     when="$(git log -1 --format=%cd --date=format-local:'%b %d %H:%M' "$c")"
-    ver="$(git show "$c:macos/VERSION" 2>/dev/null | tr -d ' \n' | sed 's/^.*-//')"
+    ver="$(version_label "$c" short)"
     subj="$(git log -1 --format=%s "$c")"
-    [ "${#subj}" -le 52 ] || subj="${subj:0:49}..."
+    [ "${#subj}" -le 48 ] || subj="${subj:0:45}..."
     ready="$(kept_for "$c")"
     if [ -n "$ready" ]; then tag="${UI_G}ready${UI_0}"; else tag=""; fi
-    printf '  %s%2d%s  %s%s%s  %-7s %-52s  %s\n' "$UI_B" "$i" "$UI_0" \
+    printf '  %s%2d%s  %s%s%s  %-11s %-48s  %s\n' "$UI_B" "$i" "$UI_0" \
       "$UI_D" "$when" "$UI_0" "${ver:-?}" "$subj" "$tag"
   done
   printf '\n'
@@ -111,7 +111,7 @@ main() {
     exit 1
   fi
   subj="$(git log -1 --format=%s "$c")"
-  ver="$(git show "$c:macos/VERSION" 2>/dev/null | tr -d ' \n')"
+  ver="$(version_label "$c" | tr -d '()')"
 
   # Same Stone Soup version as now, or say that saves may not carry over
   if ! git show "$c:build-mac-app.command" 2>/dev/null \

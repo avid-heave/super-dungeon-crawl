@@ -24,6 +24,8 @@
 	<string>@BUILD@</string>
 	<key>SDCStoneSoupVersion</key>
 	<string>@CRAWL@</string>
+	<key>SDCBaseVersion</key>
+	<string>@BASE@</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.role-playing-games</string>
 	<key>LSMinimumSystemVersion</key>
