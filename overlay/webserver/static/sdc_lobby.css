@@ -298,10 +298,33 @@ body.sdc-local #lobby_body { display: none; }
     border: 1px solid #6d6720; border-radius: 3px;
     color: var(--sdc-text); font-weight: normal;
 }
+/* the character's sprite at 4x, standing on the card and rising above it
+   (sdc_lobby.js fit_pic sets the room above the card to what rises) */
+#lobby .sdc-last-pic {
+    position: relative; flex: none;
+    width: 128px; height: 96px; margin: -16px 0 -16px -4px;
+}
+#lobby .sdc-last-pic img {
+    position: absolute; left: 0; bottom: 4px;
+    width: 128px; height: 128px;
+    image-rendering: pixelated; image-rendering: crisp-edges;
+    filter: drop-shadow(0 0 10px rgba(242, 232, 58, 0.25));
+}
+#lobby .sdc-last-shadow {
+    position: absolute; left: 18px; right: 18px; bottom: 6px; height: 14px; border-radius: 50%;
+    background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.75), transparent 70%);
+}
 @media (max-width: 560px) {
     #lobby .sdc-game-last a.sdc-game-play { flex-direction: column; align-items: stretch; gap: 8px; }
     #lobby .sdc-last-side { align-items: flex-start; }
     #lobby .sdc-last-key { display: none; }
+    /* the picture stays beside the name, at 3x */
+    #lobby .sdc-game-pic a.sdc-game-play { flex-direction: row; flex-wrap: wrap; align-items: center; }
+    #lobby .sdc-game-pic .sdc-last-main { flex: 1 1 0; }
+    #lobby .sdc-game-pic .sdc-last-side { flex-basis: 100%; }
+    #lobby .sdc-last-pic { width: 96px; height: 72px; margin: -16px 0 -8px -4px; }
+    #lobby .sdc-last-pic img { width: 96px; height: 96px; }
+    #lobby .sdc-last-shadow { left: 14px; right: 14px; }
 }
 
 .sdc-newchar { padding: 0 16px 14px; }

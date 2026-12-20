@@ -198,6 +198,10 @@
   starts on it (Enter continues it). The others follow newest first, each
   with when it was last played. Before, they were sorted by name. (Mac and
   Windows apps; the play-from-source server keeps the old order.)
+- The last-played card shows the character's own map sprite, with its gear,
+  at four times its size, standing on the card and rising above its top
+  edge. The game screen keeps the picture up to date while you play (Mac
+  app; a character shows it once played after this change).
 - In the drop menu, `[ ) " = ! ?` and the other item symbols jump to their
   section (switching page if needed) instead of picking every item of that
   kind, worn ones included. Space then picks the section except what you're

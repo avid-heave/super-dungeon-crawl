@@ -1035,8 +1035,91 @@ static char **list_saves(const char *dir, size_t *count)
     return list;
 }
 
+/* ---- character pictures (session 16) ----
+ * The game page sends the running character's map sprite (its body and
+ * worn gear) as "sdc_portrait" {png: "data:image/png;base64,..."} whenever
+ * it changes. It is kept beside the character's save as NAME.sdc-portrait
+ * (the data URL as text) and sent in the lobby, where the last played
+ * character's card shows it. */
+static char *read_small_file(const char *path);
+
+static int good_portrait(const char *p, size_t len)
+{
+    static const char pre[] = "data:image/png;base64,";
+    if (!p || len <= sizeof(pre) || len > 60000 || strncmp(p, pre, sizeof(pre) - 1) != 0)
+        return 0;
+    for (size_t i = sizeof(pre) - 1; i < len; i++)
+    {
+        unsigned char c = (unsigned char)p[i];
+        if (!(isascii(c) && (isalnum(c) || c == '+' || c == '/' || c == '=')))
+            return 0;
+    }
+    return 1;
+}
+
+/* "X.cs" -> "X.sdc-portrait" */
+static void portrait_path(const char *cs, sb *out)
+{
+    size_t n = strlen(cs);
+    sb_addn(out, cs, n > 3 ? n - 3 : n);
+    sb_add(out, ".sdc-portrait");
+}
+
+/* the page's picture of the character now playing (never one it names) */
+static void save_portrait(sdc_server *s, const char *png, size_t len)
+{
+    if (!good_portrait(png, len))
+        return;
+    char game[128] = "";
+    pthread_mutex_lock(&s->gate);
+    if (s->game_pid > 0 && s->last_played && strlen(s->last_played) < sizeof(game))
+        strcpy(game, s->last_played);
+    pthread_mutex_unlock(&s->gate);
+    char *sep = strchr(game, '~');
+    if (!sep)
+        return;
+    *sep = 0;
+    const char *mode = game, *name = sep + 1;
+    if (!good_name(name))
+        return;
+    const char *sub = !strcmp(mode, "sprint") || !strcmp(mode, "descent") ? mode : "";
+    sb cs = {0}, pp = {0}, tmp = {0};
+    sb_printf(&cs, "%s/saves%s%s/%s.cs", s->work_dir, sub[0] ? "/" : "", sub, name);
+    portrait_path(cs.p, &pp);
+    sb_printf(&tmp, "%s.tmp", pp.p);
+    FILE *f = fopen(tmp.p, "w");
+    if (!f || fwrite(png, 1, len, f) != len || fclose(f) != 0 || rename(tmp.p, pp.p) != 0)
+        unlink(tmp.p);
+    sb_free(&cs);
+    sb_free(&pp);
+    sb_free(&tmp);
+}
+
+/* when a game ends without a save (died, quit...), its picture goes too, so
+ * a new character with the same name doesn't show the old one */
+static void drop_orphan_portrait(sdc_server *s, const char *last_played)
+{
+    char game[128];
+    if (!last_played || strlen(last_played) >= sizeof(game))
+        return;
+    strcpy(game, last_played);
+    char *sep = strchr(game, '~');
+    if (!sep || !good_name(sep + 1))
+        return;
+    *sep = 0;
+    const char *sub = !strcmp(game, "sprint") || !strcmp(game, "descent") ? game : "";
+    sb cs = {0}, pp = {0};
+    sb_printf(&cs, "%s/saves%s%s/%s.cs", s->work_dir, sub[0] ? "/" : "", sub, sep + 1);
+    portrait_path(cs.p, &pp);
+    struct stat st;
+    if (stat(cs.p, &st) != 0)
+        unlink(pp.p);
+    sb_free(&cs);
+    sb_free(&pp);
+}
+
 /* every save (saves/, saves/sprint/, saves/descent/) as the lobby's "chars",
- * with each save's modification time ("time") */
+ * with each save's modification time ("time") and picture ("portrait") */
 static void saved_characters(sdc_server *s, sb *out)
 {
     static const char *subs[] = { "", "sprint", "descent" };
@@ -1077,6 +1160,16 @@ static void saved_characters(sdc_server *s, sb *out)
             struct stat st;
             if (stat(path.p, &st) == 0)
                 sb_printf(out, ",\"time\":%lld", (long long)st.st_mtime);
+            sb pp = {0};
+            portrait_path(path.p, &pp);
+            char *pic = read_small_file(pp.p);
+            if (pic && good_portrait(pic, strlen(pic)))
+            {
+                sb_add(out, ",\"portrait\":");
+                sb_json(out, pic);
+            }
+            free(pic);
+            sb_free(&pp);
             sb_addc(out, '}');
             sb_free(&path);
             sb_free(&type);
@@ -1809,6 +1902,7 @@ static void *pump_thread(void *arg)
     pthread_cond_broadcast(&s->game_cond);
     pthread_mutex_unlock(&s->gate);
     backups_game_ended(s, played, how);
+    drop_orphan_portrait(s, played);
     free(played);
     free(how);
 
@@ -2041,6 +2135,13 @@ static void client_message(sdc_server *s, const char *text)
         sb_free(&name);
         sb_free(&file);
         sb_free(&note);
+    }
+    else if (!strcmp(t, "sdc_portrait"))
+    {
+        sb png = {0};
+        if (j_get_string(p, "png", &png) && png.p)
+            save_portrait(s, png.p, png.len);
+        sb_free(&png);
     }
     else if (!strcmp(t, "sdc_log"))
     {

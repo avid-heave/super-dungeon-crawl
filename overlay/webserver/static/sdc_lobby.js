@@ -12,7 +12,9 @@
 //              Mac and Windows apps send it. With it the last played
 //              character gets a wide card on top and the rest follow
 //              newest first, each with its time; without it the server's
-//              order stays.)
+//              order stays. "portrait": the character's map sprite as a
+//              PNG data URL, captured by the game page (portraitcap.js);
+//              Mac app only, shown on the last played card.)
 //     "modes": [{"game", "mode", "label", "rc"}],
 //     "error": "optional message",
 //     "notice": "optional message that isn't an error" (e.g. "Restored ..."),
@@ -106,6 +108,48 @@
         return card;
     }
 
+    // room above the last played card for the part of its sprite that rises
+    // above it: a horned Minotaur rises, a Felid lying down doesn't
+    function fit_pic(card, img)
+    {
+        var top = 0;
+        try
+        {
+            var cv = document.createElement("canvas");
+            cv.width = img.naturalWidth;
+            cv.height = img.naturalHeight;
+            var g = cv.getContext("2d");
+            g.drawImage(img, 0, 0);
+            var px = g.getImageData(0, 0, cv.width, cv.height).data;
+            top = cv.height;
+            for (var i = 3; i < px.length; i += 4)
+                if (px[i] > 40)
+                {
+                    top = Math.floor((i >> 2) / cv.width);
+                    break;
+                }
+            top /= cv.height;
+        }
+        catch (e) { top = 0; }
+        card.sdc_pic_top = top;
+        card.sdc_pic_img = img;
+        place_pic(card);
+    }
+
+    function place_pic(card)
+    {
+        var img = card.sdc_pic_img;
+        if (!img || !card.isConnected)
+            return;
+        var ir = img.getBoundingClientRect(), cr = card.getBoundingClientRect();
+        var rise = cr.top - (ir.top + card.sdc_pic_top * ir.height);
+        card.style.marginTop = Math.max(0, Math.ceil(rise) + 12) + "px";
+    }
+
+    window.addEventListener("resize", function () {
+        document.querySelectorAll("#play_now .sdc-game-pic").forEach(place_pic);
+    });
+
     // the last played character (session 16, the owner's pick C): a wide
     // card above the others, with where it is (its newest backup, Mac app)
     // and when it was played; the keyboard starts on it
@@ -119,6 +163,20 @@
         var main = el("span", "sdc-last-main");
         while (a.firstChild)
             main.appendChild(a.firstChild);
+        // its map sprite (body and gear) as last seen in the game, big,
+        // standing on the card and rising above it (the owner's pick C)
+        if (c.portrait && /^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(c.portrait))
+        {
+            card.classList.add("sdc-game-pic");
+            var pic = el("span", "sdc-last-pic");
+            pic.appendChild(el("span", "sdc-last-shadow"));
+            var img = el("img");
+            img.alt = "";
+            img.addEventListener("load", function () { fit_pic(card, img); });
+            img.src = c.portrait;
+            pic.appendChild(img);
+            a.appendChild(pic);
+        }
         a.appendChild(main);
         var side = el("span", "sdc-last-side");
         var where = [];
