@@ -3,6 +3,11 @@
 ## Unreleased
 
 ### Added
+- `build-earlier-version.command` goes back to an earlier version of the
+  Mac app if a new build is broken: pick one from the list of recent
+  versions; one built on this Mac before opens at once (every build now
+  keeps a copy of its disk image in `dist/kept/`), others are built first.
+  The checkout stays on the newest code.
 - A small headstone marked RIP rises beside a monster you kill, as its
   number pops, then fades. Setting: "Headstone when you kill".
 - A Worn page at the front of the inventory (i), in the style of Caves of
@@ -202,6 +207,10 @@
   are now evenly spaced.
 
 ### Fixed
+- A status badge's description (Fast, Drain, Fly...) opened above and to
+  the left of the pointer, mostly off screen for the badges under the stats
+  panel at the top of the window. It now opens just under the badge, kept
+  inside the window.
 - Damage numbers went missing on big hits and kills: crawl has dozens of
   words for a heavy blow ("You eviscerate the orc", "You open the kobold
   like a pillowcase") and lines with an unknown one showed no number, so a

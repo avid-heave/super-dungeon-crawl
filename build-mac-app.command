@@ -10,6 +10,10 @@
 # "sdc-build" next to this one; delete it any time (the next build is
 # then slower). Saves are never touched.
 #
+# Each build also keeps a copy of its disk image in dist/kept (the newest
+# six): build-earlier-version.command reopens one at once, or builds an
+# earlier version, if something in a new build is broken.
+#
 # Env (optional): SDC_BUILD (build folder), SDC_CRAWL_REF (Stone Soup
 # version, default 0.35.0), SDC_NO_UPDATE=1 (build this folder as it is).
 set -Eeuo pipefail  # -E: the ERR trap also works inside main()
@@ -23,6 +27,8 @@ main() {
   start=$SECONDS
   # shellcheck source=scripts/ui.sh
   . scripts/ui.sh
+  # shellcheck source=scripts/kept-builds.sh
+  . scripts/kept-builds.sh
 
   stopped() {
     [ "$?" != 130 ] || exit 130  # Ctrl+C: build-macos.sh already said so
@@ -69,11 +75,18 @@ main() {
   ui_kv "Build folder" "$SDC_BUILD"
   bash scripts/build-macos.sh all
 
-  # 4. Done: open the disk image (drag the app to Applications to install)
+  # 4. Done: keep a copy for going back later, open the disk image (drag
+  # the app to Applications to install)
   trap - ERR
   dmg="$HERE/dist/super-dungeon-crawl-macos-$SDC_MAC_ARCH.dmg"
+  if [ -d .git ] && [ -z "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+    keep_dmg "$(git rev-parse --short=7 HEAD)" \
+      "$(tr -d ' \n' < macos/VERSION 2>/dev/null || echo build)" "$dmg" >/dev/null \
+      || ui_warn "Couldn't keep a copy of this build in dist/kept."
+  fi
   ui_kv "Next" "drag the app onto Applications in the window that opens"
   ui_kv "" "(replacing the old app keeps your saves, settings and backups)"
+  ui_kv "Go back" "if this build is broken, double-click build-earlier-version.command"
   printf '\n'
   open "$dmg"
 }

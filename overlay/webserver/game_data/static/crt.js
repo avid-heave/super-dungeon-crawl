@@ -527,6 +527,28 @@ function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
     var prev_snapshot = null;
     var status_key = null;   // signature of the rendered status badges
 
+    // A status badge's description box: just below the badge, left edges
+    // lined up, kept inside the window (moved left near the right edge);
+    // above the badge only when there's no room below. Placed once per
+    // hover, so it doesn't chase the pointer. (It used to hang above-left
+    // of the pointer, off screen for badges at the top of the window.)
+    function place_status_tip(tip, badge)
+    {
+        var GAP = 6, EDGE = 8;
+        var b = badge.getBoundingClientRect();
+        tip.style.right = tip.style.bottom = "auto";
+        tip.style.left = "0px";
+        tip.style.top = "0px";
+        var w = tip.offsetWidth, h = tip.offsetHeight;
+        var vw = window.innerWidth, vh = window.innerHeight;
+        var x = Math.max(EDGE, Math.min(b.left, vw - w - EDGE));
+        var y = b.bottom + GAP;
+        if (y + h > vh - EDGE && b.top - GAP - h >= EDGE)
+            y = b.top - GAP - h;
+        tip.style.left = Math.round(x) + "px";
+        tip.style.top = Math.round(Math.max(EDGE, y)) + "px";
+    }
+
     function snapshot()
     {
         var s = {};
@@ -580,12 +602,9 @@ function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
                     badge.text(st.light);
                 if (st.desc)
                 {
-                    badge.on("mouseenter mousemove", function (ev) {
+                    badge.on("mouseenter", function () {
                         tip.html(util.formatted_string_to_html(st.desc)).show();
-                        tip.css({
-                            right: (window.innerWidth - ev.clientX + 12) + "px",
-                            bottom: (window.innerHeight - ev.clientY + 12) + "px",
-                        });
+                        place_status_tip(tip[0], this);
                     }).on("mouseleave", function () { tip.hide(); });
                 }
                 statuses.append(badge);

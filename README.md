@@ -382,6 +382,13 @@ Xcode Command Line Tools (and offers to install them), updates the checkout,
 builds Stone Soup 0.35.0, and opens the finished disk image. Build files go
 to `sdc-build/` next to the checkout.
 
+If a new build is broken, double-click `build-earlier-version.command`. It
+lists the recent versions of the code, newest first; one built on this Mac
+before opens at once (each build keeps a copy of its disk image in
+`dist/kept/`, the newest six), any other is built in a folder of its own
+inside `sdc-build/`. The checkout itself stays on the newest code, so
+`build-mac-app.command` builds the newest version as usual.
+
 On a terminal the build shows each step with a ✓ when done, a progress bar
 with a time estimate while Stone Soup compiles, and, if a step fails, its
 error lines and the log file to look at (`sdc-build/mac-*.log`). Ctrl+C stops
