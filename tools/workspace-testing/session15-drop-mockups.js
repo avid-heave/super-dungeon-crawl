@@ -95,7 +95,11 @@
         ".sdc-dm.C .dm-floor .dm-row .dm-name{color:#e8f5e8}",
         ".sdc-dm.C .dm-floor .dm-from{margin-left:auto;color:var(--dim);font-size:12px;padding-left:8px}",
         ".sdc-dm.C .dm-empty{color:var(--dim);font-size:13px;padding:6px}",
-        ".sdc-dm.C .dm-total{margin-top:8px;color:var(--txt);font-size:13px;padding-left:6px}"
+        ".sdc-dm.C .dm-total{margin-top:8px;color:var(--txt);font-size:13px;padding-left:6px}",
+        ".sdc-dm.C .dm-back{margin-left:auto;padding-left:10px;flex:none;display:flex;align-items:center;gap:6px}",
+        ".sdc-dm.C .dm-back b{min-width:12px;text-align:center;color:#e0e0d0;font-weight:normal;border:1px solid #4f6a5a;",
+        "  border-radius:3px;padding:0 4px;background:#14201f}",
+        ".sdc-dm.C .dm-backpg{color:var(--dim);font-size:12px}"
     ].join("\n");
 
     function pic(slot)
@@ -191,9 +195,26 @@
         return l;
     }
 
-    function picked_row(r)
+    function picked_row(r, variant)
     {
         var e = el("div", "dm-row");
+        if (variant === "C")
+        {
+            // C: the letter that puts it back, on the right (on another
+            // page: that page's name before it, as letters are per page)
+            var back = el("span", "dm-back");
+            if (r.page) back.appendChild(el("span", "dm-backpg", r.page));
+            back.appendChild(el("b", null, r.k));
+            e.appendChild(pic(r.s));
+            var it2 = player.inv[r.s];
+            if (it2.quantity > 1)
+                e.appendChild(el("span", "dm-qty",
+                                 r.pick < it2.quantity ? r.pick + " of " + it2.quantity
+                                                       : String(it2.quantity)));
+            e.appendChild(el("span", "dm-name", name_of(r.s, r.pick)));
+            e.appendChild(back);
+            return e;
+        }
         e.appendChild(pic(r.s));
         var it = player.inv[r.s];
         if (it.quantity > 1)
@@ -285,8 +306,8 @@
             fh.style.marginTop = "0";
             fh.appendChild(el("span", "dm-ck", count_text(ps)));
             floor.appendChild(fh);
-            ps.forEach(function (r) { floor.appendChild(picked_row(r)); });
-            floor.appendChild(el("div", "dm-total", "Letters move items across and back."));
+            ps.forEach(function (r) { floor.appendChild(picked_row(r, "C")); });
+            floor.appendChild(el("div", "dm-total", "Press an item's letter to put it back."));
             cols2.appendChild(floor);
             v.appendChild(cols2);
             v.appendChild(foot());
