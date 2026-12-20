@@ -334,4 +334,111 @@
         var r = menu.querySelector(".sdc-dm").getBoundingClientRect();
         return [Math.round(r.width), Math.round(r.height)];
     };
+
+    // ---- C2 (round 3): the floor column grouped by page; only the group
+    // of the page you're on has live letters (letters are per page: the
+    // dagger is h on Gear, the potion of haste is h on Potions)
+    var C2_CSS = [
+        ".sdc-dm.C .dm-grp{display:flex;align-items:center;margin:10px 0 2px;padding:0 6px;font-size:11px;",
+        "  letter-spacing:.14em;color:var(--dim)}",
+        ".sdc-dm.C .dm-grp.live{color:#e0e0d0}",
+        ".sdc-dm.C .dm-off .dm-name,.sdc-dm.C .dm-off .dm-qty,.sdc-dm.C .dm-off .dm-pic{opacity:.45}",
+        ".sdc-dm.C .dm-off .dm-back b{color:var(--dim);border-color:#2a3836;background:transparent}",
+        ".sdc-dm.C .dm-row.part{opacity:1}",
+        ".sdc-dm.C .dm-row.part .dm-mark{color:var(--pick)}"
+    ].join("\n");
+
+    var POTIONS = [{ name: "Potions", key: "!", rows: [
+        { s: 54, k: "h", pick: 1 }, { s: 52, k: "m", pick: 2, part: true } ] }];
+
+    function floor_row(r, live)
+    {
+        var e = el("div", "dm-row" + (live ? "" : " dm-off"));
+        e.appendChild(pic(r.s));
+        var it = player.inv[r.s];
+        if (it.quantity > 1)
+            e.appendChild(el("span", "dm-qty", r.pick < it.quantity
+                                                ? r.pick + " of " + it.quantity
+                                                : String(it.quantity)));
+        e.appendChild(el("span", "dm-name", name_of(r.s, r.pick)));
+        var back = el("span", "dm-back");
+        back.appendChild(el("b", null, r.k));
+        e.appendChild(back);
+        return e;
+    }
+
+    function build_c2(page)
+    {
+        var gear = SCENE.sections.map(function (sec) {
+            var c = {}; for (var k in sec) c[k] = sec[k];
+            if (page !== 0) c.cursor = false;
+            return c;
+        });
+        var v = el("div", "sdc-dm C");
+        var top = el("div", "dm-top");
+        top.appendChild(el("span", "dm-title", "DROP"));
+        var t = el("div", "dm-tabs");
+        [["Gear", 3], ["Potions", 3], ["Scrolls", 0], ["Evocables", 0]].forEach(function (tb, i) {
+            var e = el("span", "dm-tab" + (i === page ? " on" : ""), tb[0]);
+            if (tb[1]) e.appendChild(el("span", "dm-n", String(tb[1])));
+            t.appendChild(e);
+        });
+        top.appendChild(t);
+        v.appendChild(top);
+        var cols = el("div", "dm-cols");
+        var left = el("div", "dm-list");
+        var lab = el("div", "dm-cat", "In your pack");
+        lab.style.background = "transparent"; lab.style.color = "#e0e0d0";
+        lab.style.padding = "0 0 4px";
+        left.appendChild(lab);
+        (page === 0 ? gear : POTIONS).forEach(function (sec) {
+            left.appendChild(heading(sec, "C"));
+            sec.rows.forEach(function (r) {
+                var e = row(r, "C");
+                if (r.part)
+                {
+                    e.className = "dm-row part";
+                    e.querySelector(".dm-mark").textContent = "#";
+                    e.appendChild(el("span", "dm-tag", "1 stays"));
+                }
+                left.appendChild(e);
+            });
+        });
+        cols.appendChild(left);
+        var floor = el("div", "dm-floor");
+        var fh = el("div", "dm-cat", "On the floor");
+        fh.style.marginTop = "0";
+        fh.appendChild(el("span", "dm-ck", "6 items"));
+        floor.appendChild(fh);
+        var groups = [["From gear", 0, []], ["From potions", 1, POTIONS[0].rows]];
+        SCENE.sections.forEach(function (sec) {
+            sec.rows.forEach(function (r) { if (r.pick) groups[0][2].push(r); });
+        });
+        groups.forEach(function (g) {
+            var live = g[1] === page;
+            floor.appendChild(el("div", "dm-grp" + (live ? " live" : ""), g[0].toUpperCase()));
+            g[2].forEach(function (r) { floor.appendChild(floor_row(r, live)); });
+        });
+        floor.appendChild(el("div", "dm-total",
+            "Letters put back items from this page. Click any item to put it back."));
+        cols.appendChild(floor);
+        v.appendChild(cols);
+        v.appendChild(foot());
+        return v;
+    }
+
+    window.sdc_drop_mock_c2 = function (page) {
+        var menu = document.querySelector("#ui-stack .menu_inventory");
+        if (!menu) return "no menu open";
+        window.sdc_drop_mock("C");   // styles, hides the menu
+        if (!document.getElementById("sdc-dm-css2"))
+        {
+            var st = document.createElement("style");
+            st.id = "sdc-dm-css2"; st.textContent = C2_CSS;
+            document.head.appendChild(st);
+        }
+        menu.querySelector(".sdc-dm").replaceWith(build_c2(page));
+        var r = menu.querySelector(".sdc-dm").getBoundingClientRect();
+        return [Math.round(r.width), Math.round(r.height)];
+    };
 })();
