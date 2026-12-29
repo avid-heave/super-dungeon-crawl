@@ -14,6 +14,21 @@
     line-height: normal;
     white-space: normal;
 }
+/* the page keeps inside the popup's frame, as the game's own list does: the
+   two columns take the height that is left and scroll (listscroll.js; the
+   bars' look is in wornpage.css) */
+.menu_inventory.sdc-dm-on > .sdc-dm {
+    display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0;
+}
+.sdc-dm > .dm-top, .sdc-dm > .dm-foot { flex: none; }
+.sdc-dm > .dm-cols { flex: 0 1 auto; min-height: 0; }
+.sdc-dm .dm-list, .sdc-dm .dm-floor { overflow: hidden auto; }
+/* room for the outline at the left, and below for the last row's picture (a
+   pixel taller than the row: a list that fits would show a bar for it) */
+.sdc-dm .dm-list { margin-left: -4px; padding-left: 4px; padding-bottom: 2px; }
+.sdc-dm .dm-list > .sdc-stuck { position: sticky; top: 0; z-index: 2; background: var(--bg); }
+.sdc-dm .dm-floor > .sdc-stuck { position: sticky; top: 0; z-index: 2; }
+
 .sdc-dm .dm-top { display: flex; align-items: baseline; gap: 18px; margin-bottom: 10px; }
 .sdc-dm .dm-title { color: #e0e0d0; letter-spacing: .08em; }
 .sdc-dm .dm-tabs { display: flex; gap: 4px; }

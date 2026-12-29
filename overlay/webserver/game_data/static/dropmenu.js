@@ -18,10 +18,13 @@
 // section. The game's own menu stays underneath (hidden): letters, arrows,
 // Space, Enter and Escape work as before, and the row the game hovers is
 // the one marked here.
+// The page keeps inside the popup's frame: the two columns scroll on their
+// own, the pack following the cursor and the section jumps (listscroll.js);
+// the tabs and the key hints stay put.
 // Option drop_page; off shows the game's plain list (the jump keys stay).
 // Debug: window.sdc_drop_last() (data shown).
-define(["jquery", "comm", "./sdc_api", "./player", "./cell_renderer", "./util"],
-function ($, comm, api, player, cr, util) {
+define(["jquery", "comm", "./sdc_api", "./player", "./cell_renderer", "./util", "./listscroll"],
+function ($, comm, api, player, cr, util, scroll) {
     "use strict";
 
     api.register_option({ key: "drop_page",
@@ -194,7 +197,7 @@ function ($, comm, api, player, cr, util) {
 
         var cols = el("div", "dm-cols");
         var left = el("div", "dm-list");
-        left.appendChild(el("div", "dm-col-title", "In your pack"));
+        left.appendChild(el("div", "dm-col-title sdc-stuck", "In your pack"));
         rows.forEach(function (r, k) {
             if (r.head)
                 left.appendChild(heading(rows, k, armed && r.i === data.armed));
@@ -209,7 +212,7 @@ function ($, comm, api, player, cr, util) {
         var picked = data.picked || [];
         var total = 0;
         picked.forEach(function (p) { total += p.n; });
-        var fh = el("div", "dm-cat", "On the floor");
+        var fh = el("div", "dm-cat sdc-stuck", "On the floor");
         if (total)
             fh.appendChild(el("span", "dm-ck", total + (total === 1 ? " item" : " items")));
         floor.appendChild(fh);
@@ -230,6 +233,49 @@ function ($, comm, api, player, cr, util) {
         v.appendChild(cols);
         v.appendChild(foot());
         return v;
+    }
+
+    // after a redraw: keep both columns where they were, then follow what
+    // changed: a jump to a section shows it from its heading, a moved cursor
+    // shows its row, a new pick shows on the floor
+    function place(m, v, old)
+    {
+        var list = v.querySelector(".dm-list"), floor = v.querySelector(".dm-floor");
+        var was = m.__sdc_drop_was || {};
+        var now = { page: data.page, hov: hovered_index(m),
+                    armed: armed_now(m) ? data.armed : -1,
+                    picks: (data.picked || []).map(function (p) { return p.slot; }) };
+        m.__sdc_drop_was = now;
+        if (old)
+        {
+            floor.scrollTop = old.floor;
+            if (was.page === now.page)
+                list.scrollTop = old.list;
+        }
+        var row = list.querySelector('.dm-row[data-i="' + now.hov + '"]');
+        if (now.armed >= 0)
+        {
+            if (was.armed !== now.armed || was.page !== now.page)
+            {
+                var head = list.querySelector(".dm-cat.cur"), last = head;
+                while (last && last.nextElementSibling
+                       && last.nextElementSibling.classList.contains("dm-row"))
+                {
+                    last = last.nextElementSibling;
+                }
+                scroll.reveal(list, last);
+                scroll.reveal(list, head);
+            }
+        }
+        else if (was.hov !== now.hov || was.page !== now.page || was.armed >= 0)
+            scroll.reveal(list, row);
+        if (was.picks)
+        {
+            var fresh = now.picks.filter(function (s) { return was.picks.indexOf(s) < 0; });
+            if (fresh.length)
+                scroll.reveal(floor, floor.querySelector(
+                    '.dm-row[data-slot="' + fresh[fresh.length - 1] + '"]'));
+        }
     }
 
     // ------------------------------------------------------------ clicks
@@ -308,10 +354,13 @@ function ($, comm, api, player, cr, util) {
             try
             {
                 var v = build(m);
+                var at = old && { list: old.querySelector(".dm-list").scrollTop,
+                                  floor: old.querySelector(".dm-floor").scrollTop };
                 if (old) old.replaceWith(v);
                 else m.appendChild(v);
                 m.__sdc_drop_key = key;
                 m.classList.add("sdc-dm-on");
+                place(m, v, at);
             }
             catch (err)
             {
@@ -327,6 +376,15 @@ function ($, comm, api, player, cr, util) {
         pending = true;
         window.requestAnimationFrame(function () { pending = false; sync(); });
     }
+
+    // paging keys move by a screen of the pack (Space picks here)
+    scroll.add(function (popup) {
+        var v = popup.querySelector(".sdc-dm");
+        var m = v && menu_of_view(v);
+        if (!m) return null;
+        return { menu: m, pane: v.querySelector(".dm-list"),
+                 row: v.querySelector(".dm-list .dm-row"), space: false };
+    });
 
     // watch the popup area (it is replaced when the game screen is rebuilt)
     var observed = null;

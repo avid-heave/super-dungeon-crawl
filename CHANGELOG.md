@@ -1,5 +1,21 @@
 # Changelog
 
+## Mac app 1.0.1 (build 21), 2026-12-29
+
+### Fixed
+- With more items than fit on the screen, the inventory's Worn page and the
+  drop menu ran out through the bottom of their frame and couldn't be
+  scrolled. Both now stay inside the frame and their lists scroll: with the
+  mouse wheel, and by themselves to keep the cursor in view (arrow keys,
+  Page Up/Down, Home/End, a jump to a section). The stats row, the item
+  panel, the page tabs and the key hints stay in place.
+- On those two screens Page Down went to the last item; it now moves by one
+  screen.
+- Worn page: the LAYOUT hint no longer sticks out at the right, and gear
+  with many properties lists them on a line of their own instead of in a
+  tall narrow column. The Selected Item panel keeps its height from one
+  carried item to the next, so the list under it no longer jumps.
+
 ## Mac app 1.0.0 (build 20), 2026-12-20
 
 The first version under the Mac app's own version numbers (see "Versions of

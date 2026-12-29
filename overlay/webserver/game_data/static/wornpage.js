@@ -26,11 +26,14 @@
 // one marked here with ">". Clicking a row opens the item, as clicking its
 // line in the list does. The rows, effects, gear bonuses and grants come
 // from the game's "sdc_worn" message, sent just before the page.
+// The page keeps inside the popup's frame: the stats row and the selected
+// item stay put, EQUIPMENT and INVENTORY scroll on their own and follow the
+// cursor (listscroll.js).
 // Option worn_page; off shows the game's plain list.
 // Debug: window.sdc_worn_last() (data shown).
 define(["jquery", "comm", "./sdc_api", "./player", "./cell_renderer",
-        "./util", "./stats"],
-function ($, comm, api, player, cr, util, stats) {
+        "./util", "./stats", "./listscroll"],
+function ($, comm, api, player, cr, util, stats, scroll) {
     "use strict";
 
     api.register_option({ key: "worn_page",
@@ -176,7 +179,7 @@ function ($, comm, api, player, cr, util, stats) {
             $("<div class='wp-pairs'>").append(pair("str", "STR", p.str, "wp-att"),
                 pair("int", "INT", p.int, "wp-att"), pair("dex", "DEX", p.dex, "wp-att")));
         var grants = (data.grants || []);
-        var gear = $("<div class='wp-group'>").append(
+        var gear = $("<div class='wp-group wp-gear'>").append(
             $("<div class='wp-head'>").text("FROM YOUR GEAR"),
             $("<div class='wp-chips'>").append(grants.length
                 ? grants.map(function (g) { return $("<span class='wp-chip'>").text(g); })
@@ -197,8 +200,9 @@ function ($, comm, api, player, cr, util, stats) {
     }
     function apply_fold(el)
     {
-        $(el).toggleClass("wp-folded-panel", fold.panel)
-             .toggleClass("wp-folded-inv", fold.inv);
+        // (the item-box layout has nothing to fold)
+        $(el).toggleClass("wp-folded-panel", fold.panel && !fold.box)
+             .toggleClass("wp-folded-inv", fold.inv && !fold.box);
     }
     function toggle(key)
     {
@@ -214,6 +218,9 @@ function ($, comm, api, player, cr, util, stats) {
             return;
         }
         $(".sdc-worn").each(function () { apply_fold(this); });
+        $(".menu_inventory").each(function () {
+            if (this.__sdc_worn) steady_panel(this.__sdc_worn);
+        });
     }
     // the Worn page on the topmost popup, if it is showing
     function top_view()
@@ -343,7 +350,10 @@ function ($, comm, api, player, cr, util, stats) {
             right.append(sel, fold_head("INVENTORY", "inv", "2"), carried);
         }
         else
-            right.append($("<div class='wp-title'>").text("INVENTORY"));
+        {
+            carried = $("<div class='wp-inv-body'>");
+            right.append($("<div class='wp-title'>").text("INVENTORY"), carried);
+        }
         view.lines.carried.forEach(function (c) {
             if (c.head)
             {
@@ -363,6 +373,8 @@ function ($, comm, api, player, cr, util, stats) {
         var desc = $("<div class='wp-desc'>");
         view.desc = desc[0];
         view.names = {};
+        view.eq = eq[0];
+        view.inv = carried[0];
         view.lines.carried.forEach(function (c) { if (c.letter) view.names[c.letter] = c.name; });
 
         $v.addClass(panel_layout ? "wp-L-panel" : "wp-L-box");
@@ -371,9 +383,11 @@ function ($, comm, api, player, cr, util, stats) {
             $v.append(desc);
         apply_fold($v[0]);
 
-        $v.on("mouseenter", ".wp-row[data-letter]", function () {
+        $v.on("mouseenter mousemove", ".wp-row[data-letter]", function (ev) {
             var l = this.getAttribute("data-letter");
-            if (!l) return;
+            // only when the pointer itself moves: the lists also scroll
+            // under a pointer at rest
+            if (!scroll.moved(ev.originalEvent) || !l || l === pointed) return;
             pointed = l;
             mark(m);
         }).on("mouseleave", ".wp-row", function () {
@@ -391,12 +405,65 @@ function ($, comm, api, player, cr, util, stats) {
         return view;
     }
 
+    // many properties: the gear group goes on a line of its own under the
+    // others instead of piling up in a narrow column
+    function place_gear(v)
+    {
+        var chips = v.querySelector(".wp-gear .wp-chips");
+        v.classList.remove("wp-gear-below");
+        var row = v.querySelector(".wp-stats");
+        if (chips.offsetHeight > 56 || row.scrollWidth > row.clientWidth + 1)
+            v.classList.add("wp-gear-below");
+    }
+
+    // for the items in the list under it, the item panel keeps one height,
+    // that of the one with most to say: the list would otherwise jump as the
+    // cursor goes from item to item, and a pointer would be on another row.
+    // (Worn items may need more; the pointer isn't on the list then.)
+    function steady_panel(view)
+    {
+        if (!view.sel || view.steady || !view.sel.offsetParent) return;
+        var h = 0;
+        view.lines.carried.forEach(function (c) {
+            if (!c.letter) return;
+            fill_panel(view.sel, c.letter);
+            h = Math.max(h, view.sel.offsetHeight);
+        });
+        view.sel.style.minHeight = h + "px";
+        // (in a small window the panel gives way, down to five rows of list)
+        view.inv.style.minHeight = Math.min(150, view.inv.scrollHeight) + "px";
+        view.steady = true;
+        fill_panel(view.sel, view.marked);
+    }
+
+    // the list a row is in
+    function pane_of(view, row)
+    {
+        return view.eq.contains(row) ? view.eq : view.inv;
+    }
+
     // the ">" row and the description box
     function mark(m)
     {
         var view = m && m.__sdc_worn;
         if (!view) return;
-        var l = pointed || hovered_letter(m);
+        var h = hovered_letter(m);
+        if (h !== view.hovered)
+        {
+            // the game's cursor moved (arrow keys, paging): it takes over
+            // from the pointer, and its row is brought into view
+            view.hovered = h;
+            pointed = null;
+            show_mark(view, h);
+            var r = (view.rows[h] || [])[0];
+            if (r) scroll.reveal(pane_of(view, r), r);
+            return;
+        }
+        show_mark(view, pointed || h);
+    }
+
+    function show_mark(view, l)
+    {
         if (l === view.marked) return;
         view.marked = l;
         $(view.el).find(".wp-row.wp-on").removeClass("wp-on");
@@ -427,6 +494,7 @@ function ($, comm, api, player, cr, util, stats) {
             var want = /^Worn\b/.test(title) && data && api.get("worn_page");
             var view = m.__sdc_worn;
             var n_lines = $(m).find(".menu_contents li").length;
+            var was = view && { eq: view.eq.scrollTop, inv: view.inv.scrollTop };
             if (view && (!want || view.data !== data || view.n_lines !== n_lines))
             {
                 $(view.el).remove();
@@ -444,6 +512,13 @@ function ($, comm, api, player, cr, util, stats) {
                     m.__sdc_worn = view;
                     $(m).children(".menu_title").after(view.el);
                     $(m).addClass("sdc-worn-on");
+                    place_gear(view.el);
+                    steady_panel(view);
+                    if (was)
+                    {
+                        view.eq.scrollTop = was.eq;
+                        view.inv.scrollTop = was.inv;
+                    }
                 }
                 catch (err)
                 {
@@ -463,6 +538,21 @@ function ($, comm, api, player, cr, util, stats) {
         pending = true;
         window.requestAnimationFrame(function () { pending = false; sync(); });
     }
+
+    // paging keys move by a screen of the list the cursor is in
+    scroll.add(function (popup) {
+        var v = popup.querySelector(".sdc-worn");
+        var m = v && v.closest(".menu_inventory");
+        var view = m && m.__sdc_worn;
+        if (!view) return null;
+        var r = (view.rows[hovered_letter(m)] || [])[0];
+        return { menu: m, pane: r ? pane_of(view, r) : view.eq, row: r, space: true };
+    });
+    window.addEventListener("resize", function () {
+        $(".menu_inventory").each(function () {
+            if (this.__sdc_worn) place_gear(this.__sdc_worn.el);
+        });
+    });
 
     // watch the popup area (it is replaced when the game screen is rebuilt)
     var observed = null;

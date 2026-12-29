@@ -18,6 +18,32 @@
     white-space: normal;
 }
 
+/* the page keeps inside the popup's frame, as the game's own list does: the
+   lists take the height that is left and scroll (listscroll.js) */
+.menu_inventory.sdc-worn-on > .menu_title { flex: none; }
+.menu_inventory.sdc-worn-on > .sdc-worn {
+    display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0;
+}
+.sdc-worn > .wp-stats, .sdc-worn > .wp-desc { flex: none; }
+.sdc-worn > .wp-cols { flex: 0 1 auto; min-height: 0; }
+.sdc-worn .wp-eq { overflow: hidden auto; }
+.sdc-worn .wp-inv { display: flex; flex-direction: column; min-height: 0; }
+.sdc-worn .wp-inv > * { flex: none; }
+.sdc-worn .wp-inv > .wp-inv-body { flex: 0 1 auto; min-height: 0; overflow: hidden auto; }
+/* in a small window the item panel gives way first: the list keeps five rows */
+.sdc-worn.wp-L-panel .wp-inv > .wp-sel { flex: 0 1 auto; min-height: 0; overflow: hidden auto; }
+.sdc-worn.wp-L-panel .wp-sel::-webkit-scrollbar { display: none; }
+.sdc-worn.wp-L-panel .wp-inv > .wp-inv-body { flex-shrink: 100000; }  /* min-height: wornpage.js */
+/* thin bars in the page's colours, seen only when there is more to show */
+.sdc-worn .wp-eq::-webkit-scrollbar, .sdc-worn .wp-inv-body::-webkit-scrollbar,
+.sdc-dm .dm-list::-webkit-scrollbar, .sdc-dm .dm-floor::-webkit-scrollbar { width: 8px; }
+.sdc-worn .wp-eq::-webkit-scrollbar-track, .sdc-worn .wp-inv-body::-webkit-scrollbar-track,
+.sdc-dm .dm-list::-webkit-scrollbar-track, .sdc-dm .dm-floor::-webkit-scrollbar-track { background: #14201f; }
+.sdc-worn .wp-eq::-webkit-scrollbar-thumb, .sdc-worn .wp-inv-body::-webkit-scrollbar-thumb,
+.sdc-dm .dm-list::-webkit-scrollbar-thumb, .sdc-dm .dm-floor::-webkit-scrollbar-thumb {
+    background: #3b5450; border-radius: 4px;
+}
+
 /* stats row: four groups */
 .sdc-worn .wp-stats {
     display: flex; align-items: flex-start;
@@ -136,6 +162,15 @@
 .sdc-worn .wp-lead-v { color: #fff; }
 .sdc-worn .wp-sel-chips { margin-top: 6px; }
 .sdc-worn .wp-chip-dim { color: var(--wp-dim); border-color: #2a3836; }
+
+/* gear with many properties: on a line of its own, heading at the left */
+.sdc-worn.wp-gear-below .wp-stats { flex-wrap: wrap; row-gap: 10px; }
+.sdc-worn.wp-gear-below .wp-gear {
+    order: 1; flex: 1 0 100%; display: flex; align-items: baseline; gap: 14px;
+    padding: 0 4px; border-left: none; box-sizing: border-box;
+}
+.sdc-worn.wp-gear-below .wp-gear .wp-head { margin-bottom: 0; flex: none; }
+.sdc-worn.wp-gear-below .wp-gear .wp-chips { max-width: none; flex: 1; min-width: 0; }
 
 /* the LAYOUT hint (key 3) at the right end of the stats row */
 .sdc-worn .wp-layout { margin-left: auto; border-left: none; padding-right: 0; }
