@@ -24,7 +24,8 @@ function ($, api, kit, comm) {
 
     api.register_option({ key: "ident_card",
                           label: "Card when an item is identified",
-                          default: true });
+                          default: true,
+                          choices: [[true, "On"], [false, "Off"]] });
     api.register_option({ key: "status_pulse",
                           label: "Pulse new status badges",
                           default: true });

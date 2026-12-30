@@ -34,7 +34,8 @@ function ($, api, player, dungeon_renderer, map_knowledge, kit, comm) {
 
     api.register_option({ key: "turn_replay",
                           label: "Replay busy turns in order",
-                          default: true });
+                          default: true,
+                          choices: [[true, "On"], [false, "Off"]] });
     // session 07: lines were busy in simple fights. When, how they look,
     // and the replay speed are now settings. Old true/false values of
     // attack_lines read as "replay" / "off".

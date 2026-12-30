@@ -21,7 +21,8 @@ function ($, api, kit, mk, dr, comm) {
 
     api.register_option({ key: "scroll_outline",
                           label: "Show what a scroll affected",
-                          default: true });
+                          default: true,
+                          choices: [[true, "On"], [false, "Off"]] });
 
     var SHOW_MS = 3500, FADE_MS = 700;
 

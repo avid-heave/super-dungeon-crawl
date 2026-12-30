@@ -61,7 +61,8 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
     api.register_option({ key: "wound_words", label: "Health words on hit",
                           default: true });
     api.register_option({ key: "kill_marker", label: "Headstone when you kill",
-                          default: true });
+                          default: true,
+                          choices: [[true, "On"], [false, "Off"]] });
     api.register_option({ key: "log_colours", label: "Combat log colours",
                           default: true });
 

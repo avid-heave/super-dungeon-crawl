@@ -1,5 +1,14 @@
 # Changelog
 
+## Mac app 1.1.1 (build 23), 2026-12-30
+
+### Fixed
+- Five on/off settings were missing from the settings panel (Option+O), so
+  they couldn't be turned off: "Headstone when you kill", "Show what a
+  scroll affected" and "Replay busy turns in order" (Effects tab), "Mark
+  monsters that noticed you" and "Card when an item is identified"
+  (Interface tab). All five stay on until you change them.
+
 ## Mac app 1.1.0 (build 22), 2026-12-30
 
 ### Added

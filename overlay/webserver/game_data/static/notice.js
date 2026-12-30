@@ -14,7 +14,8 @@ function ($, api, enums, map_knowledge, dungeon_renderer, kit) {
 
     api.register_option({ key: "notice_marker",
                           label: "Mark monsters that noticed you",
-                          default: true });
+                          default: true,
+                          choices: [[true, "On"], [false, "Off"]] });
 
     var marks = {};        // key -> {el, seen}
     var known = {};        // key -> true while the monster stays aware
