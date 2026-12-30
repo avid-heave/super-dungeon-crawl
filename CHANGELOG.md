@@ -1,5 +1,40 @@
 # Changelog
 
+## Mac app 1.2.0 (build 24), 2026-12-30
+
+### Added
+- Spells and abilities say over your character how they went: the spell's
+  icon and name with what it cost; MISCAST in red with what it did to you
+  (HP lost, slowed, locked in place, ...); or why it wasn't cast ("You don't
+  have enough magic..."). An enemy that resists a spell or wand gets
+  "resisted" ("barely", "easily") over it, and so do you when you resist one.
+  Setting: "Popup for your spells and abilities" (On, Only when they fail,
+  Off).
+- The name of a spell shows over the enemy casting it ("Name the spells
+  enemies cast").
+- A banner with its picture, threat and weapon when a dangerous enemy first
+  comes into view: every unique, enemies the game rates Nasty for you, and
+  those with unusual gear ("Banner for dangerous enemies").
+- Banners for a timed portal opening on the level and about to close, Zot
+  drawing nearer, Zot traps and alarms, banes, penance, a god's wrath, gifts,
+  offers, a god saving your life, losing your religion, and an extra life.
+  Short popups for enchanted and branded gear, spells added to your library,
+  an ally's death, lost piety and god powers, a bane lifted, enough gold for
+  your shopping list, and what auto-explore ended with ("Banners and popups
+  for rare events").
+
+### Changed
+- When several banners come at once, each stays at least two seconds; before,
+  the last one replaced the others.
+- "HP -12" splashes no longer cover the spell popup.
+
+### Fixed
+- Skill screen: skills in training now show their aptitude and cost beside
+  their level, target and share; in the list on the left their numbers no
+  longer fade. With "Selected skill" the list shows aptitude, cost and
+  targets for every skill too. The share bars moved under the rows, so long
+  skill names aren't cut.
+
 ## Mac app 1.1.1 (build 23), 2026-12-30
 
 ### Fixed

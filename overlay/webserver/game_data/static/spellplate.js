@@ -283,5 +283,5 @@ function ($, api, kit, player, comm, req) {
                            mp: 1, fail: 3, risk: "safe", range: 4, pow: 20, powmax: 25 }, d || {}));
     };
 
-    return {};
+    return { icon: icon, colour: main_col };     // also used by events.js
 });

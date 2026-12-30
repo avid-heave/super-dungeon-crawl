@@ -632,7 +632,12 @@ function ($, api, player, dungeon_renderer, enums, kit) {
 
     function others()
     {
-        return active.filter(function (a) { return !a.banner && a.rect; });
+        var list = active.filter(function (a) { return !a.banner && a.rect; });
+        // the popup for a spell or ability (events.js) sits right over you
+        var pop = document.querySelector(".sdc-castpop");
+        if (pop && pop.offsetHeight)
+            list.push({ rect: pop.getBoundingClientRect() });
+        return list;
     }
 
     // move p away from the player (dir "north" or "south") until it clears

@@ -48,15 +48,25 @@
 .sdc-sk .sk-tr { width: 50px; color: var(--pick); }
 .sdc-sk .sk-goal { width: 68px; box-sizing: border-box; padding-left: 6px; text-align: left; color: var(--txt); }
 .sdc-sk .sk-goal.sk-new { color: #7fd6e0; }
-.sdc-sk .sk-share { position: relative; flex: none; width: 72px; height: 8px; background: #1b2624; border-radius: 1px; }
+/* the share of experience: a thin bar along the bottom of the row, so that it
+   takes no room from the name */
+.sdc-sk .dm-row { position: relative; }
+.sdc-sk .sk-share { position: absolute; left: 42px; right: 6px; bottom: 1px; height: 3px; background: #1b2624; border-radius: 1px; }
+.sdc-sk .dm-floor [data-sk] .sk-apt, .sdc-sk .dm-floor [data-sk] .sk-cost:not(.sk-manual) { color: var(--txt); }
 .sdc-sk .sk-share i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--train); border-radius: 1px; }
 .sdc-sk .sk-share.t2 i { background: var(--focus); }
 .sdc-sk .dm-floor .dm-back { margin-left: 0; padding-left: 10px; }
+.sdc-sk .dm-row.sk-caps { pointer-events: none; min-height: 0; line-height: 16px; padding-top: 3px; padding-bottom: 0; }
+.sdc-sk .sk-caps .sk-num { color: var(--dim); font-size: 11px; letter-spacing: .06em; }
+@media (max-width: 900px) { .sdc-sk .dm-floor .dm-back { display: none; } }
+.sdc-sk .sk-caps .dm-back b { visibility: hidden; height: 0; border-width: 0 1px; }
 
 /* In training: those skills fade in the list */
 .sdc-sk .dm-row.p > * { opacity: .42; }
-.sdc-sk .dm-row.p > .dm-mark { opacity: 1; }
+/* their numbers stay readable */
+.sdc-sk .dm-row.p > .dm-mark, .sdc-sk .dm-row.p > .sk-end { opacity: 1; }
 .sdc-sk .dm-row.p.on > * { opacity: .75; }
+.sdc-sk .dm-row.p.on > .sk-end { opacity: 1; }
 .sdc-sk .dm-row.t1 .dm-mark, .sdc-sk .dm-row.t2 .dm-mark { color: var(--pick); }
 .sdc-sk .dm-row.sk-fixed { cursor: default; }
 .sdc-sk .dm-list .dm-row.on .dm-name { color: #fff; }
@@ -67,7 +77,6 @@
 .sdc-sk.sk-skill .dm-list .dm-row.t1 .dm-name,
 .sdc-sk.sk-skill .dm-list .dm-row.t2 .dm-name { color: #e8f5e8; }
 .sdc-sk.sk-skill .dm-list .dm-row.on .dm-name { color: #fff; }
-.sdc-sk.sk-skill .dm-list .sk-share { width: 64px; }
 .sdc-sk.sk-skill .dm-list .sk-lv { width: 52px; }
 .sdc-sk .sk-panel { flex: 1.15; min-width: 0; position: relative; }
 .sdc-sk .sk-panel .dm-floor { position: absolute; left: 0; right: 0; top: 0; bottom: 0; padding: 0 16px 12px; }

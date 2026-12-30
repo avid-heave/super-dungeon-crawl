@@ -639,6 +639,15 @@ stops the build; `SDC_ALLOW_PATCH_FAIL=1` builds without it instead.
   rows, every pick on every page, the jumped-to section) and takes
   `sdc_drop_cmd` from the page (put back an item, switch page) for the pack
   and floor columns (`dropmenu.js`).
+- `zzzzzzzzzzzz-events.patch` (new `sdc-events.cc/.h`, `Makefile.obj`, hooks in
+  `spl-cast.cc`, `ability.cc`, `mon-cast.cc`, `actor.cc`, `message.cc`,
+  `player-notices.cc`, `mon-death.cc`, `item-use.cc`, `mutation.cc`,
+  `religion.cc`, `god-wrath.cc`): tells the page about events that were only
+  in the message log (`events.js`): `sdc_cast_end` (a spell or ability
+  worked, failed and what that did to you, or was refused and why), `sdc_ev`
+  (an enemy casts or resists, an ally dies, gear changed by a scroll, banes,
+  penance, wrath) and `sdc_enc` (a dangerous enemy came into view). Must sort
+  after every patch above that touches these files.
 - `zzzzzzzzzzz-skill-screen.patch` (`skill-menu.cc`, `skill-menu.h`,
   `describe.cc`, `describe.h`, `tileweb.cc`): the skill screen (`m`) sends
   `sdc_skills` when it opens and after every key (its switches, and each

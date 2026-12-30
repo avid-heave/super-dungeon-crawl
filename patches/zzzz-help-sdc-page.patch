@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..f1bbf75
 --- /dev/null
 +++ b/crawl-ref/docs/sdc_additions.txt
-@@ -0,0 +1,291 @@
+@@ -0,0 +1,315 @@
 +Super Dungeon Crawl additions
 +=============================
 +
@@ -103,6 +103,22 @@ index 0000000..f1bbf75
 +    range and power. "Show the spell you are aiming" can put a small tag
 +    beside the target square instead, with the icon over you, or turn it
 +    off.
++
++Your spells and abilities
++    How a spell or ability went shows over you: its icon and name with the
++    MP or HP it cost; MISCAST in red with what it did to you; or why it
++    wasn't cast. A monster that resists shows "resisted" over it, "barely"
++    or "easily" when it was close or hopeless; so do you when you resist
++    ("Popup for your spells and abilities": On, Only when they fail, Off).
++
++Enemy spells
++    The spell's name over the enemy casting it ("Name the spells enemies
++    cast").
++
++Dangerous enemies
++    A banner with the enemy's picture, threat and gear when a unique, an
++    enemy the game rates Nasty for you, or one with unusual gear first comes
++    into view ("Banner for dangerous enemies").
 +
 +Items
 +=====
@@ -220,6 +236,14 @@ index 0000000..f1bbf75
 +    A new piety rank shows a banner in your god's colour with its altar,
 +    your piety and any new power; a new mutation shows its name and what
 +    it does ("Banner for god powers and mutations").
++
++Rare events
++    Banners for a timed portal on the level (and when it is about to
++    close), Zot drawing nearer, Zot traps, alarms, banes, a god's penance,
++    wrath, gifts, offers and help, and extra lives. Short popups for gear
++    changed by a scroll, spells added to your library, an ally's death, lost
++    piety and powers, and what auto-explore ended with ("Banners and popups
++    for rare events").
 +
 +CRT filter
 +    "Keep HUD sharp with CRT" keeps the filter's scanlines off the HUD and

@@ -169,6 +169,32 @@ function ($, comm, api, scroll, req) {
         return e;
     }
 
+    function cost_num(s)
+    {
+        return data.special ? null
+            : num("sk-cost" + (s.manual ? " sk-manual" : ""), s.cost || "");
+    }
+
+    // where a skill is going: its target, or its level after the potion
+    function goal_num(s)
+    {
+        var to = s["new"] != null ? s["new"] : s.target;
+        return num("sk-goal" + (s["new"] != null ? " sk-new" : ""),
+                   to > level(s) ? "\u2192 " + tenths(to) : "");
+    }
+
+    // the same columns wherever a skill is listed, so that training a skill
+    // never hides its aptitude or cost
+    var APT = ["sk-apt", "Apt"], COST = ["sk-cost", "Cost"];
+    function captions(cols)
+    {
+        var e = el("span", "sk-end");
+        cols.forEach(function (c) {
+            if (c !== COST || !data.special) e.appendChild(num(c[0], c[1]));
+        });
+        return e;
+    }
+
     function share_bar(s)
     {
         // full at half of all experience, so that ordinary shares differ
@@ -250,12 +276,8 @@ function ($, comm, api, scroll, req) {
                 : "Press a skill's letter to set its target"));
         else
             title.appendChild(el("span", null, "Your skills"));
-        var caps = el("span", "sk-end");
-        (training ? [["sk-lv", "Level"], ["sk-apt", "Apt"]]
-                        .concat(data.special ? [] : [["sk-cost", "Cost"]])
-                  : [["sk-tr", "Train"], ["sk-lv", "Level"]])
-            .forEach(function (c) { caps.appendChild(num(c[0], c[1])); });
-        box.appendChild(add(title, caps));
+        box.appendChild(add(title, captions(
+            (training ? [] : [["sk-tr", "Train"]]).concat([["sk-lv", "Level"], APT, COST]))));
 
         groups().forEach(function (g) {
             box.appendChild(el("div", "dm-cat", g.name));
@@ -270,12 +292,14 @@ function ($, comm, api, scroll, req) {
                 add(r, pic(s), el("span", "dm-key", s.letter || ""),
                     el("span", "dm-mark", mark), el("span", "dm-name", s.name));
                 var end = el("span", "sk-end");
-                if (training)
-                    add(end, level_num(s), apt_num(s), data.special ? null
-                        : num("sk-cost" + (s.manual ? " sk-manual" : ""), s.cost || ""));
-                else
-                    add(end, st ? share_bar(s) : null,
-                        num("sk-tr", st ? s.share + "%" : ""), level_num(s));
+                // (at the right too for the skills in training)
+                if (!data.special && s.target && !(training && st))
+                    end.appendChild(goal_num(s));
+                if (!training)
+                    add(end, num("sk-tr", st ? s.share + "%" : ""));
+                if (!training && st)
+                    r.appendChild(share_bar(s));
+                add(end, level_num(s), apt_num(s), cost_num(s));
                 box.appendChild(add(r, end));
             });
         });
@@ -291,6 +315,14 @@ function ($, comm, api, scroll, req) {
             h.appendChild(el("span", "dm-ck", on.length + (on.length === 1 ? " skill"
                                                                            : " skills")));
         box.appendChild(h);
+        // no empty column when there are no targets
+        var goals = data.special || on.some(function (s) { return s.target; });
+        if (on.length)
+            box.appendChild(add(el("div", "dm-row sk-caps"), captions(
+                [["sk-lv", "Level"]].concat(goals
+                    ? [["sk-goal", data.special ? "New" : "Target"]] : [],
+                    [APT, COST, ["sk-tr", "Train"]])),
+                add(el("span", "dm-back"), el("b", null, "a"))));
         var focused = on.some(function (s) { return state(s) === 2; });
         [[2, "FOCUSED"], [1, "TRAINING"]].forEach(function (g) {
             var mine = on.filter(function (s) { return state(s) === g[0]; });
@@ -298,14 +330,11 @@ function ($, comm, api, scroll, req) {
             if (focused)
                 box.appendChild(el("div", "dm-grp live", g[1]));
             mine.forEach(function (s) {
-                var to = s["new"] != null ? s["new"] : s.target;
                 var r = el("div", "dm-row t" + g[0]);
                 r.setAttribute("data-sk", s.sk);
-                add(r, pic(s), el("span", "dm-name", s.name),
-                    add(el("span", "sk-end"), level_num(s),
-                        num("sk-goal" + (s["new"] != null ? " sk-new" : ""),
-                            to > level(s) ? "\u2192 " + tenths(to) : ""),
-                        share_bar(s), num("sk-tr", s.share + "%"),
+                add(r, pic(s), el("span", "dm-name", s.name), share_bar(s),
+                    add(el("span", "sk-end"), level_num(s), goals ? goal_num(s) : null,
+                        apt_num(s), cost_num(s), num("sk-tr", s.share + "%"),
                         s.letter ? add(el("span", "dm-back"), el("b", null, s.letter))
                                  : null));
                 box.appendChild(r);

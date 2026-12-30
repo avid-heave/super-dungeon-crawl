@@ -69,10 +69,13 @@ function ($, api, kit, player, comm, req) {
     function cap(s) { s = String(s || ""); return s.charAt(0).toUpperCase() + s.slice(1); }
     var OUTLINE = "text-shadow:0 0 2px #000,0 1px 0 #000,1px 0 0 #000,-1px 0 0 #000,0 -1px 0 #000;";
 
-    // Banners (level, god, mutation): one at a time, top of the map -------
+    // Banners (level, god, mutation, and those of events.js): one at a time,
+    // top of the map. When several things happen at once the next one waits
+    // until the one showing has had time to be read.
 
-    var banner_el = null, banner_timer = 0;
-    var BANNER_MS = 4500;
+    var banner_el = null, banner_timer = 0, banner_at = 0;
+    var BANNER_MS = 4500, BANNER_MIN_MS = 2000;
+    var waiting = [], wait_timer = 0;
 
     function place(el)
     {
@@ -85,8 +88,31 @@ function ($, api, kit, player, comm, req) {
         el.style.top = top + "px";
     }
 
+    function next_banner()
+    {
+        window.clearTimeout(wait_timer);
+        wait_timer = 0;
+        if (!waiting.length) return;
+        var left = banner_el && banner_el.parentNode
+                   ? banner_at + BANNER_MIN_MS - now() : 0;
+        if (left > 0) wait_timer = window.setTimeout(next_banner, left);
+        else
+        {
+            put_banner(waiting.shift());
+            next_banner();
+        }
+    }
+
     function show_banner(el)
     {
+        waiting.push(el);
+        waiting = waiting.slice(-5);
+        next_banner();
+    }
+
+    function put_banner(el)
+    {
+        banner_at = now();
         if (banner_el && banner_el.parentNode) banner_el.parentNode.removeChild(banner_el);
         window.clearTimeout(banner_timer);
         el.style.position = "absolute";
@@ -103,6 +129,7 @@ function ($, api, kit, player, comm, req) {
         el.addEventListener("click", function () {
             window.clearTimeout(banner_timer);
             if (el.parentNode) el.parentNode.removeChild(el);
+            next_banner();
         });
     }
 
@@ -163,7 +190,7 @@ function ($, api, kit, player, comm, req) {
         [/^You have mastered (.+?)!/, true]
     ];
 
-    function toast(html, gold)
+    function toast(html, gold, col)
     {
         var pan = document.getElementById("sdc_vitals");
         if (!pan) return;
@@ -176,7 +203,7 @@ function ($, api, kit, player, comm, req) {
         el.style.cssText = "position:absolute;left:" + pr.left + "px;top:"
             + (base + toasts.length * 26) + "px;font:bold 13px/1.3 'DejaVu Sans Mono',"
             + "Menlo,monospace;padding:3px 10px 3px 8px;background:rgba(10,12,8,0.86);"
-            + "border-left:3px solid " + (gold ? "#ffd84a" : "#8fd16a")
+            + "border-left:3px solid " + (col || (gold ? "#ffd84a" : "#8fd16a"))
             + ";color:#e8f6d8;white-space:nowrap;pointer-events:none;";
         el.innerHTML = html;
         kit.layer("feedback").appendChild(el);
@@ -229,21 +256,29 @@ function ($, api, kit, player, comm, req) {
         if (!on("status_words") || !ready()) return;
         var e = ENCH[d.e];
         if (!e || (!d.on && !e[2])) return;
-        var pos = { x: d.x, y: d.y };
+        word({ x: d.x, y: d.y }, d.on ? e[0] : "no longer " + e[0],
+             d.on ? e[1] : "#9a9a9a", { plain: !d.on });
+    }
+
+    // a word above (else below) a tile, left out if there is no room;
+    // opt.plain: not bold, opt.css: extra style, opt.ms: how long
+    function word(pos, text, col, opt)
+    {
+        opt = opt || {};
+        var ms = opt.ms || 1600;
         var a = kit.anchor_of(pos);
         if (!a) return;
         var t = now();
         placed = placed.filter(function (p) { return p.end > t; });
         var fs = Math.max(10, Math.round(a.cw * 0.24));
-        var text = d.on ? e[0] : "no longer " + e[0];
-        var col = d.on ? e[1] : "#9a9a9a";
         var host = kit.mk(kit.layer("feedback_words"), "");
         var ok = [true, false].some(function (above) {
             var el = kit.mk(host, "left:" + a.x + "px;top:"
                 + (above ? a.y - a.ch * 0.82 : a.y + a.ch * 0.5) + "px;"
                 + "transform:translateX(-50%);white-space:nowrap;"
-                + "font:" + (d.on ? "bold " : "") + fs + "px/1 var(--stat-font,sans-serif);"
-                + "letter-spacing:0.04em;color:" + col + ";" + OUTLINE);
+                + "font:" + (opt.plain ? "" : "bold ") + fs + "px/1 var(--stat-font,sans-serif);"
+                + "letter-spacing:0.04em;color:" + col + ";" + OUTLINE
+                + (opt.css || ""));
             el.textContent = text;
             var r = el.getBoundingClientRect();
             var hit = placed.some(function (p) {
@@ -251,11 +286,11 @@ function ($, api, kit, player, comm, req) {
                          || r.bottom < p.r.top || r.top > p.r.bottom);
             });
             if (hit) { host.removeChild(el); return false; }
-            placed.push({ r: r, end: t + 1600 });
+            placed.push({ r: r, end: t + ms });
             return true;
         });
         if (!ok) { host.parentNode.removeChild(host); return; }
-        kit.pin(host, pos, { x: 0, y: 0, cw: a.cw, ch: a.ch }, 1900);
+        kit.pin(host, pos, { x: 0, y: 0, cw: a.cw, ch: a.ch }, ms + 300);
         host.style.transform = "none";
         // pin() moves the host by the tile's offset; the words were laid
         // out at the tile's current screen position
@@ -268,7 +303,7 @@ function ($, api, kit, player, comm, req) {
                { opacity: 1, transform: "translateX(-50%) translateY(0)", offset: 0.12 },
                { opacity: 1, transform: "translateX(-50%) translateY(0)", offset: 0.8 },
                { opacity: 0, transform: "translateX(-50%) translateY(2px)" }],
-            { duration: 1600 });
+            { duration: ms });
         an.onfinish = function () { if (host.parentNode) host.parentNode.removeChild(host); };
     }
 
@@ -440,12 +475,18 @@ function ($, api, kit, player, comm, req) {
     function on_god(d)
     {
         window.sdc_feedback_last_god = d;
-        if (!on("god_banner") || !ready()) return;
-        var col = GOD_COL[d.god] || "#ffe28a";
+        if (on("god_banner") && ready()) god_banner(d);
+    }
+
+    // d: god, powers (lines under the name); rank (piety, or none to leave
+    // it out), kind (the line over the name), sour (a red ground: bad news)
+    function god_banner(d)
+    {
+        var col = GOD_COL[d.god] || "#ffe28a", ground = d.sour ? "#c02818" : col;
         var c = document.createElement("div");
         c.style.cssText = "display:flex;align-items:center;gap:16px;padding:10px 90px 10px 70px;"
             + "white-space:nowrap;background:radial-gradient(ellipse at 30% 50%, rgba("
-            + deep(col) + ",0.95) 0%, rgba(" + deep(col) + ",0.75) 35%, rgba(8,6,6,0.85) 65%,"
+            + deep(ground) + ",0.95) 0%, rgba(" + deep(ground) + ",0.75) 35%, rgba(8,6,6,0.85) 65%,"
             + " rgba(8,6,6,0) 100%);";
         var cv = document.createElement("canvas");
         cv.width = cv.height = 72;
@@ -468,16 +509,17 @@ function ($, api, kit, player, comm, req) {
             img.src = known ? known.src : req.toUrl("./feat.png");
         });
         var pips = "";
-        for (var i = 0; i < 6; i++)
+        for (var i = 0; d.rank != null && i < 6; i++)
             pips += '<span style="color:' + (i < d.rank ? col : "rgba(255,255,255,0.18)")
                 + ';margin-right:3px">▲</span>';
         var t = document.createElement("div");
         t.innerHTML = '<div style="font:11px/1.2 \'DejaVu Sans Mono\',monospace;letter-spacing:0.25em;'
-            + 'color:#e8d8c8;text-transform:uppercase">is pleased with you</div>'
+            + 'color:#e8d8c8;text-transform:uppercase">' + esc(d.kind || "is pleased with you") + '</div>'
             + '<div style="font:bold 34px/1.05 Georgia,\'Times New Roman\',serif;letter-spacing:0.12em;'
             + 'color:' + col + ';text-shadow:0 0 3px #000,0 0 18px ' + col + '">'
             + esc(d.god).toUpperCase() + '</div>'
-            + '<div style="font-size:15px;margin:2px 0 3px">' + pips + '</div>'
+            + (pips ? '<div style="font-size:15px;margin:2px 0 3px">' + pips + '</div>'
+                    : '<div style="height:5px"></div>')
             + (d.powers && d.powers.length
                ? '<div style="font:13px/1.3 \'DejaVu Sans Mono\',monospace;color:#f4e4d8">'
                  + d.powers.map(esc).join("<br>") + '</div>' : "");
@@ -505,6 +547,9 @@ function ($, api, kit, player, comm, req) {
         warned = {};
         placed = [];
         toasts = [];
+        waiting = [];
+        window.clearTimeout(wait_timer);
+        wait_timer = 0;
     });
 
     window.sdc_feedback_test = function (kind) {
@@ -523,5 +568,10 @@ function ($, api, kit, player, comm, req) {
         init_time = was;
     };
 
-    return {};
+    // for events.js, so that both share one banner place and keep their
+    // words apart
+    return { ready: ready, banner: plain_banner, show_banner: show_banner,
+             god_banner: god_banner, god_names: Object.keys(GOD_COL), word: word,
+             over_player: over_player, toast: toast, esc: esc, cap: cap,
+             OUTLINE: OUTLINE };
 });
