@@ -1,5 +1,20 @@
 # Changelog
 
+## Mac app 1.1.0 (build 22), 2026-12-30
+
+### Added
+- The skill screen (m) has the drop menu's look: your skills in groups with
+  their pictures, levels, aptitudes and costs on the left, and on the right
+  what your experience goes to, with shares and targets. Tab, or a click,
+  switches the right side to the selected skill: a level bar with its
+  target and the skill your weapon needs for its minimum delay, when you
+  will reach the target, what one more level changes, and the game's text.
+  Training, cost and targets no longer take turns in one column. All the
+  screen's keys work as before; new are a cursor for the arrow keys and the
+  mouse, and - clears all targets from any view. Also for the potion of
+  experience. The tutorial keeps the game's own screen. Setting: "Skill
+  screen with training and selected skill columns".
+
 ## Mac app 1.0.1 (build 21), 2026-12-29
 
 ### Fixed

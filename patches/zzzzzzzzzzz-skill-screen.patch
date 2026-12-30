@@ -1,0 +1,519 @@
+diff --git a/crawl-ref/source/describe.cc b/crawl-ref/source/describe.cc
+index b2162fa..5a6ff42 100644
+--- a/crawl-ref/source/describe.cc
++++ b/crawl-ref/source/describe.cc
+@@ -8383,6 +8383,119 @@ void describe_skill(skill_type skill)
+     show_description(inf, &tile, spell_fail_details);
+ }
+ 
++#ifdef USE_TILE_WEB
++/**
++ * SDC: what the skill screen's page (skillpage.js) shows about the skill under
++ * its cursor, written into the open message: the game's text, when the target
++ * is reached, what one more level changes (the numbers of describe_skill) and
++ * the skill at which a wielded weapon reaches its minimum delay.
++ *
++ * @param target the training target shown for it, scaled by 10 (0: none).
++ * @param base   whether that is a base target.
++ */
++void sdc_write_skill_details(skill_type skill, int target, bool base)
++{
++    tiles.json_write_string("text", trimmed_string(
++                                getLongDescription(skill_name(skill))));
++
++    if (target > 0 && !crawl_state.simulating_xp_gain
++        && target > you.skill(skill, 10, base, false))
++    {
++        if (!base && skill_points_for_level(skill, target) < 0)
++            tiles.json_write_string("eta", "never");
++        else if (you.training[skill] > 0)
++        {
++            const skill_diff diffs = skill_level_to_diffs(skill,
++                                (double) target / 10, you.training[skill], base);
++            tiles.json_write_string("eta",
++                                    _xl_cost_desc(diffs.skill_experience));
++        }
++    }
++
++    // the wielded weapons' minimum delay
++    tiles.json_open_array("marks");
++    set<string> marked;
++    for (const item_def *wpn : { you.weapon(), you.offhand_weapon() })
++    {
++        if (!wpn || wpn->base_type != OBJ_WEAPONS
++            || item_attack_skill(*wpn) != skill)
++        {
++            continue;
++        }
++        const int at = _item_training_target(*wpn);
++        const string name = wpn->name(DESC_DBNAME);
++        if (at <= 0 || at > 270 || !marked.insert(name).second)
++            continue;
++        tiles.json_open_object();
++        tiles.json_write_int("at", at);
++        tiles.json_write_string("name", name);
++        tiles.json_close_object();
++    }
++    tiles.json_close_array();
++
++    tiles.json_open_array("gains");
++    int fail_change = 0, visible_fail_change = 0;
++    if (you.skills[skill] < MAX_SKILL_LEVEL && !is_useless_skill(skill))
++    {
++        unwind_var<uint8_t> unwind_skill(you.skills[skill]);
++        unwind_var<unsigned int> unwind_sp(you.skill_points[skill]);
++        const int ac = you.armour_class_scaled(100);
++        const int ev = you.evasion_scaled(100, false);
++        const int sh = player_displayed_shield_class(100, false);
++        const FixedVector<int, MAX_KNOWN_SPELLS> fail = _spell_fail_rates();
++
++        preview_skill_level(skill, you.skill(skill, 10, true) + 10);
++
++        const pair<const char*, int> diffs[] = {
++            { "AC", you.armour_class_scaled(100) - ac },
++            { "EV", you.evasion_scaled(100, false) - ev },
++            { "SH", player_displayed_shield_class(100, false) - sh },
++        };
++        for (const auto &d : diffs)
++        {
++            // as printed, to a tenth
++            const string by = make_stringf("%+.1f", d.second / 100.0);
++            if (by == "+0.0" || by == "-0.0")
++                continue;
++            tiles.json_open_object();
++            tiles.json_write_string("what", d.first);
++            tiles.json_write_string("by", by);
++            tiles.json_close_object();
++        }
++        _largest_spell_fail_change(fail, _spell_fail_rates(), fail_change,
++                                   visible_fail_change);
++    }
++    tiles.json_close_array();
++    if (visible_fail_change)
++        tiles.json_write_int("fail", visible_fail_change);
++
++    // what the description adds for gods
++    string note;
++    if (skill == SK_INVOCATIONS && you.has_mutation(MUT_FORLORN))
++        note = "How on earth did you manage to pick this up?";
++    else if (skill == SK_INVOCATIONS && !you_worship(GOD_NO_GOD)
++             && invo_skill(you.religion) != SK_INVOCATIONS)
++    {
++        note = uppercase_first(apostrophise(god_name(you.religion)))
++               + " powers are not affected by the Invocations skill.";
++    }
++    else if (skill != SK_INVOCATIONS && !you_worship(GOD_NO_GOD)
++             && skill == invo_skill(you.religion))
++    {
++        note = uppercase_first(apostrophise(god_name(you.religion)))
++               + " powers are based on " + skill_name(skill)
++               + " instead of Invocations skill.";
++    }
++    if (is_forbidden_skill(skill))
++    {
++        note = uppercase_first(god_name(you.religion))
++               + " forbids the training of this skill.";
++    }
++    if (!note.empty())
++        tiles.json_write_string("note", note);
++}
++#endif
++
+ #ifdef USE_TILE_LOCAL // only used in tiles
+ string get_command_description(const command_type cmd, bool terse)
+ {
+diff --git a/crawl-ref/source/describe.h b/crawl-ref/source/describe.h
+index 153c318..41b946a 100644
+--- a/crawl-ref/source/describe.h
++++ b/crawl-ref/source/describe.h
+@@ -108,6 +108,9 @@ string get_skill_description(skill_type skill, bool need_title = false,
+                              string *spell_fail_details = nullptr);
+ 
+ void describe_skill(skill_type skill);
++#ifdef USE_TILE_WEB
++void sdc_write_skill_details(skill_type skill, int target, bool base);
++#endif
+ 
+ int hex_chance(const spell_type spell, const monster_info* mon_owner,
+                bool is_wand = false);
+diff --git a/crawl-ref/source/skill-menu.cc b/crawl-ref/source/skill-menu.cc
+index 996b8cf..9e4e6e6 100644
+--- a/crawl-ref/source/skill-menu.cc
++++ b/crawl-ref/source/skill-menu.cc
+@@ -28,6 +28,9 @@
+ #include "state.h"
+ #include "stringutil.h"
+ #include "tilefont.h"
++#ifdef USE_TILE_WEB
++ #include "tileweb.h"
++#endif
+ #ifdef USE_TILE
+  #include "tilepick.h"
+  #include "tilereg-crt.h"
+@@ -41,6 +44,9 @@ menu_letter2 SkillMenuEntry::m_letter;
+ SkillMenu skm;
+ 
+ static string _format_skill_target(int target);
++#ifdef USE_TILE_WEB
++static string sdc_error;    // SDC: a refusal, for the page, until the next key
++#endif
+ 
+ #ifdef USE_TILE_LOCAL
+ bool SkillTextTileItem::handle_mouse(const wm_mouse_event& me)
+@@ -369,6 +375,7 @@ void SkillMenuEntry::set_new_level()
+     if (is_set(SKMF_EXPERIENCE) && is_selectable())
+     {
+         new_level = you.skill(m_sk, 10, real);
++        m_sdc_new = you.training[m_sk] ? new_level : -1;
+         m_progress->set_fg_colour(CYAN);
+         if (you.training[m_sk])
+             m_progress->set_text(make_stringf("> %4.1f", new_level / 10.0));
+@@ -680,6 +687,21 @@ string SkillMenuSwitch::get_help()
+     }
+ }
+ 
++#ifdef USE_TILE_WEB
++void SkillMenuSwitch::sdc_send()
++{
++    tiles.json_open_object();
++    tiles.json_write_string("key", string(1, (char)get_hotkeys()[0]));
++    tiles.json_open_array("names");
++    for (skill_menu_state state : m_states)
++        tiles.json_write_string(get_name(state));
++    tiles.json_close_array();
++    tiles.json_write_int("on", find(m_states.begin(), m_states.end(), m_state)
++                               - m_states.begin());
++    tiles.json_close_object();
++}
++#endif
++
+ string SkillMenuSwitch::get_name(skill_menu_state state)
+ {
+     switch (state)
+@@ -978,6 +1000,9 @@ int SkillMenu::read_skill_target(skill_type sk)
+         {
+             // 27.0 is the maximum target
+             set_help("<lightred>Your training target must be 27 or below!</lightred>");
++#ifdef USE_TILE_WEB
++            sdc_error = "Your training target must be 27 or below!";
++#endif
+             return -1;
+         }
+         else
+@@ -1061,6 +1086,9 @@ bool SkillMenu::do_skill_enabled_check()
+         // menu. Training will be fixed up on load.
+         ASSERT(!you.has_mutation(MUT_DISTRIBUTED_TRAINING));
+         set_help("<lightred>You need to enable at least one skill.</lightred>");
++#ifdef USE_TILE_WEB
++        sdc_error = "You need to enable at least one skill.";
++#endif
+         // It can be confusing if the only trainable skills are hidden. Turn on
+         // SKM_SHOW_ALL if so.
+         if (get_state(SKM_SHOW) == SKM_SHOW_DEFAULT)
+@@ -1746,6 +1774,174 @@ void SkillMenu::set_links()
+     }
+ }
+ 
++#ifdef USE_TILE_WEB
++// SDC: the skill screen's page (skillpage.js). The page draws the screen from
++// "sdc_skills", sent when it opens and after every key, and keeps a cursor of
++// its own; the game writes the details of the skill under it. Everything else
++// goes through the screen's own keys.
++static bool sdc_open = false;
++static skill_type sdc_cursor = SK_NONE; // kept between visits
++static int sdc_picks = 0;   // raised when a letter moves the cursor
++
++static void _sdc_send_details(skill_type sk)
++{
++    const bool base = _shown_target_is_base(sk);
++    tiles.json_write_int("cur", sk);
++    sdc_write_skill_details(sk, you.get_training_target(sk, base), base);
++}
++
++void SkillMenuEntry::sdc_send() const
++{
++    if (is_invalid_skill(m_sk) || is_useless_skill(m_sk, false))
++        return;
++
++    const bool special = is_set(SKMF_EXPERIENCE);
++    const bool max = mastered();
++    const vector<int> hotkeys = m_name->get_hotkeys();
++    const int real = special ? skm.get_saved_skill_level(m_sk, true)
++                             : you.skill(m_sk, 10, true);
++    const int changed = special ? skm.get_saved_skill_level(m_sk, false)
++                                : you.skill(m_sk, 10, false);
++    const int target = you.get_training_target(m_sk, _shown_target_is_base(m_sk));
++
++    tiles.json_open_object();
++    tiles.json_write_int("sk", m_sk);
++    tiles.json_write_string("name", skill_name(m_sk));
++    tiles.json_write_int("tile", tileidx_skill(m_sk,
++                            max ? (int)TRAINING_MASTERED
++                            : !you.training[m_sk] ? (int)TRAINING_INACTIVE
++                            : (int)you.train[m_sk]));
++    if (!hotkeys.empty() && m_name->get_id() == m_sk)
++        tiles.json_write_string("letter", string(1, (char)hotkeys[0]));
++    if (max)
++        tiles.json_write_bool("max", true);
++    else
++        tiles.json_write_int("on", you.train[m_sk]);
++    tiles.json_write_int("base", real);
++    tiles.json_write_int("enh", changed);
++    if (special && m_sdc_new >= 0 && !max)
++        tiles.json_write_int("new", m_sdc_new);
++    tiles.json_write_int("apt", species_apt(m_sk, you.species));
++    if (you.skill_manual_points[m_sk])
++        tiles.json_write_bool("manual", true);
++    if (!max)
++        tiles.json_write_int("share", you.training[m_sk]);
++    if (!max && !special)
++    {
++        const float cost = scaled_skill_cost(m_sk);
++        if (cost > 0)
++        {
++            tiles.json_write_string("cost",
++                make_stringf("%.*f", cost < 100 ? 1 : 0, cost));
++        }
++    }
++    if (target > 0)
++        tiles.json_write_int("target", target);
++    tiles.json_close_object();
++}
++
++// a cursor on a skill that isn't on screen goes to the first one in training
++void SkillMenu::sdc_fix_cursor()
++{
++    if (sdc_cursor != SK_NONE && find_entry(sdc_cursor))
++        return;
++    sdc_cursor = SK_NONE;
++    skill_type first = SK_NONE;
++    for (int col = 0; col < SK_ARR_COL; ++col)
++        for (int ln = 0; ln < SK_ARR_LN; ++ln)
++        {
++            const skill_type sk = m_skills[ln][col].get_skill();
++            if (is_invalid_skill(sk) || is_useless_skill(sk, false))
++                continue;
++            if (first == SK_NONE)
++                first = sk;
++            if (sdc_cursor == SK_NONE && you.training[sk])
++                sdc_cursor = sk;
++        }
++    if (sdc_cursor == SK_NONE)
++        sdc_cursor = first;
++}
++
++void SkillMenu::sdc_send()
++{
++    // the tutorial and hints mode explain the game's own screen
++    if (is_set(SKMF_SIMPLE))
++        return;
++
++    sdc_fix_cursor();
++
++    tiles.json_open_object();
++    tiles.json_write_string("msg", "sdc_skills");
++    if (is_set(SKMF_EXPERIENCE))
++        tiles.json_write_bool("special", true);
++    if (you.has_mutation(MUT_DISTRIBUTED_TRAINING))
++        tiles.json_write_bool("even", true);
++    if (is_set(SKMF_HELP))
++        tiles.json_write_string("asking", "help");
++    else if (is_set(SKMF_SET_TARGET))
++        tiles.json_write_string("asking", "target");
++    if (!sdc_error.empty())
++        tiles.json_write_string("error", sdc_error);
++    tiles.json_write_bool("focus", get_state(SKM_DO) == SKM_DO_FOCUS);
++    tiles.json_write_bool("auto", you.auto_training);
++    tiles.json_write_bool("enhanced",
++                          get_state(SKM_LEVEL) == SKM_LEVEL_ENHANCED);
++
++    // the screen's own switches, except what the numbers column shows
++    tiles.json_open_array("switches");
++    for (skill_menu_switch sw : { SKM_MODE, SKM_DO, SKM_SHOW, SKM_LEVEL })
++    {
++        auto it = m_switches.find(sw);
++        if (it != m_switches.end() && it->second && it->second->size())
++            it->second->sdc_send();
++    }
++    tiles.json_close_array();
++
++    tiles.json_open_array("skills");
++    for (int col = 0; col < SK_ARR_COL; ++col)
++        for (int ln = 0; ln < SK_ARR_LN; ++ln)
++            m_skills[ln][col].sdc_send();
++    tiles.json_close_array();
++
++    tiles.json_write_int("picks", sdc_picks);
++    if (sdc_cursor != SK_NONE)
++    {
++        tiles.json_open_object("sel");
++        _sdc_send_details(sdc_cursor);
++        tiles.json_close_object();
++    }
++    tiles.json_close_object();
++    tiles.finish_message();
++}
++
++void SkillMenu::sdc_command(int cursor, bool clear_all)
++{
++    if (clear_all && !is_set(SKMF_SPECIAL))
++    {
++        you.clear_all_training_targets();
++        cancel_set_target();
++        refresh_display();
++        sdc_error.clear();
++        sdc_send();
++    }
++    const skill_type sk = static_cast<skill_type>(cursor);
++    if (is_invalid_skill(sk) || !find_entry(sk))
++        return;
++    sdc_cursor = sk;
++    tiles.json_open_object();
++    tiles.json_write_string("msg", "sdc_skill_sel");
++    _sdc_send_details(sk);
++    tiles.json_close_object();
++    tiles.finish_message();
++}
++
++void sdc_skill_command(int cursor, bool clear_targets)
++{
++    if (sdc_open)
++        skm.sdc_command(cursor, clear_targets);
++}
++#endif
++
+ class UISkillMenu : public Widget
+ {
+ public:
+@@ -1855,6 +2051,15 @@ void skill_menu(int flag)
+ 
+     skill_menu_ui->on_keydown_event([&done, &skill_menu_ui](const KeyEvent& ev) {
+         const auto keyn = numpad_to_regular(ev.key(), true);
++#ifdef USE_TILE_WEB
++        // SDC: whatever the key does, the page hears about it
++        sdc_error.clear();
++        struct sdc_after_key
++        {
++            const bool &closing;
++            ~sdc_after_key() { if (!closing) skm.sdc_send(); }
++        } after_key{done};
++#endif
+ 
+         skill_menu_ui->_expose();
+ 
+@@ -1917,6 +2122,10 @@ void skill_menu(int flag)
+             {
+                 skill_type sk = static_cast<skill_type>(sel_id);
+                 ASSERT(!is_invalid_skill(sk));
++#ifdef USE_TILE_WEB
++                sdc_cursor = sk;
++                ++sdc_picks;
++#endif
+                 skm.select(sk, keyn);
+                 skill_menu_ui->_expose();
+             }
+@@ -1944,7 +2153,14 @@ void skill_menu(int flag)
+         && skm.exit();
+ 
+     if (!skip_menu)
++    {
++#ifdef USE_TILE_WEB
++        unwind_bool sdc_is_open(sdc_open, true);
++        sdc_error.clear();
++        skm.sdc_send();
++#endif
+         ui::run_layout(std::move(popup), done);
++    }
+ 
+ #ifdef USE_TILE_WEB
+     // Tear down the menu before applying experience, to stop force mores while
+diff --git a/crawl-ref/source/skill-menu.h b/crawl-ref/source/skill-menu.h
+index 663bffa..63b44b6 100644
+--- a/crawl-ref/source/skill-menu.h
++++ b/crawl-ref/source/skill-menu.h
+@@ -84,9 +84,13 @@ public:
+     void set_skill(skill_type sk = SK_NONE);
+     void set_cost();
+     EditableTextItem *get_progress();
++#ifdef USE_TILE_WEB
++    void sdc_send() const;
++#endif
+ 
+ private:
+     skill_type m_sk;
++    int m_sdc_new = -1; // SDC: the level a potion of experience would give
+ 
+ #ifdef USE_TILE_LOCAL
+     SkillTextTileItem* m_name;
+@@ -122,6 +126,9 @@ public:
+     int size() const;
+     bool toggle();
+     void update();
++#ifdef USE_TILE_WEB
++    void sdc_send();
++#endif
+ 
+ private:
+     string m_name;
+@@ -162,6 +169,11 @@ public:
+     void select(skill_type sk, int keyn);
+     void toggle(skill_menu_switch sw);
+ 
++#ifdef USE_TILE_WEB
++    void sdc_send();
++    void sdc_command(int cursor, bool clear_all);
++#endif
++
+     void init_experience();
+     void finish_experience(bool experience_change);
+ 
+@@ -190,6 +202,9 @@ private:
+     skill_state m_skill_backup;
+ 
+     SkillMenuEntry* find_entry(skill_type sk);
++#ifdef USE_TILE_WEB
++    void sdc_fix_cursor();
++#endif
+     void init_flags();
+     void init_button_row();
+     void init_title();
+@@ -209,3 +224,9 @@ private:
+     void set_links();
+     bool do_skill_enabled_check();
+ };
++
++#ifdef USE_TILE_WEB
++// SDC: the skill screen's page (skillpage.js) moved its cursor, or asked to
++// clear every training target. Does nothing while the screen isn't open.
++void sdc_skill_command(int cursor, bool clear_targets);
++#endif
+diff --git a/crawl-ref/source/tileweb.cc b/crawl-ref/source/tileweb.cc
+index 893a6e8..3ec03d1 100644
+--- a/crawl-ref/source/tileweb.cc
++++ b/crawl-ref/source/tileweb.cc
+@@ -50,6 +50,7 @@
+ #include "religion.h"
+ #include "scroller.h"
+ #include "showsymb.h"
++#include "skill-menu.h"
+ #include "skills.h"
+ #include "spl-cast.h"
+ #include "spl-util.h"
+@@ -518,6 +519,17 @@ wint_t TilesFramework::_handle_control_message(sockaddr_un addr, string data)
+             flush_messages();
+         }
+     }
++    else if (msgtype == "sdc_skill_cmd")
++    {
++        // SDC: the skill screen's page (skillpage.js) moved its cursor to a
++        // skill, or clears every training target
++        JsonWrapper cur = json_find_member(obj.node, "cur");
++        JsonWrapper clear = json_find_member(obj.node, "clear");
++        sdc_skill_command(cur.node && cur->tag == JSON_NUMBER
++                              ? (int) cur->number_ : -1,
++                          clear.node && clear->tag == JSON_BOOL && clear->bool_);
++        flush_messages();
++    }
+     else if (msgtype == "menu_scroll")
+     {
+         JsonWrapper first = json_find_member(obj.node, "first");

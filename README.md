@@ -639,6 +639,14 @@ stops the build; `SDC_ALLOW_PATCH_FAIL=1` builds without it instead.
   rows, every pick on every page, the jumped-to section) and takes
   `sdc_drop_cmd` from the page (put back an item, switch page) for the pack
   and floor columns (`dropmenu.js`).
+- `zzzzzzzzzzz-skill-screen.patch` (`skill-menu.cc`, `skill-menu.h`,
+  `describe.cc`, `describe.h`, `tileweb.cc`): the skill screen (`m`) sends
+  `sdc_skills` when it opens and after every key (its switches, and each
+  skill's level, share of experience, cost, aptitude and target), with the
+  details of the skill under the page's cursor (when its target is reached,
+  what one more level changes, the wielded weapon's minimum delay, the
+  game's text), and takes `sdc_skill_cmd` from the page (cursor moved, clear
+  all targets) for `skillpage.js`. The screen's own keys are unchanged.
 
 To revert them, `git checkout` those files in `$SDC_BUILD/crawl` and rebuild.
 

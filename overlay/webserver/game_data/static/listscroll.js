@@ -1,5 +1,6 @@
 // Scrolling for the pages drawn over the game's inventory menus: the Worn
-// page (wornpage.js) and the drop menu (dropmenu.js).
+// page (wornpage.js) and the drop menu (dropmenu.js). The skill screen
+// (skillpage.js) uses reveal and moved.
 // The game's own menu scrolls its lines (menu.js), but on those pages its
 // lines are hidden, so it takes all of them to be on screen: it never
 // scrolls, and Page Down goes to the very end. Here:

@@ -316,7 +316,7 @@ function ($, comm, api, player, cr, util, scroll) {
         }
         var pops = document.querySelectorAll("#ui-stack .ui-popup");
         var top = pops.length ? pops[pops.length - 1] : null;
-        var v = top && top.querySelector(".sdc-dm");
+        var v = top && top.querySelector(".sdc-dm:not(.sdc-sk)");
         if (!v || !v.offsetParent) return;
         var m = menu_of_view(v);
         if (!armed_now(m)) return;
@@ -379,7 +379,7 @@ function ($, comm, api, player, cr, util, scroll) {
 
     // paging keys move by a screen of the pack (Space picks here)
     scroll.add(function (popup) {
-        var v = popup.querySelector(".sdc-dm");
+        var v = popup.querySelector(".sdc-dm:not(.sdc-sk)");
         var m = v && menu_of_view(v);
         if (!m) return null;
         return { menu: m, pane: v.querySelector(".dm-list"),

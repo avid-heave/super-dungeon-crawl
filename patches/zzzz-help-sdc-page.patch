@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..f1bbf75
 --- /dev/null
 +++ b/crawl-ref/docs/sdc_additions.txt
-@@ -0,0 +1,278 @@
+@@ -0,0 +1,291 @@
 +Super Dungeon Crawl additions
 +=============================
 +
@@ -196,6 +196,19 @@ index 0000000..f1bbf75
 +    When a status is about to expire, its badge blinks amber with "ending"
 +    under it and "Haste is ending" shows over you; when it is gone, its name
 +    shows struck through ("Warn when your buffs run out").
++
++Skill screen
++    The skill screen (m) lists your skills in groups, with their levels,
++    aptitudes and costs. The right side shows one of two things, and Tab
++    (or a click on its name) switches between them; the game remembers which.
++    In training: what your experience goes to, how much of it, and any
++    training targets; those skills fade in the list. Selected skill: the
++    skill under the cursor, with a bar from 0 to 27 (your level, its target,
++    and where the weapon you wield reaches its minimum delay), when you will
++    reach the target, what one more level changes, and the game's text.
++    Arrow keys or the mouse move the cursor; Enter, Space or a click do the
++    same as the skill's letter. - clears all targets ("Skill screen with
++    training and selected skill columns"; off shows the game's own screen).
 +
 +Level-ups and skills
 +    Gaining a level shows a banner: the new level and what it gave
