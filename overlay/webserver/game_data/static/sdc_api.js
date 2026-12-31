@@ -315,8 +315,11 @@ define(["jquery"], function ($) {
     //   vig [r,g,b]  edge-vignette colour      vig_a 0..1   its strength
     //   wobble 0..1  sinusoidal wobble         smear 0..1   chroma smear
     //   hue          hue rotation, turns       sx, sy       shake, device px
+    //   duo [[r,g,b],[r,g,b]]  the picture in two colours, from dark to light;
+    //     duo_a 0..1  how much of it, duo_dim 0..1  its brightness (1 = full)
     // Contributions combine: desat/invert/tint_a/vig_a/wobble/smear = max,
-    // tint/vig colours = weight-averaged, hue/sx/sy = summed.
+    // tint/vig colours = weight-averaged, hue/sx/sy = summed,
+    // duo = the strongest one.
     var grades = {};
     function grade(name, obj)
     {
@@ -327,7 +330,8 @@ define(["jquery"], function ($) {
     {
         var o = { desat: 0, invert: 0, tint_a: 0, vig_a: 0, wobble: 0,
                   smear: 0, hue: 0, sx: 0, sy: 0,
-                  tint: [1, 1, 1], vig: [0, 0, 0] };
+                  tint: [1, 1, 1], vig: [0, 0, 0],
+                  duo: [[0, 0, 0], [1, 1, 1]], duo_a: 0, duo_dim: 1 };
         var tw = 0, vw = 0, t = [0, 0, 0], v = [0, 0, 0];
         for (var k in grades)
         {
@@ -339,6 +343,12 @@ define(["jquery"], function ($) {
             o.hue += g.hue || 0;
             o.sx += g.sx || 0;
             o.sy += g.sy || 0;
+            if (g.duo && g.duo_a > o.duo_a)
+            {
+                o.duo = g.duo;
+                o.duo_a = g.duo_a;
+                o.duo_dim = g.duo_dim === undefined ? 1 : g.duo_dim;
+            }
             if (g.tint && g.tint_a)
             {
                 o.tint_a = Math.max(o.tint_a, g.tint_a);

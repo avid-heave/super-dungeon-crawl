@@ -1,5 +1,23 @@
 # Changelog
 
+## Mac app 1.5.0 (build 27), 2026-12-31
+
+### Changed
+- A god's gift, new power, offer, help, penance or wrath takes over the whole
+  map for a moment: everything drops to that god's two colours, rays turn
+  behind its altar, and a black band names the god and says what happened.
+  Wrath flashes and shakes; in penance the light goes out. All 26 gods have
+  colours of their own. The map gets its colours back after about two and a
+  half seconds, or as soon as you act, and the band stays as long as the old
+  banner did. Under penance it also shows what the god says. Small windows
+  keep the plain banner. This look is provisional. Settings as before:
+  "Banner for god powers and mutations" and "Banners and popups for rare
+  events".
+
+### Fixed
+- The Shining One, Fedhas, Gozag and Wu Jian didn't get their own colour on
+  the plain banner.
+
 ## Mac app 1.4.0 (build 26), 2026-12-31
 
 ### Changed

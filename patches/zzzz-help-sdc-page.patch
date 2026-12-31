@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..f1bbf75
 --- /dev/null
 +++ b/crawl-ref/docs/sdc_additions.txt
-@@ -0,0 +1,324 @@
+@@ -0,0 +1,330 @@
 +Super Dungeon Crawl additions
 +=============================
 +
@@ -235,9 +235,15 @@ index 0000000..f1bbf75
 +    gains").
 +
 +Gods and mutations
-+    A new piety rank shows a banner in your god's colour with its altar,
-+    your piety and any new power; a new mutation shows its name and what
-+    it does ("Banner for god powers and mutations").
++    When a god gives you a power or a gift, saves your life, puts you under
++    penance or sends its wrath, the whole map turns to that god's two
++    colours for a moment and its altar stands over a black band that says
++    what happened. The colours come back after about two and a half seconds,
++    or as soon as you act; click the band to put it away. In a small window
++    it is a plain banner. New piety ranks also show your piety, and are part
++    of "Banner for god powers and mutations"; the rest are part of "Banners
++    and popups for rare events". A new mutation shows its name and what it
++    does.
 +
 +Timed portals
 +    When a level has a portal that won't stay open (a sewer, an ossuary, a

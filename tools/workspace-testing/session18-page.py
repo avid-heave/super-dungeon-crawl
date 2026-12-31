@@ -6,7 +6,7 @@ GAME=os.environ.get('GAME','normal~Walliam')
 url=open('/home/claude/server.log').readline().strip().replace('#lobby','#play-'+GAME)
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-proxy-server'],ignore_default_args=['--hide-scrollbars'])
-    pg=b.new_page(viewport={'width':W,'height':H},device_scale_factor=float(os.environ.get('DPR','1')))
+    pg=b.new_page(viewport={'width':W,'height':H},reduced_motion=os.environ.get("MOTION","no-preference"),device_scale_factor=float(os.environ.get('DPR','1')))
     errs=[]
     pg.on('pageerror',lambda e:errs.append(str(e)))
     pg.add_init_script("localStorage.setItem('sdc-settings', "+json.dumps(json.dumps({'depth':False,'alive':False,'crt':False}))+")")

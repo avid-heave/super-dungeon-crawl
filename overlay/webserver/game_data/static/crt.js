@@ -15,7 +15,7 @@ define(["jquery", "./player", "./util", "./enums", "./dungeon_renderer",
         "./statusfx", "./statusauras", "./summonfx", "./terrainfx", "./wandfx",
         "./beamfx", "./rangedfx", "./barfx", "./itemfx", "./godfx_support", "./godfx_dark",
         "./godfx_martial", "./godfx_odd",
-        "./alive", "./depth", "./fogedge", "./mobile", "./dpad", "./mobilemenus", "./orbmenu", "./explore", "./offscreen", "./chardump", "./placebadge", "./notice", "./hovercard", "./portraits", "./turnplay", "./identcard", "./goldpop", "./scrolloutline", "./itemsheet", "./feedback", "./spellplate", "./wornpage", "./dropmenu", "./skillpage", "./portraitcap", "./events", "require"],
+        "./alive", "./depth", "./fogedge", "./mobile", "./dpad", "./mobilemenus", "./orbmenu", "./explore", "./offscreen", "./chardump", "./placebadge", "./notice", "./hovercard", "./portraits", "./turnplay", "./identcard", "./goldpop", "./scrolloutline", "./itemsheet", "./feedback", "./godcard", "./spellplate", "./wornpage", "./dropmenu", "./skillpage", "./portraitcap", "./events", "require"],
 function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
     "use strict";
 
@@ -957,6 +957,8 @@ function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
         "uniform vec4 u_gtint;",      // tint rgb, chroma smear
         "uniform vec4 u_gvig;",       // vignette rgb, strength
         "uniform float u_ghue;",      // hue rotation, turns
+        "uniform vec4 u_gduo0;",      // two colours: the dark one, how much
+        "uniform vec4 u_gduo1;",      // the light one, brightness
         "uniform float u_bleed;",     // chroma bleed strength 0..1
         "uniform float u_crt;",       // CRT look (mask, scanlines, bloom, tube) 0/1
         "uniform sampler2D u_light;", // environmental light map (light.js)
@@ -1355,7 +1357,7 @@ function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
         "    col += ring * vec3(1.0, 0.5, 0.3) * 0.45;",
         "    col = mix(col, vec3(ly) * vec3(1.0, 0.82, 0.8) * 0.85, u_fxp.z * 0.65);",
         "  }",
-        // screen grade (api.grade): hue, desat, invert, tint, vignette
+        // screen grade (api.grade): hue, desat, invert, tint, duo, vignette
         "  if (u_ghue != 0.0) {",
         "    float ha = u_ghue * 6.28318;",
         "    float hc = cos(ha), hs = sin(ha);",
@@ -1368,6 +1370,10 @@ function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
         "    col = mix(col, vec3(dot(col, vec3(0.299, 0.587, 0.114))), u_g1.x);",
         "  if (u_g1.y > 0.0) col = mix(col, 1.0 - col, u_g1.y);",
         "  if (u_g1.z > 0.0) col = mix(col, col * u_gtint.rgb, u_g1.z);",
+        "  if (u_gduo0.w > 0.0) {",
+        "    float dl = min(1.0, dot(col, vec3(0.299, 0.587, 0.114)) * 1.9);",
+        "    col = mix(col, mix(u_gduo0.rgb, u_gduo1.rgb, dl) * u_gduo1.w, u_gduo0.w);",
+        "  }",
         "  if (u_gvig.w > 0.0) {",
         "    vec2 gc = v_uv * 2.0 - 1.0;",
         "    col = mix(col, u_gvig.rgb, smoothstep(0.3, 1.2, dot(gc, gc) * 0.5) * u_gvig.w);",
@@ -1442,7 +1448,7 @@ function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
         ["u_tex", "u_pxs", "u_res", "u_texel", "u_gfrac", "u_curve", "u_time", "u_danger", "u_bleed", "u_crt",
          "u_light", "u_light_on", "u_los", "u_los_amt", "u_player", "u_aspect",
          "u_alive", "u_alive_amt", "u_fx", "u_fxp", "u_shake",
-         "u_g1", "u_gtint", "u_gvig", "u_ghue",
+         "u_g1", "u_gtint", "u_gvig", "u_ghue", "u_gduo0", "u_gduo1",
          "u_depth", "u_depth_amt", "u_depth_h", "u_depth_p", "u_depth_rot", "u_depth_zoom", "u_depth_hl", "u_depth_cells",
          "u_depth_mask", "u_depth_mask_on", "u_depth_clean",
          "u_fog", "u_fog_amt", "u_fog_cells", "u_fog_view", "u_fog_t"]
@@ -1621,6 +1627,8 @@ function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
         gl.uniform4f(uni.u_gtint, gr.tint[0], gr.tint[1], gr.tint[2], gr.smear);
         gl.uniform4f(uni.u_gvig, gr.vig[0], gr.vig[1], gr.vig[2], gr.vig_a);
         gl.uniform1f(uni.u_ghue, gr.hue);
+        gl.uniform4f(uni.u_gduo0, gr.duo[0][0], gr.duo[0][1], gr.duo[0][2], gr.duo_a);
+        gl.uniform4f(uni.u_gduo1, gr.duo[1][0], gr.duo[1][1], gr.duo[1][2], gr.duo_dim);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
         document.body.classList.add("sdc-gl");

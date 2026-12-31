@@ -204,10 +204,11 @@ function ($, comm, api, kit, fb, plate, map_knowledge, cr, util, portalcard, ene
                                                 d.more, true);
             break;
         case "penance":
-            if (on("event_banner")) god(d.what, "You are under penance", [], true);
+            if (on("event_banner")) penance(d.what);
             break;
         case "wrath":
-            if (on("event_banner")) god(d.what, "Divine wrath", d.more ? [d.more] : [], true);
+            if (on("event_banner")) god(d.what, "Divine wrath", d.more ? [d.more] : [],
+                                                "wrath");
             break;
         }
     }
@@ -229,9 +230,21 @@ function ($, comm, api, kit, fb, plate, map_knowledge, cr, util, portalcard, ene
                                         : esc(text)) : "");
     }
 
-    function god(name, kind, lines, sour)
+    // mood: "wrath" or "penance", or nothing for good news
+    function god(name, kind, lines, mood)
     {
-        fb.god_banner({ god: name, kind: kind, powers: lines, sour: sour });
+        fb.god_banner({ god: name, kind: kind, powers: lines, sour: !!mood, mood: mood });
+    }
+
+    // what the god says goes to the log just before, but may get here just after
+    function penance(name)
+    {
+        window.setTimeout(function () {
+            god(name, "You are under penance", heard.filter(function (l) {
+                return /^\s*("You will pay for your transgression, mortal!"|Furious gurgling surrounds you!)/
+                       .test(l);
+            }).slice(0, 1), "penance");
+        }, 200);
     }
 
     // Dangerous enemies ------------------------------------------------------

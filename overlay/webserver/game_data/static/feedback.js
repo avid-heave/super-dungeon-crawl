@@ -23,8 +23,8 @@
 //     brings ("sdc_god", religion.cc); a new mutation shows its name and the
 //     game's line ("sdc_mut", mutation.cc).
 // Debug: window.sdc_feedback_test(kind).
-define(["jquery", "./sdc_api", "./fxkit", "./player", "comm", "require"],
-function ($, api, kit, player, comm, req) {
+define(["jquery", "./sdc_api", "./fxkit", "./player", "comm", "./altar_tile"],
+function ($, api, kit, player, comm, altar_tile) {
     "use strict";
 
     api.register_option({ key: "levelup_banner",
@@ -73,7 +73,8 @@ function ($, api, kit, player, comm, req) {
     // top of the map. When several things happen at once the next one waits
     // until the one showing has had time to be read. A banner may bring its
     // own: sdcMs (how long it stays), sdcMin (before the next one may replace
-    // it), sdcTop (px from the top), sdcShown (called once it is on screen).
+    // it), sdcTop (px from the top), sdcShown (called once it is on screen);
+    // sdcFixed keeps it at the very top whatever else is up.
 
     var banner_el = null, banner_timer = 0, banner_at = 0;
     var BANNER_MS = 4500, BANNER_MIN_MS = 2000;
@@ -85,8 +86,8 @@ function ($, api, kit, player, comm, req) {
         el.style.left = (r.left + r.width / 2) + "px";
         // below an "Identified" banner if one is up
         var ic = document.querySelector("#sdc_identcard .sdc-ic");
-        var top = r.top + (el.sdcTop || Math.max(12, r.height * 0.06));
-        if (ic) top = Math.max(top, ic.getBoundingClientRect().bottom + 8);
+        var top = r.top + (el.sdcFixed ? 0 : el.sdcTop || Math.max(12, r.height * 0.06));
+        if (ic && !el.sdcFixed) top = Math.max(top, ic.getBoundingClientRect().bottom + 8);
         el.style.top = top + "px";
     }
 
@@ -455,10 +456,10 @@ function ($, api, kit, player, comm, req) {
         "Okawaru": "#ffd24a", "Makhleb": "#ff4a3a", "Sif Muna": "#6ad8ff",
         "Trog": "#ff6a3c", "Nemelex Xobeh": "#e070e0", "Elyvilon": "#ffffff",
         "Lugonu": "#b050ff", "Beogh": "#ff8a3a", "Jiyva": "#6ae06a",
-        "Fedhas Madash": "#8ad04a", "Cheibriados": "#c8a878", "Ashenzari": "#8ab8d0",
-        "Dithmenos": "#9a9ab8", "Gozag Ym Sagoz": "#ffd700", "Qazlal": "#d0a060",
+        "Fedhas": "#8ad04a", "Cheibriados": "#c8a878", "Ashenzari": "#8ab8d0",
+        "Dithmenos": "#9a9ab8", "Gozag": "#ffd700", "Qazlal": "#d0a060",
         "Ru": "#d09070", "Uskayaw": "#ff70a0", "Hepliaklqana": "#70c0ff",
-        "Wu Jian Council": "#ff9a4a", "Ignis": "#ff7a1a"
+        "Wu Jian": "#ff9a4a", "Ignis": "#ff7a1a"
     };
 
     function deep(hex)
@@ -469,17 +470,6 @@ function ($, api, kit, player, comm, req) {
         }).join(",");
     }
 
-    function altar_tile(feat, god)
-    {
-        var w = String(god).toUpperCase().replace(/^THE /, "").replace(/[^A-Z ]/g, "").split(" ");
-        for (var n = w.length; n > 0; n--)
-        {
-            var k = "DNGN_ALTAR_" + w.slice(0, n).join("_");
-            if (feat[k] != null) return feat[k];
-        }
-        return null;
-    }
-
     function on_god(d)
     {
         window.sdc_feedback_last_god = d;
@@ -487,9 +477,14 @@ function ($, api, kit, player, comm, req) {
     }
 
     // d: god, powers (lines under the name); rank (piety, or none to leave
-    // it out), kind (the line over the name), sour (a red ground: bad news)
+    // it out), kind (the line over the name), sour (a red ground: bad news),
+    // mood ("wrath" or "penance"). godcard.js shows it; this one is for
+    // windows too small for that.
+    var god_card = null;
     function god_banner(d)
     {
+        d.god = cap(d.god);     // "the Shining One"
+        if (god_card && god_card(d)) return;
         var col = GOD_COL[d.god] || "#ffe28a", ground = d.sour ? "#c02818" : col;
         var c = document.createElement("div");
         c.style.cssText = "display:flex;align-items:center;gap:16px;padding:10px 90px 10px 70px;"
@@ -500,22 +495,8 @@ function ($, api, kit, player, comm, req) {
         cv.width = cv.height = 72;
         cv.style.cssText = "image-rendering:pixelated;filter:drop-shadow(0 0 10px " + col + ");";
         c.appendChild(cv);
-        req(["./tileinfo-feat"], function (feat) {
-            var idx = altar_tile(feat, d.god);
-            if (idx == null) { cv.style.display = "none"; return; }
-            var info = feat.get_tile_info(idx);
-            var img = new Image();
-            img.onload = function () {
-                var x = cv.getContext("2d");
-                x.imageSmoothingEnabled = false;
-                var k = 72 / 32;
-                x.drawImage(img, info.sx, info.sy, info.ex - info.sx, info.ey - info.sy,
-                            info.ox * k, info.oy * k, (info.ex - info.sx) * k,
-                            (info.ey - info.sy) * k);
-            };
-            var known = document.querySelector("img[src*='feat.png']");
-            img.src = known ? known.src : req.toUrl("./feat.png");
-        });
+        altar_tile.load(d.god, function (put) { put(cv.getContext("2d"), 72 / 32); },
+                        function () { cv.style.display = "none"; });
         var pips = "";
         for (var i = 0; d.rank != null && i < 6; i++)
             pips += '<span style="color:' + (i < d.rank ? col : "rgba(255,255,255,0.18)")
@@ -580,7 +561,8 @@ function ($, api, kit, player, comm, req) {
     // words apart
     return { ready: ready, banner: plain_banner, show_banner: show_banner,
              hide_banner: hide_banner,
-             god_banner: god_banner, god_names: Object.keys(GOD_COL), word: word,
+             god_banner: god_banner, god_card: function (f) { god_card = f; },
+             god_names: Object.keys(GOD_COL), word: word,
              over_player: over_player, toast: toast, esc: esc, cap: cap,
              OUTLINE: OUTLINE };
 });
