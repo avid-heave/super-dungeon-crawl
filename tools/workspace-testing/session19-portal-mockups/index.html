@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Timed portal popups</title>
-<meta name="claude:search" content="Seven animated mockups of one game popup: a timed portal opening on a dungeon level. Pick a design and a portal (sewer, ossuary, volcano) and watch it play over a dungeon map. Styles include an engraved plate, oil paint, a diorama, pixel art, a two-colour takeover, an omen card and glyph art.">
+<meta name="claude:search" content="Seven animated mockups of one game popup: a timed portal opening on a dungeon level. Pick a design and a portal (sewer, ossuary, volcano) and watch it play over a dungeon map. Living glyphs also has seven settings for its words and seven frames to mix. Styles include an engraved plate, oil paint, a diorama, pixel art, a two-colour takeover, an omen card and glyph art.">
 <meta name="viewport" content="width=device-width">
 <link rel="stylesheet" href="fonts.css">
 <style>
@@ -20,15 +20,17 @@ button img{width:32px;height:32px;image-rendering:pixelated}
 button b{opacity:.6}
 #again{margin-left:auto}
 h1{font-size:34px;line-height:1.05;margin:20px 0 8px;font-weight:700}
+h2{font-size:21px;line-height:1.2;margin:18px 0 8px}[hidden]{display:none!important}
 p{margin:0 0 8px;max-width:66ch}p.d{color:var(--dim)}
 </style></head><body>
 <div id="stage"><div id="world"><img id="map" src="map.png" alt="A dungeon level seen from above"><img src="hudl.png" alt="" style="left:8px;top:8px"><img src="hudr.png" alt="" style="left:1084px;top:8px"><img src="hudb.png" alt="" style="left:636px;top:608px"><div id="pop"></div></div></div>
 <main>
 <div class="row" id="ports" role="group" aria-label="Portal" style="margin-top:2px"></div>
 <div class="row" id="kinds" role="group" aria-label="Design"></div>
+<div id="mix"><h2 id="tl">Words</h2><div class="row" id="texts" role="group" aria-labelledby="tl"></div><h2 id="fl">Frame</h2><div class="row" id="frames" role="group" aria-labelledby="fl"></div><p id="tn"></p><p id="fn"></p></div>
 <h1 id="name"></h1><p id="idea"></p><p class="d" id="cost"></p>
 </main>
-<script src="core.js"></script><script src="tiles.js"></script><script src="scenes.js"></script><script src="v1.js"></script><script src="v2.js"></script><script src="v3.js"></script>
+<script src="core.js"></script><script src="tiles.js"></script><script src="scenes.js"></script><script src="v1.js"></script><script src="v2.js"></script><script src="v3.js"></script><script src="v4.js"></script>
 <script>
 {
 const $ = i => document.getElementById(i), still = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -40,16 +42,21 @@ const text = {
  E: ['From Moonring: the whole map drops to two colours and a black band cuts across the screen.', 'A new portal needs one small pixel drawing and a colour. The loudest of the seven.'],
  F: ['From Cultist Simulator and Darkest Dungeon: an object is dealt onto the screen with light leaking from behind it, and a torn slip explains it.', 'A new portal needs a line drawing and a colour. The slip could burn, rust or melt when time runs out.'],
  G: ['From Cogmind and Caves of Qud: the portal’s own picture rebuilt out of letters and symbols that keep shifting, in a frame with something growing through the top.', 'Works for every portal at once, since it is made from the pictures the game already has.'] };
-let v = 'D', k = 'sewer', now = null;
+const words = ['The first version.', 'The game’s sentence runs through the name, so the big word is part of the reading instead of a heading above it. The deadline sits apart, with its second half in bold.', 'The name is cut out of a solid bar. Everything under it is one size, in three even pairs of lines.', 'Everything centred and broken like a verse, with the name between two rules. It leaves out “There is an entrance to a sewer on this level”, since the name says it.', 'What you hear leads, large, in a book italic. The facts stay small in the typewriter face, and the name is only bold.', 'The name is written in the same shifting characters as the picture.', 'The deadline leaves the column and gets the whole width along the bottom.'];
+const edges = ['The first version. The same teal for every portal; the other six take the portal’s colour.', 'Two ruled lines and no sides. The panel fades out into the map.', 'A thin line with clipped corners and a scale round the edge, like an instrument.', 'Only the corners are drawn.', 'No line at all. The panel breaks up into the picture’s own characters, which keep shifting.', 'The edge is made of what the portal is made of: copper pipe and slime, bones and sand, rock and fire. Each new portal needs its own.', 'A double line that gives the picture, the words and the bottom strip a box each.'];
+let v = 'G', k = 'sewer', now = null, tx = 1, fr = 4;
 $('ports').innerHTML = Object.keys(SDCPM.portals).map(p => `<button id="p-${p}" data-p="${p}"><img src="${SDCPM.tiles[p]}" alt="">${p[0].toUpperCase() + p.slice(1)}</button>`).join('') + '<button id="again">Play again</button>';
+const pick = (id, a, list) => { $(id).innerHTML = list.map((q, i) => `<button id="${a}-${i}" data-${a}="${i}"><b>${i}</b>${q.name}</button>`).join(''); };
+pick('texts', 't', SDCPM.texts); pick('frames', 'f', SDCPM.frames);
 $('kinds').innerHTML = Object.keys(text).map(d => `<button id="d-${d}" data-d="${d}"><b>${d}</b>${SDCPM.variants[d].name}</button>`).join('');
-const size = () => { const w = $('stage').clientWidth, wide = w > 900, vw = wide ? 1376 : 800, vh = wide ? Math.min(672, 672 * Math.max(.72, Math.min(1, (innerHeight - 210) / (672 * w / 1376)))) : 430, s = w / vw; $('stage').style.height = vh * s + 'px'; $('world').style.transform = `scale(${s}) translateX(${-(1376 - vw) / 2}px)`; };
-const show = () => { if (now && now.cleanup) now.cleanup(); $('pop').textContent = ''; now = sdc_portal_mock(v, k, $('pop'), { still, map: $('map') });
+const size = () => { const w = $('stage').clientWidth, wide = w > 900, vw = wide ? 1376 : 800, vh = wide ? Math.min(672, 672 * Math.max(.58, Math.min(1, (innerHeight - 340) / (672 * w / 1376)))) : 430, s = w / vw; $('stage').style.height = vh * s + 'px'; $('world').style.transform = `scale(${s}) translateX(${-(1376 - vw) / 2}px)`; };
+const show = () => { if (now && now.cleanup) now.cleanup(); $('pop').textContent = ''; $('pop').style.top = v === 'G' ? '40px' : ''; now = sdc_portal_mock(v === 'G' ? 'H' : v, k, $('pop'), { still, map: $('map'), text: tx, frame: fr });
   document.querySelectorAll('[data-d]').forEach(b => b.setAttribute('aria-pressed', b.dataset.d === v)); document.querySelectorAll('[data-p]').forEach(b => b.setAttribute('aria-pressed', b.dataset.p === k));
+  $('mix').hidden = v !== 'G'; document.querySelectorAll('[data-t]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.t === tx)); document.querySelectorAll('[data-f]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.f === fr)); $('tn').textContent = SDCPM.texts[tx].name + '. ' + words[tx]; $('fn').textContent = SDCPM.frames[fr].name + '. ' + edges[fr];
   $('name').textContent = SDCPM.variants[v].name; $('idea').textContent = text[v][0]; $('cost').textContent = text[v][1]; };
-document.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.d) v = b.dataset.d; if (b.dataset.p) k = b.dataset.p; show(); });
+document.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.d) v = b.dataset.d; if (b.dataset.p) k = b.dataset.p; if (b.dataset.t) tx = +b.dataset.t; if (b.dataset.f) fr = +b.dataset.f; show(); });
 document.addEventListener('keydown', e => { const d = e.key.toUpperCase(); if (text[d] && !e.metaKey && !e.ctrlKey && !e.altKey) { v = d; show(); } });
 addEventListener('resize', size); size();
-Promise.all(['16px PMCardo', 'italic 16px PMCardo', 'bold 16px PMCardo', '16px PMAnton', '16px PMAnon'].map(f => document.fonts.load(f))).then(show, show);
+Promise.all(['16px PMCardo', 'italic 16px PMCardo', 'bold 16px PMCardo', '16px PMAnton', '16px PMAnon', '16px PMMono', 'bold 16px PMMono', 'italic 16px PMMono'].map(f => document.fonts.load(f))).then(show, show);
 }
 </script></body></html>

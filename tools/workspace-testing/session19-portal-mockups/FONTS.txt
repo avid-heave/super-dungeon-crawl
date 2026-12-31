@@ -1,4 +1,4 @@
-Fonts embedded in fonts.css, cut down to the letters used and renamed (PMCardo, PMAnton, PMAnon).
+Fonts embedded in fonts.css, cut down to the letters used and renamed (PMCardo, PMAnton, PMAnon, PMMono; the last two are Anonymous Pro).
 All three are under the SIL Open Font License 1.1, below.
 
 Cardo: Copyright (c) 2002-2011, David J. Perry
