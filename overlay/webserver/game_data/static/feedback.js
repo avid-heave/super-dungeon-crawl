@@ -71,7 +71,9 @@ function ($, api, kit, player, comm, req) {
 
     // Banners (level, god, mutation, and those of events.js): one at a time,
     // top of the map. When several things happen at once the next one waits
-    // until the one showing has had time to be read.
+    // until the one showing has had time to be read. A banner may bring its
+    // own: sdcMs (how long it stays), sdcMin (before the next one may replace
+    // it), sdcTop (px from the top), sdcShown (called once it is on screen).
 
     var banner_el = null, banner_timer = 0, banner_at = 0;
     var BANNER_MS = 4500, BANNER_MIN_MS = 2000;
@@ -83,7 +85,7 @@ function ($, api, kit, player, comm, req) {
         el.style.left = (r.left + r.width / 2) + "px";
         // below an "Identified" banner if one is up
         var ic = document.querySelector("#sdc_identcard .sdc-ic");
-        var top = r.top + Math.max(12, r.height * 0.06);
+        var top = r.top + (el.sdcTop || Math.max(12, r.height * 0.06));
         if (ic) top = Math.max(top, ic.getBoundingClientRect().bottom + 8);
         el.style.top = top + "px";
     }
@@ -94,7 +96,7 @@ function ($, api, kit, player, comm, req) {
         wait_timer = 0;
         if (!waiting.length) return;
         var left = banner_el && banner_el.parentNode
-                   ? banner_at + BANNER_MIN_MS - now() : 0;
+                   ? banner_at + (banner_el.sdcMin || BANNER_MIN_MS) - now() : 0;
         if (left > 0) wait_timer = window.setTimeout(next_banner, left);
         else
         {
@@ -121,16 +123,22 @@ function ($, api, kit, player, comm, req) {
         kit.layer("feedback").appendChild(el);
         place(el);
         banner_el = el;
+        if (el.sdcShown) el.sdcShown();
         kit.anim(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 250 });
-        banner_timer = window.setTimeout(function () {
-            var a = kit.anim(el, [{ opacity: 1 }, { opacity: 0 }], { duration: 450 });
-            a.onfinish = function () { if (el.parentNode) el.parentNode.removeChild(el); };
-        }, BANNER_MS);
+        banner_timer = window.setTimeout(function () { hide_banner(el); },
+                                         el.sdcMs || BANNER_MS);
         el.addEventListener("click", function () {
             window.clearTimeout(banner_timer);
             if (el.parentNode) el.parentNode.removeChild(el);
             next_banner();
         });
+    }
+
+    function hide_banner(el)
+    {
+        if (el === banner_el) window.clearTimeout(banner_timer);
+        var a = kit.anim(el, [{ opacity: 1 }, { opacity: 0 }], { duration: 450 });
+        a.onfinish = function () { if (el.parentNode) el.parentNode.removeChild(el); };
     }
 
     function plain_banner(kind, key, line, extra)
@@ -571,6 +579,7 @@ function ($, api, kit, player, comm, req) {
     // for events.js, so that both share one banner place and keep their
     // words apart
     return { ready: ready, banner: plain_banner, show_banner: show_banner,
+             hide_banner: hide_banner,
              god_banner: god_banner, god_names: Object.keys(GOD_COL), word: word,
              over_player: over_player, toast: toast, esc: esc, cap: cap,
              OUTLINE: OUTLINE };

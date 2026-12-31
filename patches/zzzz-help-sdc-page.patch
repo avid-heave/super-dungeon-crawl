@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..f1bbf75
 --- /dev/null
 +++ b/crawl-ref/docs/sdc_additions.txt
-@@ -0,0 +1,315 @@
+@@ -0,0 +1,322 @@
 +Super Dungeon Crawl additions
 +=============================
 +
@@ -237,13 +237,20 @@ index 0000000..f1bbf75
 +    your piety and any new power; a new mutation shows its name and what
 +    it does ("Banner for god powers and mutations").
 +
++Timed portals
++    When a level has a portal that won't stay open (a sewer, an ossuary, a
++    bazaar, ...), a large card shows its picture, made of shifting
++    characters, and what the game says about it. Something looks over the
++    top. It goes after nine seconds, at a click, or a few turns after its
++    first five seconds. In a small window it is a plain banner. Part of
++    "Banners and popups for rare events".
++
 +Rare events
-+    Banners for a timed portal on the level (and when it is about to
-+    close), Zot drawing nearer, Zot traps, alarms, banes, a god's penance,
-+    wrath, gifts, offers and help, and extra lives. Short popups for gear
-+    changed by a scroll, spells added to your library, an ally's death, lost
-+    piety and powers, and what auto-explore ended with ("Banners and popups
-+    for rare events").
++    Banners for a timed portal about to close, Zot drawing nearer, Zot
++    traps, alarms, banes, a god's penance, wrath, gifts, offers and help,
++    and extra lives. Short popups for gear changed by a scroll, spells
++    added to your library, an ally's death, lost piety and powers, and what
++    auto-explore ended with ("Banners and popups for rare events").
 +
 +CRT filter
 +    "Keep HUD sharp with CRT" keeps the filter's scanlines off the HUD and

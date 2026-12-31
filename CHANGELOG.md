@@ -1,5 +1,19 @@
 # Changelog
 
+## Mac app 1.3.0 (build 25), 2026-12-31
+
+### Changed
+- A timed portal opening on the level gets a card of its own instead of the
+  plain banner: the portal's picture rebuilt from small shifting characters,
+  its name on a bar that crumbles away, the game's own three sentences, and
+  something that swells up behind the top edge, looks around and blinks. All
+  eleven portals have their own colours, characters and eyes. The card has no
+  border; its edge breaks up into the same characters. It stays nine seconds,
+  or until you click it, or take a few turns after the first five seconds.
+  Windows too small for it keep the plain banner, and so does the warning
+  that a portal is about to close. Setting, as before: "Banners and popups
+  for rare events".
+
 ## Mac app 1.2.0 (build 24), 2026-12-30
 
 ### Added

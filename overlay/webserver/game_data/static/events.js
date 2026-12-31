@@ -14,16 +14,17 @@
 //   Dangerous enemies (danger_banner): a banner with the enemy's picture when
 //   a unique, an enemy the game rates "nasty", or one with gear the game
 //   points out first comes into view ("sdc_enc").
-//   Rare events (event_banner): banners for portals opening and closing, Zot,
-//   traps, banes, a god's anger, gifts and help; short lines for allies
-//   dying, gear changed by scrolls, new spells in the library, piety lost,
-//   and why auto-explore stopped. From "sdc_ev" or, where the game's line
-//   never varies, read from the log (RULES).
+//   Rare events (event_banner): a card for a portal opening (portalcard.js);
+//   banners for one about to close, Zot, traps, banes, a god's anger, gifts
+//   and help; short lines for allies dying, gear changed by scrolls, new
+//   spells in the library, piety lost, and why auto-explore stopped. From
+//   "sdc_ev" or, where the game's line never varies, read from the log
+//   (RULES).
 // The log keeps every line. Layers: those of feedback.js, #sdc_castpop.
 // Debug: window.sdc_events_test(kind), window.sdc_events_line(text).
 define(["jquery", "comm", "./sdc_api", "./fxkit", "./feedback", "./spellplate",
-        "./map_knowledge", "./cell_renderer", "./util"],
-function ($, comm, api, kit, fb, plate, map_knowledge, cr, util) {
+        "./map_knowledge", "./cell_renderer", "./util", "./portalcard"],
+function ($, comm, api, kit, fb, plate, map_knowledge, cr, util, portalcard) {
     "use strict";
 
     var ON_OFF = [[true, "On"], [false, "Off"]];
@@ -296,6 +297,13 @@ function ($, comm, api, kit, fb, plate, map_knowledge, cr, util) {
         fb.show_banner(c);
     }
 
+    // A timed portal: its own card (portalcard.js), or a plain banner if it
+    // has none or the window is too small for one
+    function portal(name, line, hurry)
+    {
+        if (!portalcard.show(name, line, hurry)) banner("On this level", cap(name), hurry);
+    }
+
     // Lines the game always words the same way -------------------------------
 
     function god_name(s)
@@ -306,10 +314,10 @@ function ($, comm, api, kit, fb, plate, map_knowledge, cr, util) {
 
     var RULES = [
         // portals: the first call, and the last warning before they close
-        [/There is an? (?:entrance|portal|gateway) to (.+?) on this level[.!]\s*(.*)$/,
-         function (m) { banner("On this level", cap(m[1]), m[2]); }],
-        [/caravan has stopped on this level and set up a bazaar\. (.*)$/,
-         function (m) { banner("On this level", "A bazaar", m[1]); }],
+        [/((?:Hark! )?There is an? (?:entrance|portal|gateway) to (.+?) on this level[.!])\s*(.*)$/,
+         function (m) { portal(m[2], m[1], m[3]); }],
+        [/(An interdimensional caravan has stopped on this level and set up a bazaar\.) (.*)$/,
+         function (m) { portal("a bazaar", m[1], m[2]); }],
         [/lowered almost to the ground|last, dying notes of the bell|the drumbeats cease\.|^You hear the drain falling apart|crackling of melting ice is subsiding|funeral rites reach a fever pitch|flowing sand is almost imperceptible|falling rocks suddenly begins to subside|wind is rapidly growing quiet|magical portal is almost imperceptible/,
          function (m, s) { banner("The portal on this level", "Closing very soon", s, true); }],
         // Zot and traps
