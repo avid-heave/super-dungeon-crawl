@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Dangerous enemy banner: five options</title>
+<meta name="claude:search" content="Mockups of the banner a dungeon game shows when a dangerous enemy comes into view, in the style of the timed portal card: five settings of the name and text, for Sigmund, a five-headed hydra, a two-headed ogre and a fire dragon, in two sizes, beside the present banner.">
+<meta name="viewport" content="width=device-width"><link rel="stylesheet" href="page.css"><link rel="stylesheet" href="portalcard.css">
+<style>
+:root{color-scheme:dark;--bg:#12100e;--ink:#efe6d6;--dim:#a99c88;--line:#3a332a;--hot:#d3f07a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 PMCardo,Cardo,Georgia,serif;overflow-x:clip}
+#stage{position:relative;overflow:hidden;background:#000;width:100%}
+#world{position:absolute;left:0;top:0;width:1376px;height:672px;transform-origin:0 0}
+#world>img{position:absolute;image-rendering:pixelated}
+#pop{position:absolute;left:50%;top:10px;transform:translateX(-50%)}#pop>div{position:relative}
+main{max-width:1240px;margin:auto;padding:14px 16px 40px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+button{font:inherit;font-size:16px;min-height:44px;padding:6px 14px;color:var(--ink);background:#1d1915;border:1px solid var(--line);border-radius:3px;cursor:pointer;display:inline-flex;align-items:center;gap:9px}
+button:hover{border-color:#75674f}button:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+button[aria-pressed=true]{background:#ece2cf;color:#1a1511;border-color:#ece2cf}
+button img{width:32px;height:32px;image-rendering:pixelated}
+button b{opacity:.6}
+#again{margin-left:auto}
+h1{font-size:34px;line-height:1.05;margin:20px 0 8px;font-weight:700}
+h2{font-size:21px;line-height:1.2;margin:18px 0 8px}[hidden]{display:none!important}
+p{margin:0 0 8px;max-width:66ch}p.d{color:var(--dim)}
+</style></head><body>
+<div id="stage"><div id="world"><img id="map" src="map_sigmund.png" alt="A dungeon level seen from above, with the enemy near the player"><img src="hudl.png" alt="" style="left:8px;top:8px"><img src="hudr.png" alt="" style="left:1084px;top:8px"><img src="hudb.png" alt="" style="left:636px;top:608px"><div id="pop"></div></div></div>
+<main><div class="row" id="opts" role="group" aria-label="Option" style="margin-top:2px"></div><div class="row" id="foes" role="group" aria-label="Enemy"></div><div class="row" id="more"><span class="row" id="sizes" role="group" aria-label="Size" style="margin:0 18px 0 0"></span><span class="row" id="tops" role="group" aria-label="On top" style="margin:0"></span></div>
+<h1 id="name"></h1><p id="note"></p></main>
+<script src="enemycard.js"></script>
+<script>
+{
+const $ = i => document.getElementById(i), still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const opts = [['1', 'Snug label', 'The bar ends just after the name. Longer sentences break into halves of nearly the same length. A long name has to shrink to fit the column.'], ['2', 'Crumbling label', 'The bar breaks up after the name into the characters the enemy is made of. Long names shrink a little more, to leave room for that.'], ['3', 'Matched width', 'The bar is as wide as the text and the letters spread out to fill it.'], ['4', 'One line each', 'Nothing wraps, so the panel grows with the longest sentence.'], ['5', 'One line each, crumbling label', 'What you chose for the portals: the single lines of 4 with the bar of 2.'], ['0', 'As it is now', 'The banner in the game today.']];
+const foes = [['sigmund', 'Sigmund'], ['hydra', 'Five-headed hydra'], ['ogre', 'Two-headed ogre'], ['dragon', 'Fire dragon']], now = { sigmund: ['Sigmund the Dreaded', 'Tough', 'wielding a +0 scythe'], hydra: ['A five-headed hydra', 'Nasty', ''], ogre: ['A two-headed ogre', 'Nasty', 'wielding a +0 giant spiked club and a +0 giant club'], dragon: ['A fire dragon', 'Nasty', ''] };
+const row = (id, a, l) => { $(id).innerHTML = l.map(p => `<button id="${a}-${p[0]}" data-${a}="${p[0]}">${a === 'o' ? `<b>${p[0]}</b>` : ''}${p[1]}</button>`).join(''); };
+let o = '5', f = 'sigmund', z = 'small', t = 'eyes';
+row('opts', 'o', opts); $('opts').insertAdjacentHTML('beforeend', '<button id="again">Play again</button>'); row('foes', 'f', foes); row('sizes', 'z', [['small', 'Smaller'], ['big', 'Portal card size']]); row('tops', 't', [['eyes', 'Watching eyes'], ['surge', 'Surge'], ['none', 'Nothing on top']]);
+const size = () => { const w = $('stage').clientWidth, wide = w > 900, vw = wide ? 1376 : 800, vh = wide ? Math.min(672, 672 * Math.max(.58, Math.min(1, (innerHeight - 390) / (672 * w / 1376)))) : 430, s = w / vw; $('stage').style.height = vh * s + 'px'; $('world').style.transform = `scale(${s}) translateX(${-(1376 - vw) / 2}px)`; };
+
+const today = host => { const n = now[f], c = n[1] === 'Nasty' ? '#ff6a5a' : '#ffe070', d = document.createElement('div'); d.style.cssText = "margin-top:30px;display:flex;align-items:center;gap:16px;padding:10px 90px 10px 70px;white-space:nowrap;font:13px/1.35 'DejaVu Sans Mono',Menlo,monospace;color:#f0ddd4;background:radial-gradient(ellipse at 30% 50%,rgba(74,14,12,.95) 0%,rgba(60,12,10,.8) 38%,rgba(8,6,6,.85) 66%,rgba(8,6,6,0) 100%)";
+  d.innerHTML = `<img src="${sdc_enemy_pictures[f]}" alt="" style="width:64px;height:64px;image-rendering:pixelated;border:1px solid rgba(255,255,255,.2)"><div style="white-space:normal;max-width:520px"><div style="font-size:11px;letter-spacing:.25em;color:#e0b8a8;text-transform:uppercase">You encounter</div><div style="font:bold 28px/1.15 Georgia,serif;color:#fff;text-shadow:0 0 3px #000,0 0 16px ${c}">${n[0]}</div><div><b style="color:${c}">${n[1]}</b>${n[2] ? ' <span style="color:#8a7a74">·</span> ' + n[2] : ''}</div></div>`; host.appendChild(d); };
+const show = () => { $('pop').textContent = ''; $('map').src = `map_${f}.png`; if (o === '0') today($('pop')); else sdc_enemy_mock(f, $('pop'), { opt: +o, top: t, small: z === 'small', still });
+  for (const [a, v] of [['o', o], ['f', f], ['z', z], ['t', t]]) document.querySelectorAll(`[data-${a}]`).forEach(b => b.setAttribute('aria-pressed', b.dataset[a] === v)); $('more').style.visibility = o === '0' ? 'hidden' : '';
+  const p = opts.find(q => q[0] === o); $('name').textContent = `${p[0]}. ${p[1]}`; $('note').textContent = p[2]; };
+document.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (d.o) o = d.o; if (d.f) f = d.f; if (d.z) z = d.z; if (d.t) t = d.t; show(); });
+document.addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey || e.altKey) return; const i = opts.findIndex(p => p[0] === o); if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); o = opts[(i + (e.key === 'ArrowRight' ? 1 : 5)) % 6][0]; show(); } else if (opts.some(p => p[0] === e.key)) { o = e.key; show(); } });
+addEventListener('resize', size); size();
+Promise.all(["8px 'SDC Glyph'", "15px 'SDC Mono'", "bold 15px 'SDC Mono'"].map(q => document.fonts.load(q))).then(show, show);
+}
+</script></body></html>
