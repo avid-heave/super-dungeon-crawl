@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Timed portal popups</title>
+<meta name="claude:search" content="Seven animated mockups of one game popup: a timed portal opening on a dungeon level. Pick a design and a portal (sewer, ossuary, volcano) and watch it play over a dungeon map. Styles include an engraved plate, oil paint, a diorama, pixel art, a two-colour takeover, an omen card and glyph art.">
+<meta name="viewport" content="width=device-width">
+<link rel="stylesheet" href="fonts.css">
+<style>
+:root{color-scheme:dark;--bg:#12100e;--ink:#efe6d6;--dim:#a99c88;--line:#3a332a;--hot:#d3f07a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 PMCardo,Cardo,Georgia,serif;overflow-x:clip}
+#stage{position:relative;overflow:hidden;background:#000;width:100%}
+#world{position:absolute;left:0;top:0;width:1376px;height:672px;transform-origin:0 0}
+#world>img{position:absolute;image-rendering:pixelated}
+#pop{position:absolute;left:50%;top:22px;transform:translateX(-50%)}
+main{max-width:1240px;margin:auto;padding:14px 16px 40px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+button{font:inherit;font-size:16px;min-height:44px;padding:6px 14px;color:var(--ink);background:#1d1915;border:1px solid var(--line);border-radius:3px;cursor:pointer;display:inline-flex;align-items:center;gap:9px}
+button:hover{border-color:#75674f}button:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+button[aria-pressed=true]{background:#ece2cf;color:#1a1511;border-color:#ece2cf}
+button img{width:32px;height:32px;image-rendering:pixelated}
+button b{opacity:.6}
+#again{margin-left:auto}
+h1{font-size:34px;line-height:1.05;margin:20px 0 8px;font-weight:700}
+p{margin:0 0 8px;max-width:66ch}p.d{color:var(--dim)}
+</style></head><body>
+<div id="stage"><div id="world"><img id="map" src="map.png" alt="A dungeon level seen from above"><img src="hudl.png" alt="" style="left:8px;top:8px"><img src="hudr.png" alt="" style="left:1084px;top:8px"><img src="hudb.png" alt="" style="left:636px;top:608px"><div id="pop"></div></div></div>
+<main>
+<div class="row" id="ports" role="group" aria-label="Portal" style="margin-top:2px"></div>
+<div class="row" id="kinds" role="group" aria-label="Design"></div>
+<h1 id="name"></h1><p id="idea"></p><p class="d" id="cost"></p>
+</main>
+<script src="core.js"></script><script src="tiles.js"></script><script src="scenes.js"></script><script src="v1.js"></script><script src="v2.js"></script><script src="v3.js"></script>
+<script>
+{
+const $ = i => document.getElementById(i), still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const text = {
+ A: ['From Pillars of Eternity: one-ink pictures that fade into the paper, a woodblock capital, and the game telling you something in a sentence rather than a label.', 'Every portal needs its own engraving, so this is the most drawing work.'],
+ B: ['From Disco Elysium: no window at all. A white line drawing, one swipe of colour, a few words, painted straight over the map.', 'A new portal needs a line drawing and seven colours.'],
+ C: ['From Sunless Skies and Hades: a doorway you look through, built from layers of one hue, with a dark nameplate across it. The layers drift and the sand, embers or drips fall.', 'Every portal needs its own layered scene.'],
+ D: ['From Loop Hero and Caves of Qud: the frame is made of what the place is made of, around the game’s own portal picture, five times its size.', 'A new portal needs a building material and something growing on it.'],
+ E: ['From Moonring: the whole map drops to two colours and a black band cuts across the screen.', 'A new portal needs one small pixel drawing and a colour. The loudest of the seven.'],
+ F: ['From Cultist Simulator and Darkest Dungeon: an object is dealt onto the screen with light leaking from behind it, and a torn slip explains it.', 'A new portal needs a line drawing and a colour. The slip could burn, rust or melt when time runs out.'],
+ G: ['From Cogmind and Caves of Qud: the portal’s own picture rebuilt out of letters and symbols that keep shifting, in a frame with something growing through the top.', 'Works for every portal at once, since it is made from the pictures the game already has.'] };
+let v = 'D', k = 'sewer', now = null;
+$('ports').innerHTML = Object.keys(SDCPM.portals).map(p => `<button id="p-${p}" data-p="${p}"><img src="${SDCPM.tiles[p]}" alt="">${p[0].toUpperCase() + p.slice(1)}</button>`).join('') + '<button id="again">Play again</button>';
+$('kinds').innerHTML = Object.keys(text).map(d => `<button id="d-${d}" data-d="${d}"><b>${d}</b>${SDCPM.variants[d].name}</button>`).join('');
+const size = () => { const w = $('stage').clientWidth, wide = w > 900, vw = wide ? 1376 : 800, vh = wide ? Math.min(672, 672 * Math.max(.72, Math.min(1, (innerHeight - 210) / (672 * w / 1376)))) : 430, s = w / vw; $('stage').style.height = vh * s + 'px'; $('world').style.transform = `scale(${s}) translateX(${-(1376 - vw) / 2}px)`; };
+const show = () => { if (now && now.cleanup) now.cleanup(); $('pop').textContent = ''; now = sdc_portal_mock(v, k, $('pop'), { still, map: $('map') });
+  document.querySelectorAll('[data-d]').forEach(b => b.setAttribute('aria-pressed', b.dataset.d === v)); document.querySelectorAll('[data-p]').forEach(b => b.setAttribute('aria-pressed', b.dataset.p === k));
+  $('name').textContent = SDCPM.variants[v].name; $('idea').textContent = text[v][0]; $('cost').textContent = text[v][1]; };
+document.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.d) v = b.dataset.d; if (b.dataset.p) k = b.dataset.p; show(); });
+document.addEventListener('keydown', e => { const d = e.key.toUpperCase(); if (text[d] && !e.metaKey && !e.ctrlKey && !e.altKey) { v = d; show(); } });
+addEventListener('resize', size); size();
+Promise.all(['16px PMCardo', 'italic 16px PMCardo', 'bold 16px PMCardo', '16px PMAnton', '16px PMAnon'].map(f => document.fonts.load(f))).then(show, show);
+}
+</script></body></html>
