@@ -11,9 +11,9 @@
 //     refused  why the game wouldn't cast it (out of range, not enough magic)
 //     resisted a word over the enemy, or over you for a spell on you
 //   Enemy spells (enemy_casts): the spell's name over whoever casts it.
-//   Dangerous enemies (danger_banner): a banner with the enemy's picture when
-//   a unique, an enemy the game rates "nasty", or one with gear the game
-//   points out first comes into view ("sdc_enc").
+//   Dangerous enemies (danger_banner): a card with the enemy's picture
+//   (enemycard.js) when a unique, an enemy the game rates "nasty", or one with
+//   gear the game points out first comes into view ("sdc_enc").
 //   Rare events (event_banner): a card for a portal opening (portalcard.js);
 //   banners for one about to close, Zot, traps, banes, a god's anger, gifts
 //   and help; short lines for allies dying, gear changed by scrolls, new
@@ -23,8 +23,9 @@
 // The log keeps every line. Layers: those of feedback.js, #sdc_castpop.
 // Debug: window.sdc_events_test(kind), window.sdc_events_line(text).
 define(["jquery", "comm", "./sdc_api", "./fxkit", "./feedback", "./spellplate",
-        "./map_knowledge", "./cell_renderer", "./util", "./portalcard"],
-function ($, comm, api, kit, fb, plate, map_knowledge, cr, util, portalcard) {
+        "./map_knowledge", "./cell_renderer", "./util", "./portalcard",
+        "./enemycard"],
+function ($, comm, api, kit, fb, plate, map_knowledge, cr, util, portalcard, enemycard) {
     "use strict";
 
     var ON_OFF = [[true, "On"], [false, "Off"]];
@@ -236,6 +237,11 @@ function ($, comm, api, kit, fb, plate, map_knowledge, cr, util, portalcard) {
     // Dangerous enemies ------------------------------------------------------
 
     var met = [], met_timer = 0;
+    var heard = [];         // the last few log lines, newest first
+    kit.on_message(function (text) {
+        heard.unshift(String(text || "").replace(/\u00a0/g, " "));
+        heard.length = Math.min(heard.length, 6);
+    });
     var THREAT = [["Trivial", "#8a8a8a"], ["Easy", "#9ad08a"], ["Tough", "#ffe070"],
                   ["Nasty", "#ff6a5a"]];    // the monster card's words
 
@@ -251,7 +257,9 @@ function ($, comm, api, kit, fb, plate, map_knowledge, cr, util, portalcard) {
             var all = met;
             met = [];
             var d = all.filter(function (e) { return e.unique; })[0] || all[0];
-            enemy_banner(d, all.length - 1);
+            var th = THREAT[d.threat] || THREAT[3];
+            var said = d.gear && heard.filter(function (l) { return l.indexOf(d.gear) >= 0; })[0];
+            if (!enemycard.show(d, all.length - 1, th, said)) enemy_banner(d, all.length - 1);
         }, 200);
     }
 
@@ -273,6 +281,7 @@ function ($, comm, api, kit, fb, plate, map_knowledge, cr, util, portalcard) {
         return c;
     }
 
+    // where the window is too small for the card (enemycard.js)
     function enemy_banner(d, others)
     {
         var th = THREAT[d.threat] || THREAT[3];

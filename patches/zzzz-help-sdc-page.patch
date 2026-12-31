@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..f1bbf75
 --- /dev/null
 +++ b/crawl-ref/docs/sdc_additions.txt
-@@ -0,0 +1,322 @@
+@@ -0,0 +1,324 @@
 +Super Dungeon Crawl additions
 +=============================
 +
@@ -116,9 +116,11 @@ index 0000000..f1bbf75
 +    cast").
 +
 +Dangerous enemies
-+    A banner with the enemy's picture, threat and gear when a unique, an
-+    enemy the game rates Nasty for you, or one with unusual gear first comes
-+    into view ("Banner for dangerous enemies").
++    When a unique, an enemy the game rates Nasty for you, or one with
++    unusual gear first comes into view, a card shows its picture, made of
++    shifting characters, with its gear and threat. The eyes on top glare
++    red when the threat is Nasty. In a small window it is a plain banner
++    ("Banner for dangerous enemies").
 +
 +Items
 +=====

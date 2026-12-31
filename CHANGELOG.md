@@ -1,5 +1,18 @@
 # Changelog
 
+## Mac app 1.4.0 (build 26), 2026-12-31
+
+### Changed
+- The banner for a dangerous enemy has the timed portal card's look: the
+  enemy's picture, gear and all, rebuilt from small shifting characters; its
+  name on a bar that crumbles away; the game's own sentences and its threat;
+  and eyes over the top edge, an angry red glare for a Nasty enemy. The
+  card's colours come from the enemy's picture. It is smaller than the
+  portal card, so an enemy a few tiles away stays in sight under it. When
+  several dangerous enemies appear at once it says how many more there are.
+  It shows for the same enemies and as long as before; small windows keep
+  the plain banner. Setting, as before: "Banner for dangerous enemies".
+
 ## Mac app 1.3.0 (build 25), 2026-12-31
 
 ### Changed
