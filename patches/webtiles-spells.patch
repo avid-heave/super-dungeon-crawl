@@ -110,7 +110,7 @@ index d8c4e74..b645d5e 100644
 +        if (!item.defined() || !item_ever_evokable(item))
 +            continue;
 +        sdc_orb_info e;
-+        e.key = string(1, index_to_letter(i));
++        e.key = isaalpha(item.slot) ? string(1, (char) item.slot) : string();
 +        e.name = item.name(DESC_PLAIN);
 +        e.fail = 0;
 +        e.usable = cannot_evoke_item_reason(&item, true, true).empty();

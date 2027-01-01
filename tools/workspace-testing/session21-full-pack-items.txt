@@ -1,0 +1,42 @@
+potion of curing
+potion of heal wounds
+potion of haste
+potion of might
+potion of attraction
+potion of flight
+potion of cancellation
+potion of ambrosia
+potion of invisibility
+potion of degeneration
+potion of experience
+potion of magic
+potion of berserk rage
+potion of mutation
+potion of resistance
+potion of lignification
+potion of enlightenment
+potion of brilliance
+potion of moonshine
+scroll of identify
+scroll of teleportation
+scroll of fear
+scroll of noise
+scroll of summoning
+scroll of enchant weapon
+scroll of enchant armour
+scroll of torment
+scroll of immolation
+scroll of blinking
+scroll of revelation
+scroll of fog
+scroll of acquirement
+scroll of brand weapon
+scroll of vulnerability
+scroll of silence
+scroll of amnesia
+scroll of poison
+scroll of butterflies
+wand of flame
+wand of iceblast
+wand of digging
+phial of floods

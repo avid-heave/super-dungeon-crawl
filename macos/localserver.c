@@ -814,8 +814,53 @@ static int ws_frame(int fd, int opcode, const char *data, size_t len)
     return len ? write_all(fd, data, len) : 0;
 }
 
+/* Length of the UTF-8 character at p, or 0 if the bytes there aren't one
+ * (stray or missing continuation bytes, overlong forms, surrogates). */
+static int utf8_char(const unsigned char *p)
+{
+    if (p[0] < 0x80)
+        return 1;
+    int n = p[0] >= 0xC2 && p[0] <= 0xDF ? 2
+          : (p[0] & 0xF0) == 0xE0 ? 3
+          : p[0] >= 0xF0 && p[0] <= 0xF4 ? 4 : 0;
+    for (int i = 1; i < n; i++)     /* stops at the string's end: 0 fails */
+        if ((p[i] & 0xC0) != 0x80)
+            return 0;
+    if ((p[0] == 0xE0 && p[1] < 0xA0) || (p[0] == 0xED && p[1] > 0x9F)
+        || (p[0] == 0xF0 && p[1] < 0x90) || (p[0] == 0xF4 && p[1] > 0x8F))
+        return 0;
+    return n;
+}
+
+/* A browser drops the whole connection over one byte that isn't UTF-8, and
+ * again on every reload if crawl keeps sending it, which locks the player
+ * out of a running game (1.6.2). So such bytes go out as '?'. Returns NULL
+ * if msg is fine, as it nearly always is, else a repaired copy. */
+static char *repair_utf8(sdc_server *s, const char *msg)
+{
+    const unsigned char *p = (const unsigned char *)msg;
+    int n;
+    while (*p && (n = utf8_char(p)))
+        p += n;
+    if (!*p)
+        return NULL;
+    size_t at = (size_t)((const char *)p - msg), from = at > 60 ? at - 60 : 0;
+    char *fixed = xstrdup(msg);
+    for (unsigned char *q = (unsigned char *)fixed + at; *q; q += n)
+        if (!(n = utf8_char(q)))
+        {
+            *q = '?';
+            n = 1;
+        }
+    plog(s, "game", "repaired text that isn't UTF-8, byte %zu: %.120s", at, fixed + from);
+    return fixed;
+}
+
 static void send_text(sdc_server *s, const char *msg)
 {
+    char *fixed = repair_utf8(s, msg);
+    if (fixed)
+        msg = fixed;
     pthread_mutex_lock(&s->send_lock);
     pthread_mutex_lock(&s->ws_lock);
     int fd = s->ws_fd;
@@ -825,6 +870,7 @@ static void send_text(sdc_server *s, const char *msg)
     if (fd >= 0 && ws_frame(fd, 1, msg, strlen(msg)) < 0)
         shutdown(fd, SHUT_RDWR);
     pthread_mutex_unlock(&s->send_lock);
+    free(fixed);
 }
 
 /* {"msg":type, k1:v1, ...}: values are raw JSON, the list ends with NULL */

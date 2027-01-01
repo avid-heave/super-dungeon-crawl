@@ -1,5 +1,19 @@
 # Changelog
 
+## Mac app 1.6.2 (build 30), 2026-12-31
+
+### Fixed
+- "The WebSocket connection failed" in the middle of a game, after which
+  nothing in the game answered and reloading gave the same error. It happened
+  when a wand or other evocable item was picked up while already carrying 37
+  or more different potions, scrolls and evocable items. Games saved in that
+  state open normally again.
+- The phone layout's menu around your character uses the right inventory
+  letters for evocable items, so choosing a wand there evokes that wand.
+- Text from the game that a browser can't read no longer cuts the connection:
+  the Mac app replaces the unreadable part with "?" and notes it in
+  sdc-page.log.
+
 ## Mac app 1.6.1 (build 29), 2026-12-31
 
 ### Changed
