@@ -343,6 +343,7 @@ function (api, kit, fb, altar_tile, gc, godcard) {
         });
         el.className += " sdc-godmosaic";
         el.setAttribute("aria-label", d.god + ". " + said.join(" "));
+        el.sdcStay = fb.STAY_MS;
         fb.show_banner(el);
         return true;
     }

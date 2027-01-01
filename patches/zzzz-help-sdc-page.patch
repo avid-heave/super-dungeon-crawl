@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..f1bbf75
 --- /dev/null
 +++ b/crawl-ref/docs/sdc_additions.txt
-@@ -0,0 +1,335 @@
+@@ -0,0 +1,336 @@
 +Super Dungeon Crawl additions
 +=============================
 +
@@ -241,9 +241,10 @@ index 0000000..f1bbf75
 +    penance or sends its wrath, the whole map turns to that god's two
 +    colours for a moment and its altar stands over a black band that says
 +    what happened. The colours come back after about two and a half seconds,
-+    or as soon as you act; click the band to put it away. "Look of god
-+    popups" has two calmer looks that leave the map alone, both mosaics:
-+    Round picture (the altar in a circle, beside a panel with the words) and
++    or as soon as you act; the band stays until you press a key or click,
++    in the same way as the card for a dangerous enemy. "Look of god popups"
++    has two calmer looks that leave the map alone, both mosaics: Round
++    picture (the altar in a circle, beside a panel with the words) and
 +    Broken piece (one slab with rough edges). In a small window it is a
 +    plain banner with any of them. New piety ranks also show your piety,
 +    and are part of "Banner for god powers and mutations"; the rest are part

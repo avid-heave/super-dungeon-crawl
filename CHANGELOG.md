@@ -1,5 +1,12 @@
 # Changelog
 
+## Mac app 1.6.1 (build 29), 2026-12-31
+
+### Changed
+- God popups, in all three looks and as the plain banner, stay until you press
+  a key or click, like the cards for dangerous enemies and timed portals. The
+  map still gets its colours back after about two and a half seconds.
+
 ## Mac app 1.6.0 (build 28), 2026-12-31
 
 ### Added

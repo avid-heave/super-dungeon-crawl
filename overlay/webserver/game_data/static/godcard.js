@@ -10,8 +10,8 @@
 //   powers (the game's lines); rank (piety, 0-6, or none); kind; sour (bad
 //   news); mood ("wrath" shakes and flashes, "penance" lets the light go out)
 // The map gets its colours back after about 2.5 seconds, or as soon as you take
-// a turn after the first second; the altar and the words stay as long as any
-// other banner. The map's part is done by the "duo" of api.grade (crt.js).
+// a turn after the first second; the altar and the words stay until you press a
+// key or click (feedback.js, sdcStay). The map's part is done by the "duo" of api.grade (crt.js).
 // Everything is drawn from the altar picture the game has.
 // Debug: window.sdc_godcard_test(god, mood).
 define(["./sdc_api", "./fxkit", "./feedback", "./player", "./altar_tile"],
@@ -389,6 +389,7 @@ function (api, kit, fb, player, altar_tile) {
             try { draw(el, d, col, said, W, k); }
             catch (err) { api.warn("god card", err); fb.hide_banner(el); }
         };
+        el.sdcStay = fb.STAY_MS;
         fb.show_banner(el);
         return true;
     }

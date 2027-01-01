@@ -81,7 +81,7 @@ function ($, api, kit, player, comm, altar_tile) {
 
     var banner_el = null, banner_timer = 0, banner_at = 0;
     var BANNER_MS = 4500, BANNER_MIN_MS = 2000;
-    var STAY_MS = 5000;     // the sdcStay of a timed portal and a dangerous enemy
+    var STAY_MS = 5000;     // the sdcStay of a timed portal, a dangerous enemy, a god
     var waiting = [], wait_timer = 0;
 
     function place(el)
@@ -542,6 +542,7 @@ function ($, api, kit, player, comm, altar_tile) {
                ? '<div style="font:13px/1.3 \'DejaVu Sans Mono\',monospace;color:#f4e4d8">'
                  + d.powers.map(esc).join("<br>") + '</div>' : "");
         c.appendChild(t);
+        c.sdcStay = STAY_MS;
         show_banner(c);
     }
 

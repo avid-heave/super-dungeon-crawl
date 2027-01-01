@@ -31,10 +31,10 @@ if 'looks' in PART:
         pg.evaluate("g=>sdc_godcard_test(g,'rank')",g); w(1500); c=card(); full('god_'+g.split()[-1]); ok(g,c and all(l>=8 and r>=8 for l,r in c['words'])); clean()
 if 'play' in PART:
     pg.evaluate("sdc_godcard_test('Okawaru','gift')"); w(500); d1=duo(); w(1100); k('s',600); w(1100); d2=duo(); ok('two colours at first, gone after a turn (%s, %s)'%(d1,d2),d1==1 and d2==0); ok('the banner is still up',card() is not None)
-    w(3500); ok('gone by itself',card() is None)
+    w(4500); ok('stays until a key (since 1.6.1)',card() is not None); k('s',100); w(1000); ok('and then goes',card() is None)
     pg.evaluate("sdc_godcard_test('Okawaru','gift')"); w(1300); x=pg.evaluate("document.elementFromPoint(700,120).id"); ok('the map above the band still takes clicks (%s)'%x,x in('sdc_screen','dungeon')); pg.mouse.click(700,250); w(300); ok('a click on the band puts it away',card() is None and duo()==0)
 if 'queue' in PART:
-    pg.evaluate("sdc_godcard_test('Trog','wrath');sdc_godcard_test('Okawaru','gift');sdc_portal_test('sewer')"); w(1000); n=pg.evaluate("[...document.querySelectorAll('#sdc_feedback > *')].map(e=>e.className)"); w(2000); m=pg.evaluate("[...document.querySelectorAll('#sdc_feedback > *')].map(e=>e.className)"); w(2200); q=pg.evaluate("[...document.querySelectorAll('#sdc_feedback > *')].map(e=>e.className)"); print(n,m,q); ok('one after another',n==['sdc-godcard']==m and q==['sdc-glyphcard']); ok('colours back',duo()==0); clean(); w(9000)
+    pg.evaluate("sdc_godcard_test('Trog','wrath');sdc_godcard_test('Okawaru','gift');sdc_portal_test('sewer')"); w(5600); n=pg.evaluate("[...document.querySelectorAll('#sdc_feedback > *')].map(e=>e.className)"); k('s',100); w(5900); m=pg.evaluate("[...document.querySelectorAll('#sdc_feedback > *')].map(e=>e.className)"); k('s',100); w(1500); q=pg.evaluate("[...document.querySelectorAll('#sdc_feedback > *')].map(e=>e.className)"); print(n,m,q); ok('one after another',n==['sdc-godcard']==m and q==['sdc-glyphcard']); ok('colours back',duo()==0); clean(); w(9000)
 if 'size' in PART:
     for W_,H_,want in ((1728,1030,1),(1100,620,1),(1000,700,1),(850,600,1),(700,480,0),(390,800,0)):
         pg.set_viewport_size({'width':W_,'height':H_}); w(1000)
