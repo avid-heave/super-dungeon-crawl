@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..f1bbf75
 --- /dev/null
 +++ b/crawl-ref/docs/sdc_additions.txt
-@@ -0,0 +1,330 @@
+@@ -0,0 +1,335 @@
 +Super Dungeon Crawl additions
 +=============================
 +
@@ -119,8 +119,10 @@ index 0000000..f1bbf75
 +    When a unique, an enemy the game rates Nasty for you, or one with
 +    unusual gear first comes into view, a card shows its picture, made of
 +    shifting characters, with its gear and threat. The eyes on top glare
-+    red when the threat is Nasty. In a small window it is a plain banner
-+    ("Banner for dangerous enemies").
++    red when the threat is Nasty. It stays until you press a key or click;
++    keys and clicks in its first five seconds don't close it, except Escape
++    or a click on the card. In a small window it is a plain banner ("Banner
++    for dangerous enemies").
 +
 +Items
 +=====
@@ -239,19 +241,22 @@ index 0000000..f1bbf75
 +    penance or sends its wrath, the whole map turns to that god's two
 +    colours for a moment and its altar stands over a black band that says
 +    what happened. The colours come back after about two and a half seconds,
-+    or as soon as you act; click the band to put it away. In a small window
-+    it is a plain banner. New piety ranks also show your piety, and are part
-+    of "Banner for god powers and mutations"; the rest are part of "Banners
-+    and popups for rare events". A new mutation shows its name and what it
-+    does.
++    or as soon as you act; click the band to put it away. "Look of god
++    popups" has two calmer looks that leave the map alone, both mosaics:
++    Round picture (the altar in a circle, beside a panel with the words) and
++    Broken piece (one slab with rough edges). In a small window it is a
++    plain banner with any of them. New piety ranks also show your piety,
++    and are part of "Banner for god powers and mutations"; the rest are part
++    of "Banners and popups for rare events". A new mutation shows its name
++    and what it does.
 +
 +Timed portals
 +    When a level has a portal that won't stay open (a sewer, an ossuary, a
 +    bazaar, ...), a large card shows its picture, made of shifting
 +    characters, and what the game says about it. Something looks over the
-+    top. It goes after nine seconds, at a click, or a few turns after its
-+    first five seconds. In a small window it is a plain banner. Part of
-+    "Banners and popups for rare events".
++    top. It stays until you press a key or click, in the same way as the
++    card for a dangerous enemy. In a small window it is a plain banner. Part
++    of "Banners and popups for rare events".
 +
 +Rare events
 +    Banners for a timed portal about to close, Zot drawing nearer, Zot

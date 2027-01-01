@@ -9,16 +9,15 @@
 //       an entrance ... level." and "Hurry and ...", as the game said them.
 //       false if there is no card for this portal or no room for one (then
 //       events.js shows its plain banner)
-//   Goes away after CARD_MS, at a click, or once it has been up MOVE_MS and
-//   you have taken a few turns. Follows event_banner ("Banners and popups for
+//   Stays until you press a key or click, after its first five seconds
+//   (feedback.js, sdcStay). Follows event_banner ("Banners and popups for
 //   rare events") and reduced motion (one still picture).
 // Nothing here tells more than the game does: no countdown, no direction.
 // Debug: window.sdc_portal_test("sewer") (the keys of PORTALS).
-define(["./sdc_api", "./fxkit", "./feedback", "./player", "./glyphcard", "require"],
-function (api, kit, fb, player, gc, req) {
+define(["./sdc_api", "./fxkit", "./feedback", "./glyphcard", "require"],
+function (api, kit, fb, gc, req) {
     "use strict";
 
-    var CARD_MS = 9000, MOVE_MS = 5000, MOVE_TURNS = 3;
     var CS = 7, H = 262, HEAD = 58, PIC_X = 22, TEXT_X = 270;     // px
     var B = gc.parts(CS), N = gc.N, mix = gc.mix;
 
@@ -131,8 +130,6 @@ function (api, kit, fb, player, gc, req) {
         gc.run(host, all);
     }
 
-    var up = null;          // the card on screen: { el, at, turn }
-
     function show(name, line, hurry)
     {
         var id = Object.keys(PORTALS).filter(function (k) { return PORTALS[k].is.test(name); })[0];
@@ -153,26 +150,13 @@ function (api, kit, fb, player, gc, req) {
         if (!k) return false;
 
         var el = gc.banner(size, k, function (host) {
-            up = { el: el, at: kit.now(), turn: player.turn };
             try { draw(host, P, said, w); }
             catch (err) { api.warn("portal card", err); fb.hide_banner(el); }
         });
-        el.sdcMs = CARD_MS;
-        el.sdcMin = MOVE_MS;
+        el.sdcStay = fb.STAY_MS;
         fb.show_banner(el);
         return true;
     }
-
-    api.on("hud_update", function (pl) {
-        if (!up) return;
-        if (!document.body.contains(up.el)) { up = null; return; }
-        if (kit.now() - up.at > MOVE_MS && pl && pl.turn >= up.turn + MOVE_TURNS)
-        {
-            fb.hide_banner(up.el);
-            up = null;
-        }
-    });
-    api.on("game_init", function () { up = null; });
 
     window.sdc_portal_test = function (id) {
         var t = { sewer: ["a sewer", "before the portal rusts away!"],

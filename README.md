@@ -645,7 +645,8 @@ stops the build; `SDC_ALLOW_PATCH_FAIL=1` builds without it instead.
   `religion.cc`, `god-wrath.cc`): tells the page about events that were only
   in the message log (`events.js`; `portalcard.js` draws the card for a timed
   portal from the log line alone, `enemycard.js` the one for a dangerous enemy,
-  both with `glyphcard.js`, and `godcard.js` the gods' banners): `sdc_cast_end` (a spell or ability
+  both with `glyphcard.js`, `godcard.js` the gods' banners and
+  `godmosaic.js` their two mosaic looks): `sdc_cast_end` (a spell or ability
   worked, failed and what that did to you, or was refused and why), `sdc_ev`
   (an enemy casts or resists, an ally dies, gear changed by a scroll, banes,
   penance, wrath) and `sdc_enc` (a dangerous enemy came into view). Must sort

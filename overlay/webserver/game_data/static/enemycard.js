@@ -9,7 +9,8 @@
 //       "sdc_enc", how many more came into view, the threat word and its
 //       colour, and the log line; false if there is no room or no picture
 //       (then events.js shows its plain banner)
-// How long it stays, and the setting (danger_banner), are as for the plain one.
+// Stays until you press a key or click, after its first five seconds
+// (feedback.js, sdcStay). Setting: danger_banner.
 define(["./sdc_api", "./fxkit", "./feedback", "./glyphcard", "./map_knowledge",
         "./cell_renderer", "./tileinfo-main", "./tileinfo-player", "./util"],
 function (api, kit, fb, gc, map_knowledge, cr, main, tileinfo_player, util) {
@@ -216,6 +217,7 @@ function (api, kit, fb, gc, map_knowledge, cr, main, tileinfo_player, util) {
             try { draw(host, px, P, name, said, threat, w, h, col); }
             catch (err) { api.warn("enemy card", err); fb.hide_banner(el); }
         });
+        el.sdcStay = fb.STAY_MS;
         fb.show_banner(el);
         return true;
     }

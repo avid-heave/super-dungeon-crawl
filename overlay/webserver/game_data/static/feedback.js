@@ -74,10 +74,14 @@ function ($, api, kit, player, comm, altar_tile) {
     // until the one showing has had time to be read. A banner may bring its
     // own: sdcMs (how long it stays), sdcMin (before the next one may replace
     // it), sdcTop (px from the top), sdcShown (called once it is on screen);
-    // sdcFixed keeps it at the very top whatever else is up.
+    // sdcFixed keeps it at the very top whatever else is up. With sdcStay (ms)
+    // it stays until you press a key or click, once that long has passed, so
+    // that a key already on its way doesn't wipe it; a click on the banner or
+    // Escape puts it away at once, and the ones behind it wait for that.
 
     var banner_el = null, banner_timer = 0, banner_at = 0;
     var BANNER_MS = 4500, BANNER_MIN_MS = 2000;
+    var STAY_MS = 5000;     // the sdcStay of a timed portal and a dangerous enemy
     var waiting = [], wait_timer = 0;
 
     function place(el)
@@ -96,6 +100,7 @@ function ($, api, kit, player, comm, altar_tile) {
         window.clearTimeout(wait_timer);
         wait_timer = 0;
         if (!waiting.length) return;
+        if (staying()) return;      // played_on() calls again
         var left = banner_el && banner_el.parentNode
                    ? banner_at + (banner_el.sdcMin || BANNER_MIN_MS) - now() : 0;
         if (left > 0) wait_timer = window.setTimeout(next_banner, left);
@@ -105,6 +110,28 @@ function ($, api, kit, player, comm, altar_tile) {
             next_banner();
         }
     }
+
+    function staying()
+    {
+        return banner_el && banner_el.parentNode && banner_el.sdcStay && !banner_el.sdcDone;
+    }
+
+    function played_on(at_once)
+    {
+        if (!staying() || (!at_once && now() - banner_at < banner_el.sdcStay)) return;
+        banner_el.sdcDone = true;
+        hide_banner(banner_el);
+        window.setTimeout(next_banner, 450);
+    }
+    // the key or click still does what it always does
+    window.addEventListener("keydown", function (e) {
+        if (e.repeat || /^(Shift|Control|Alt|AltGraph|Meta|CapsLock|Fn|Dead)$/.test(e.key)) return;
+        if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target || {}).tagName)) return;
+        played_on(e.key === "Escape");
+    }, true);
+    window.addEventListener("pointerdown", function (e) {
+        if (!banner_el || !banner_el.contains(e.target)) played_on(false);
+    }, true);
 
     function show_banner(el)
     {
@@ -126,8 +153,9 @@ function ($, api, kit, player, comm, altar_tile) {
         banner_el = el;
         if (el.sdcShown) el.sdcShown();
         kit.anim(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 250 });
-        banner_timer = window.setTimeout(function () { hide_banner(el); },
-                                         el.sdcMs || BANNER_MS);
+        if (!el.sdcStay)
+            banner_timer = window.setTimeout(function () { hide_banner(el); },
+                                             el.sdcMs || BANNER_MS);
         el.addEventListener("click", function () {
             window.clearTimeout(banner_timer);
             if (el.parentNode) el.parentNode.removeChild(el);
@@ -142,9 +170,10 @@ function ($, api, kit, player, comm, altar_tile) {
         a.onfinish = function () { if (el.parentNode) el.parentNode.removeChild(el); };
     }
 
-    function plain_banner(kind, key, line, extra)
+    function plain_banner(kind, key, line, extra, stay)
     {
         var c = document.createElement("div");
+        c.sdcStay = stay;
         c.className = "sdc-ic sdc-ic-layC";
         c.innerHTML = '<div class="sdc-ic-kind">' + kind + '</div><div class="sdc-ic-key">'
             + key + '</div>' + (line ? '<div class="sdc-ic-fx">' + line + '</div>' : "")
@@ -561,7 +590,7 @@ function ($, api, kit, player, comm, altar_tile) {
     // words apart
     return { ready: ready, banner: plain_banner, show_banner: show_banner,
              hide_banner: hide_banner,
-             god_banner: god_banner, god_card: function (f) { god_card = f; },
+             STAY_MS: STAY_MS, god_banner: god_banner, god_card: function (f) { god_card = f; },
              god_names: Object.keys(GOD_COL), word: word,
              over_player: over_player, toast: toast, esc: esc, cap: cap,
              OUTLINE: OUTLINE };

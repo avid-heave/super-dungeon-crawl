@@ -3,7 +3,11 @@ The lettering in glyphcard.css is a cut-down, renamed copy of Anonymous Pro.
 Copyright (c) 2009, Mark Simonson (http://www.ms-studio.com, mark@marksimonson.com),
 with Reserved Font Name Anonymous Pro.
 
-This Font Software is licensed under the SIL Open Font License, Version 1.1.
+The lettering in godmosaic.css is a cut-down, renamed copy of Cardo Bold.
+
+Copyright (c) 2002-2011, David J. Perry (hospes02@scholarsfonts.net)
+
+Both are licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
 http://scripts.sil.org/OFL
 

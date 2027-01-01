@@ -1,7 +1,9 @@
 // A god's gift, wrath, penance, new power or help (session 20): for a moment
 // the whole map drops to the god's two colours, rays turn behind its altar, and
 // a black band says who and what. The owner's pick, "provisional", of the
-// mockups in tools/workspace-testing/session20-god-mockups (s6.js).
+// mockups in tools/workspace-testing/session20-god-mockups (s6.js), and the
+// default of the setting "Look of god popups" (god_style); godmosaic.js has the
+// two others.
 //
 //   feedback.js calls show(d) for every god banner and shows its plain one when
 //   this returns false (no room, or a god without colours here). d: god;
@@ -15,6 +17,15 @@
 define(["./sdc_api", "./fxkit", "./feedback", "./player", "./altar_tile"],
 function (api, kit, fb, player, altar_tile) {
     "use strict";
+
+    // godmosaic.js adds the other looks
+    api.register_option({ key: "god_style",
+                          label: "Look of god popups",
+                          default: "takeover",
+                          choices: [["takeover", "Fullscreen"],
+                                    ["round", "Round picture"],
+                                    ["piece", "Broken piece"]] });
+    var looks = {};
 
     var CELL = 6, SAY = 2;          // px of a big pixel; of the small lettering
     var TOP = 204, BAND = 98, LEAD = 20;
@@ -348,8 +359,9 @@ function (api, kit, fb, player, altar_tile) {
 
     function show(d)
     {
-        var col = COL[d.god];
+        var col = COL[d.god], other = looks[api.get("god_style")];
         if (!col || document.body.classList.contains("sdc-mobile")) return false;
+        if (other) return other(d, lines(d));
         var view = kit.view_rect(), said = [], raw = lines(d);
         // above your own character, the middle of the map
         var room = view.height / 2 - 20;
@@ -396,5 +408,6 @@ function (api, kit, fb, player, altar_tile) {
              : { god: god, powers: [god + " grants you a weapon!"] });
     };
 
-    return { show: show };
+    return { show: show, letters: letters, colours: function (god) { return COL[god]; },
+             look: function (name, f) { looks[name] = f; } };
 });

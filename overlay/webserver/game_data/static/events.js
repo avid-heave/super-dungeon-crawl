@@ -222,12 +222,13 @@ function ($, comm, api, kit, fb, plate, map_knowledge, cr, util, portalcard, ene
         }, 2600);
     }
 
-    function banner(kind, key, text, bad)
+    // stay: until a key is pressed (feedback.js)
+    function banner(kind, key, text, bad, stay)
     {
         fb.banner(bad ? '<span style="color:#ff8a7a">' + esc(kind) + '</span>' : esc(kind),
                   bad ? '<span style="color:#ff9a80">' + esc(key) + '</span>' : esc(key),
                   text ? (bad ? '<span style="color:#f0d0c0">' + esc(text) + '</span>'
-                                        : esc(text)) : "");
+                                        : esc(text)) : "", "", stay);
     }
 
     // mood: "wrath" or "penance", or nothing for good news
@@ -316,6 +317,7 @@ function ($, comm, api, kit, fb, plate, map_knowledge, cr, util, portalcard, ene
                             + (others === 1 ? "enemy" : "enemies") + '</div>' : "");
         t.style.cssText = "white-space:normal;max-width:min(520px,60vw);";
         c.appendChild(t);
+        c.sdcStay = fb.STAY_MS;
         fb.show_banner(c);
     }
 
@@ -323,7 +325,8 @@ function ($, comm, api, kit, fb, plate, map_knowledge, cr, util, portalcard, ene
     // has none or the window is too small for one
     function portal(name, line, hurry)
     {
-        if (!portalcard.show(name, line, hurry)) banner("On this level", cap(name), hurry);
+        if (!portalcard.show(name, line, hurry))
+            banner("On this level", cap(name), hurry, false, fb.STAY_MS);
     }
 
     // Lines the game always words the same way -------------------------------

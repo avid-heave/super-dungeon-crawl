@@ -22,8 +22,8 @@ k('{Enter}{Escape}{Escape}',250); wiz('G',''); wiz('H'); w(3000); clean()
 if 'real' in PART:
     wiz('W','trog'); w(900); s=seen(); print('wrath',s); full('wrath'); msgs(3); ok('wrath',any(r and d.get('mood')=='wrath' and d['powers'] for r,d in s)); wiz('G',''); wiz('H'); clean()
     join('trog'); w(1200); print('joined',seen()); msgs(2); clean()
-    k('&^',500); t('170'); k('{Enter}',700); w(900); s=seen(); print('piety',s); full('piety'); ok('piety rank',any(r and d.get('rank') is not None for r,d in s)); w(9000); clean()
-    k('&-',600); w(1500); s=seen(); print('gift',s); full('gift'); msgs(2); ok('gift',any(r and 'grants you' in ' '.join(d['powers']) for r,d in s)); clean()
+    k('&^',500); t('10'); k('{Enter}',700); msgs(3); w(5200); clean(); k('&^',500); t('170'); k('{Enter}',700); w(900); s=seen(); print('piety',s); full('piety'); ok('piety rank',any(r and d.get('rank') is not None for r,d in s))
+    w(6000); s+=seen(); print('gift',s); ok('gift',any(r and 'grants you' in ' '.join(d['powers']) for r,d in s)); w(4000); clean()
     for g in ('makhleb','okawaru','lugonu','jiyva','cheibriados','zin','kikubaaqudgha','shining','wu','qazlal','sif','fedhas','nemelex','ignis','uskayaw','vehumet','yred','dith','beogh','xom'):
         wiz('G',''); wiz('H'); wiz('W',g); w(700); s=seen(); print(g,[(r,d['god'],d['powers']) for r,d in s]); k('{Escape}',100); clean()
 if 'looks' in PART:

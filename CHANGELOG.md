@@ -1,5 +1,23 @@
 # Changelog
 
+## Mac app 1.6.0 (build 28), 2026-12-31
+
+### Added
+- A setting for how god popups look: "Look of god popups" in the settings
+  panel's Interface tab. Fullscreen is the two-colour takeover, as before and
+  still the default. Round picture shows the altar as a round mosaic beside a
+  panel with the words; Broken piece is one slab of mosaic with rough edges.
+  Both leave the map alone. In wrath stones fall out and the picture shakes;
+  in penance it goes dark. Small windows keep the plain banner.
+
+### Changed
+- The cards for a dangerous enemy and for a timed portal stay until you press
+  a key or click, instead of 4.5 and 9 seconds. Keys and clicks in the first
+  five seconds don't close them, so one already on its way in a fight doesn't
+  wipe the card; Escape or a click on the card closes it at once. The key or
+  click still does what it always does. Other banners wait their turn. The
+  plain banners for the same events in small windows do the same.
+
 ## Mac app 1.5.0 (build 27), 2026-12-31
 
 ### Changed
