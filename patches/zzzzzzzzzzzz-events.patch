@@ -173,7 +173,7 @@ index 2945d95..900564d 100644
  
      return true;
 diff --git a/crawl-ref/source/message.cc b/crawl-ref/source/message.cc
-index fbd2ff1..23b655d 100644
+index fbd2ff1..5f9e87d 100644
 --- a/crawl-ref/source/message.cc
 +++ b/crawl-ref/source/message.cc
 @@ -24,6 +24,7 @@
@@ -193,6 +193,40 @@ index fbd2ff1..23b655d 100644
          return true;
      }
  
+@@ -2262,6 +2265,7 @@ static void _replay_messages_core(formatted_scroller &hist)
+ 
+     const store_t msgs = buffer.get_store();
+     formatted_string lines;
++    vector<int> sdc_turns; // SDC: the turn of each line, for the grouped log
+     for (int i = 0; i < msgs.size(); ++i)
+         if (channel_message_history(msgs[i].channel))
+         {
+@@ -2283,9 +2287,25 @@ static void _replay_messages_core(formatted_scroller &hist)
+                     lines.add_glyph('\n');
+                 lines.add_glyph(_prefix_glyph(p));
+                 lines += parts[j];
++                sdc_turns.push_back(msgs[i].turn);
+             }
+         }
+ 
++#ifdef USE_TILE_WEB
++    if (crawl_state.game_started)
++    {
++        tiles.json_open_object();
++        tiles.json_write_string("msg", "sdc_history");
++        tiles.json_open_array("turns");
++        for (int t : sdc_turns)
++            tiles.json_write_int(t);
++        tiles.json_close_array();
++        tiles.json_close_object();
++        tiles.finish_message();
++    }
++#else
++    UNUSED(sdc_turns);
++#endif
+     hist.add_formatted_string(lines);
+     hist.show();
+ }
 diff --git a/crawl-ref/source/mon-cast.cc b/crawl-ref/source/mon-cast.cc
 index 3e4d09c..a3d5f40 100644
 --- a/crawl-ref/source/mon-cast.cc

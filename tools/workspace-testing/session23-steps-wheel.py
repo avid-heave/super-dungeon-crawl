@@ -1,0 +1,6 @@
+fight(3); shot('w0')
+a=js("window.sdc_clog.turns().filter(B=>B.fight).length"); print('fights',a)
+b_=js("(()=>{const r=document.getElementById('message_pane').getBoundingClientRect();return [r.left+300,r.top+60]})()"); pg.mouse.move(*b_)
+pg.mouse.wheel(0,-160); w(400); shot('w1'); print(js("[document.querySelector('#sdc_clog').className,document.querySelector('#sdc_clog').scrollTop,document.querySelectorAll('.cl-back .cl-turn').length]"))
+pg.mouse.wheel(0,-200); w(300); shot('w2'); pg.mouse.wheel(0,900); w(400); shot('w3'); print(js("document.querySelector('#sdc_clog').className"))
+pg.mouse.wheel(0,-160); w(300); fight(1); w(300); print(js("document.querySelector('#sdc_clog').className"))

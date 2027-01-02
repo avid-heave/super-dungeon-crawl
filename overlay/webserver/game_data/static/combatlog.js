@@ -32,9 +32,9 @@
 // and turns without a fight once no fight is left on screen.
 define(["jquery", "comm", "./sdc_api", "./player", "./util", "./enums",
         "./map_knowledge", "./dungeon_renderer", "./cell_renderer", "./combat",
-        "./enemycard", "./spellplate", "./spellfx", "./skillpage", "./fxkit"],
+        "./enemycard", "./spellplate", "./spellfx", "./skillpage"],
 function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr,
-          combat, enemycard, plate, spellfx, skillpage, kit) {
+          combat, enemycard, plate, spellfx, skillpage) {
     "use strict";
 
     api.register_option({ key: "combat_log", label: "Combat log",
@@ -42,10 +42,9 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
                           choices: [["turns", "Grouped by turn"],
                                     ["game", "The game's own"]] });
 
-    var ROWS = 13;             // at most, while there is a fight to show
-    var LEAST = 8;             // in a window too short for that
+    var WIDE = 1100;           // from here on a crowded turn can use two columns
     var NARROW = 700;          // narrower windows keep the game's log
-    var KEEP = 250;            // lines remembered
+    var KEEP = 1500;           // lines remembered (the game itself keeps 1000)
     // message channels (crawl's mpr.h)
     var CH = { PLAIN: 0, PROMPT: 2, DURATION: 4, DANGER: 5, WARN: 6,
                MONSTER_SPELL: 13, MONSTER_ENCHANT: 14, FRIEND_SPELL: 15,
@@ -201,6 +200,8 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
 
     function tap(m)
     {
+        // anything new from the game brings a scrolled log back to the end
+        if (back && m.msg === "msgs" && m.messages && m.messages.length) back = false;
         switch (m.msg)
         {
         case "msgs":
@@ -243,6 +244,13 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
             if (!m.schools) return;
             rec(m.turn).mine.push($.extend({ act: act }, m));
             break;
+        case "sdc_history":
+            turns_of_history = m.turns;
+            return;
+        case "ui-push":
+            if (turns_of_history && m.type === "formatted-scroller") show_history(m.text);
+            turns_of_history = null;
+            return;
         case "sdc_xl":
             rec().xl.push(m);
             break;
@@ -264,7 +272,7 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
         };
     }
     comm.sdc_taps.push(tap);
-    comm.register_handlers({ sdc_hurt: function () {} });
+    comm.register_handlers({ sdc_hurt: function () {}, sdc_history: function () {} });
 
     // One turn's sentences -----------------------------------------------------
 
@@ -1149,13 +1157,13 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
     // `room` lines at most, in the spec's order: results beside the line, the
     // misses together, the smallest hits together; a heavy hit or a spell that
     // hit you only when nothing else is left
-    function squeeze(B, room, all)
+    function squeeze(B, level, room)
     {
         var g = group(B.rows);
         var views = g.map(function (r) { return view(r, B, false); });
-        if (size(views) <= room) return views;
+        if (level === 0) return views;
         views = g.map(function (r) { return view(r, B, true); });
-        if (size(views) <= room) return views;
+        if (level === 1 || size(views) <= room) return views;
         function on(v) { return v.r.who === "on" && !v.r.merged && !v.keep; }
         views = merge(views, views.filter(function (v) { return on(v) && !v.n; }),
                       { verb: "miss" }, "cl-dimhit");
@@ -1172,7 +1180,7 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
             }
         }
         small(function (v) { return !v.heavy && !v.r.sp && !v.keep; });
-        if (!all) return views;
+        if (level < 3) return views;
         if (size(views) > room)
         {
             var mine = views.filter(function (v) { return v.r.who === "me" && !v.n && !v.r.killed; });
@@ -1264,6 +1272,8 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
         var pane = document.getElementById("message_pane");
         var box = document.getElementById("messages_container");
         if (!pane || !box) return;
+        if (back && enabled()) return;
+        back = false;
         if (!root || !pane.contains(root))
         {
             root = document.createElement("div");
@@ -1282,12 +1292,34 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
             && turns.slice(f + 1).every(function (B) { return B.turn <= turns[f].turn + 1; }))
             open = turns[f];
 
-        var base = parseFloat(box.style.maxHeight) || box.offsetHeight;
+        root.style.height = "";
+        // The log's room is the game's own message area and nothing else: as
+        // many lines as the game gives it, and the line under them that is
+        // kept free for "--more--" whenever that doesn't show.
+        if (off)
+        {
+            box.classList.remove("sdc-clog-room");
+            box.style.height = "";
+        }
+        else
+        {
+            var line = parseFloat(window.getComputedStyle(document.getElementById("messages")).lineHeight) || 22;
+            var more = document.getElementById("more");
+            var base = parseFloat(box.style.maxHeight) || box.offsetHeight;
+            if (!more || more.style.display === "none")
+                base += Math.max(0, Math.min(line, window.innerHeight
+                                 - box.getBoundingClientRect().top - base - 1));
+            var tall = Math.floor(base) + "px";
+            if (box.style.height !== tall) box.style.height = tall;
+            box.classList.add("sdc-clog-room");
+            base = Math.floor(base);
+            if (prompt) base -= prompt_height(prompt);
+        }
         var done = false;
         shown = null;
         if (open)
         {
-            done = draw_fight(turns, f, hidden);
+            done = draw_fight(turns, f, hidden, base);
             if (!shown) open = null;
         }
         else if (f >= 0)
@@ -1300,20 +1332,28 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
         {
             root.innerHTML = "";
             root.className = "";
-            box.style.height = "";
-            make_room(null);
             // its lines were folded away: back to the newest
-            if (folded) box.scrollTop = box.scrollHeight;
+            if (folded || !off) box.scrollTop = box.scrollHeight;
             folded = false;
             return;
         }
         if (prompt) prompt.classList.add("sdc-clog-keep");
-        box.style.height = base + "px";
-        root.className = open ? "cl-fight" : "cl-calm";
-        root.style.bottom = (pane.clientHeight - box.offsetTop - box.offsetHeight
+        root.className = "sdc-clg " + (open ? "cl-fight" : "cl-calm");
+        // (clear of that box: the lines move up, not behind it)
+        var up = root.querySelector(".cl-two") ? shown && shown.covered || 0 : 0;
+        root.style.bottom = (up + pane.clientHeight - box.offsetTop - box.offsetHeight
                              + (prompt ? prompt.offsetHeight : 0)) + "px";
-        make_room(open && shown);
         finish();
+        if (root.style.height) root.scrollTop = root.scrollHeight;
+    }
+
+    function prompt_height(el)
+    {
+        var was = el.classList.contains("sdc-clog-keep");
+        el.classList.add("sdc-clog-keep");
+        var h = el.offsetHeight;
+        if (!was) el.classList.remove("sdc-clog-keep");
+        return h;
     }
 
     // the game's lines folded away and ours laid out, which measuring needs
@@ -1349,18 +1389,21 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
         return out;
     }
 
-    function draw_fight(turns, f, hidden)
+    function head_html(B)
+    {
+        return '<div class="cl-r cl-top"><span class="cl-teal">Turn ' + B.turn + "</span>"
+            + number(B.taken, B.taken ? "cl-took" : "cl-low", heavy(B.taken, B.max)) + "<span>taken</span>"
+            + number(B.dealt, B.dealt ? "cl-gave" : "cl-low") + "<span>dealt</span></div>";
+    }
+
+    function draw_fight(turns, f, hidden, limit)
     {
         var B = turns[f];
-        root.className = "cl-fight";
+        root.className = "sdc-clg cl-fight";
         fold();
         // one line to measure by
         root.innerHTML = "<div><div class='cl-line'>x</div></div>";
-        // never up to your own tile: room for the enemies below you
-        var line = height(), me = player.pos && kit.anchor_of(player.pos);
-        var floor = document.getElementById("messages_container").getBoundingClientRect().bottom;
-        var most = me ? Math.floor((floor - 14 - me.y - me.ch * 2) / line) : ROWS;
-        var limit = line * Math.max(LEAST, Math.min(ROWS, most)) + 1;
+        var line = height();
         var after = [];
         turns.slice(f + 1).forEach(function (T) { after = after.concat(news(T, hidden)); });
         // up to two older lines: earlier fights, or what the game said
@@ -1379,31 +1422,38 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
             for (var j = ls.length - 1; j >= 0 && old.length < 2; j--)
                 old.unshift(line_html(ls[j], "cl-old"));
         }
-        var head = '<div class="cl-r cl-top"><span class="cl-teal">Turn ' + B.turn + "</span>"
-            + number(B.taken, B.taken ? "cl-took" : "cl-low", heavy(B.taken, B.max)) + "<span>taken</span>"
-            + number(B.dealt, B.dealt ? "cl-gave" : "cl-low") + "<span>dealt</span></div>";
+        var head = head_html(B);
         // in this order: everything; earlier fights without what was said
-        // before; the spec's ways to shorten a turn; fewer earlier fights;
-        // and only then merging what should stay apart
-        var tries = [[old, 99]], q, a, seen = {};
-        for (a = Math.min(2, fights.length); a >= 0; a--)
-            for (q = a === fights.length ? 24 : 12; q >= 2; q--) tries.push([fights.slice(fights.length - a), q]);
-        for (q = 12; q >= 2; q--) tries.push([[], q, true]);
-        var views, html, ok = false;
+        // before; results beside their line; fewer earlier fights; two columns;
+        // the spec's ways to shorten a turn; and only then merging what should
+        // stay apart
+        var tries = [[old, 0], [fights, 0], [fights, 1], [fights.slice(-1), 1], [[], 1]], q;
+        var wide = root.offsetWidth >= WIDE;
+        if (wide) tries.push([fights, 1, 0, true], [fights.slice(-1), 1, 0, true], [[], 1, 0, true]);
+        for (q = 12; q >= 1; q--) tries.push([[], 2, q]);
+        if (wide) tries.push([[], 2, 1, true]);
+        for (q = 12; q >= 1; q--) tries.push([[], 3, q]);
+        if (wide) tries.push([[], 3, 1, true]);
+        // the "0 spectators" box can lie over the end of the right column
+        var chat = document.getElementById("chat"), low_ = chat && chat.getBoundingClientRect();
+        var floor = document.getElementById("messages_container").getBoundingClientRect().bottom;
+        var covered = low_ && low_.width && low_.top < floor ? floor - low_.top : 0;
+        var views, html, ok = false, seen = {};
         for (i = 0; i < tries.length && !ok; i++)
         {
             views = squeeze(B, tries[i][1], tries[i][2]);
-            html = tries[i][0].join("") + head + rows_html(views) + after.join("");
+            html = rows_html(views) + after.join("");
+            if (tries[i][3]) html = '<div class="cl-two">' + html + "</div>";
+            html = tries[i][0].join("") + head + html;
             if (seen[html]) continue;
             seen[html] = true;
             root.innerHTML = '<div class="cl-body">' + html + "</div>";
-            ok = height() <= limit;
+            ok = height() + (tries[i][3] ? covered : 0) <= limit + 1;
         }
-        // nothing left to put together: grow rather than hide anything
-        // (or a question asked since: the fight folds up to make room for it)
-        if (!ok && after.length) return draw_calm(turns, hidden,
-            parseFloat(document.getElementById("messages_container").style.maxHeight) || limit);
-        shown = { B: B, views: views, fits: ok, most: limit + 16, lines: height() / line };
+        // No room even so, mostly because of what the game said since: the top
+        // scrolls out of sight, as in any log, and the wheel brings it back.
+        if (!ok) root.style.height = limit + "px";
+        shown = { B: B, views: views, fits: ok, covered: covered, lines: height() / line };
         return true;
     }
 
@@ -1413,7 +1463,7 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
     function draw_calm(turns, hidden, base)
     {
         var parts = [], fights = 0, k = 0;
-        root.className = "cl-calm";
+        root.className = "sdc-clg cl-calm";
         fold();
         root.innerHTML = "<div><div class='cl-line'>x</div></div>";
         var room = Math.max(3, Math.floor(base / height() + 0.1));
@@ -1442,39 +1492,19 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
         return root.querySelector("[data-old]") !== null;
     }
 
-    // The quick-use bar stands where an open log can reach: to the right of it,
-    // or above it where there is no room. Only from the start of a fight to
-    // its end, whatever the log's height, so it doesn't jump about.
-    var bar_dx = 0, bar_up = 0;
-    function make_room(open)
-    {
-        var c = document.getElementById("action-panel");
-        var q = c && c.getBoundingClientRect(), dx = 0, up = 0;
-        if (open && q && q.width)
-        {
-            var group = parseFloat(document.body.style.getPropertyValue("--sdc-qb-ab-shift")) || 0;
-            var need = root.offsetWidth + 14 - (q.left - bar_dx - 2 * group);
-            if (need > 0 && q.right - bar_dx + need <= window.innerWidth - 10) dx = Math.ceil(need);
-            else if (need > 0)
-                up = Math.max(0, Math.ceil(open.most - document.getElementById("messages_container").offsetHeight));
-        }
-        if (dx === bar_dx && up === bar_up) return;
-        bar_dx = dx;
-        bar_up = up;
-        var st = document.body.style;
-        st.setProperty("--sdc-qb-log-shift", dx + "px");
-        st.setProperty("--sdc-qb-log-up", up + "px");
-        window.dispatchEvent(new Event("resize"));     // its captions follow
-    }
-
     // spell icons and hovering, once the layout is settled
-    function finish()
+    function icons(el)
     {
-        $(root).find(".cl-ic").each(function () {
+        $(el).find(".cl-ic").each(function () {
             var t = this.getAttribute("data-tile"), s = this.getAttribute("data-skill"), el = this;
             if (t) el.appendChild(plate.icon({ tile: +t }, 32));
             else skillpage.icon(s, function (c) { if (c) el.appendChild(c); });
         });
+    }
+
+    function finish()
+    {
+        icons(root);
         api.emit("log_clear");
         if (!shown) return;
         $(root).find(".cl-row").each(function () {
@@ -1488,6 +1518,131 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
             if (this.sdcMons.length) api.emit("log_row", this);
         });
     }
+    // Scrolling back ---------------------------------------------------------------
+    //
+    // The wheel over the message area goes back through everything remembered,
+    // in place, each fight in full as in Ctrl+P. Scrolling down to the end, or
+    // anything new from the game, returns to the log as it was.
+    var back = false;
+
+    function on_wheel(ev)
+    {
+        if (!enabled() || !ev.deltaY) return;
+        var step = ev.deltaMode === 1 ? ev.deltaY * 24 : ev.deltaY;
+        if (!back)
+        {
+            if (step > 0 || !lines.length || prompt_el()) return;
+            if (timer) { window.clearTimeout(timer); draw(); }
+            if (!root) return;
+            var box = document.getElementById("messages_container");
+            var html = "", last_turn = null;
+            lines.forEach(function (l) {
+                if (l.turn === last_turn) return;
+                last_turn = l.turn;
+                var B = analyse(l.turn);
+                html += B.fight ? '<div class="cl-turn">' + full_html(B) + "</div>"
+                                : lines_of(B).map(function (q) { return line_html(q); }).join("");
+            });
+            back = true;
+            shown = null;
+            fold();
+            root.className = "sdc-clg cl-back";
+            root.style.bottom = "0";
+            root.style.height = box.offsetHeight + "px";
+            root.innerHTML = '<div class="cl-body">' + html + "</div>";
+            icons(root);
+            root.scrollTop = root.scrollHeight;
+        }
+        root.scrollTop += step;
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (step > 0 && root.scrollTop + root.clientHeight >= root.scrollHeight - 2)
+        {
+            back = false;
+            draw();
+        }
+    }
+
+    // The whole history (Ctrl+P) ------------------------------------------------
+    //
+    // The game's screen, with every fight drawn as on the map's log but with
+    // nothing put together: one line for each attack, however many there are
+    // (pointing at it shows the game's own words). Turns without a fight, and
+    // those from before this page was opened, keep the game's text. The game
+    // sends the turn of each of its lines ("sdc_history") just before the text.
+    var turns_of_history = null;
+
+    function full_html(B)
+    {
+        var said = function (r) {
+            return r.src.length && B.S[r.src[0]].ch === CH.PROMPT; };
+        var rows = B.rows.filter(function (r) { return !(r.who === "say" && said(r)); });
+        return B.lead.map(function (r) {
+                return '<div class="cl-line">' + piece(r.l, r.a, r.b) + "</div>"; }).join("")
+            + head_html(B)
+            + rows.map(function (r, i) {
+                var words = r.src.map(function (k) { return B.S[k].t; }).join(" ");
+                return '<div title="' + esc(words) + '">' + row_html(view(r, B, false), i) + "</div>";
+            }).join("");
+    }
+
+    // the popup's text, one piece of html per line, colours carried over
+    function text_lines(text)
+    {
+        var l = { html: text }, all = line_dom(l).textContent.split("\n"), at = 0;
+        return all.map(function (t) {
+            var h = t ? piece(l, at, at + t.length) : "";
+            at += t.length + 1;
+            return h;
+        });
+    }
+
+    function history_html(text, turns)
+    {
+        var ls = text_lines(text), out = [], now = null, any = false;
+        if (ls.length !== turns.length) return null;      // (not what we think it is)
+        ls.forEach(function (h, i) {
+            var t = turns[i], B = recs[t] || cache[t] ? analyse(t) : null;
+            // the oldest remembered turn may have lost its first lines
+            if (!B || !B.fight || B.S.some(function (s) { return s.l.before; }))
+            {
+                out.push('<div class="cl-line">' + (h || "&nbsp;") + "</div>");
+                return;
+            }
+            any = true;
+            if (t !== now) out.push('<div class="cl-turn">' + full_html(B) + "</div>");
+            now = t;
+        });
+        return any ? out.join("") : null;
+    }
+
+    function show_history(text)
+    {
+        var turns = turns_of_history, b = document.body.classList;
+        if (api.get("combat_log") === "game" || b.contains("sdc-mobile")) return;
+        // the popup is made right after this, and told to start at its end
+        window.setTimeout(function () {
+            try
+            {
+                var pop = $("#ui-stack .ui-popup").last().find(".formatted-scroller")[0];
+                var body = pop && $(pop).find(".body"), bar = body && body.data("scroller");
+                var html = bar && history_html(text, turns);
+                if (!html) return;
+                var el = bar.getContentElement(), sc = bar.getScrollElement();
+                $(pop).addClass("sdc-clog-hist");
+                el.innerHTML = '<div class="sdc-clg">' + html + "</div>";
+                icons(el);
+                var end = function () {
+                    if (bar.recalculateImmediate) bar.recalculateImmediate();
+                    sc.scrollTop = sc.scrollHeight;
+                };
+                end();
+                window.setTimeout(end, 60);
+            }
+            catch (e) { api.warn("combat log history", e); }
+        }, 0);
+    }
+
     // drawn once per burst of messages
     function later()
     {
@@ -1509,6 +1664,7 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
         if (watcher) watcher.disconnect();
         var pane = document.getElementById("message_pane");
         if (!pane || !window.MutationObserver) return;
+        pane.addEventListener("wheel", on_wheel, { passive: false });
         // prompts come and go inside the game's own lines, "--more--" below
         watcher = new MutationObserver(function (l) {
             if (l.some(function (m) { return !root || !root.contains(m.target); }))
@@ -1525,6 +1681,7 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
         cache = {};
         pics = {};
         root = null;
+        back = false;
         begun = waiting = false;
         in_game = true;
         watch();

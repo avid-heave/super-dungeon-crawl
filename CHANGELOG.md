@@ -1,5 +1,22 @@
 # Changelog
 
+## Mac app 1.7.1 (build 32), 2027-01-02
+
+### Added
+- Turn the mouse wheel over the message area to go back through earlier
+  turns, every attack on its own line. Scrolling down to the end, or the next
+  message from the game, returns to the newest turn.
+- The full message history (Ctrl+P) shows fights the way the log does, with
+  nothing put together: one line for each attack, however many there are.
+  Point at a line for the game's own words. Turns without a fight, and fights
+  from before the game was last opened, keep the game's text.
+
+### Changed
+- The combat log stays inside the message area at the bottom, with its width,
+  font and background. It no longer covers part of the map. A crowded turn
+  uses the free right half of the area before any lines are put together.
+- The quick-use bar stays where it is during a fight.
+
 ## Mac app 1.7.0 (build 31), 2027-01-02
 
 ### Added

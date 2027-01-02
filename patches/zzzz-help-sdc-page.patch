@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..f1bbf75
 --- /dev/null
 +++ b/crawl-ref/docs/sdc_additions.txt
-@@ -0,0 +1,351 @@
+@@ -0,0 +1,354 @@
 +Super Dungeon Crawl additions
 +=============================
 +
@@ -98,9 +98,12 @@ index 0000000..f1bbf75
 +    A number in a red block is at least a quarter of your maximum health.
 +    Each hit and the turn's total are judged on their own, so several small
 +    hits can turn the total red while none of them is.
-+    In a crowd the misses, then the smallest hits, share a line ("3 others
-+    miss"). Anything that isn't part of a fight stays in the game's own
-+    words, and Ctrl+P still lists every message. Setting: "Combat log"
++    When a turn has no room, it uses the right half of the message area
++    first. Then the misses, then the smallest hits, share a line ("3 others
++    miss"). The mouse wheel over the message area goes back through
++    earlier turns; Ctrl+P shows the whole history. Both have one line for
++    each attack; point at a line for the game's own words. Anything that
++    isn't part of a fight stays in the game's words. Setting: "Combat log"
 +    (Grouped by turn, The game's own).
 +
 +Coloured log

@@ -652,7 +652,8 @@ stops the build; `SDC_ALLOW_PATCH_FAIL=1` builds without it instead.
   penance, wrath) and `sdc_enc` (a dangerous enemy came into view). For the combat log
   grouped by turn (`combatlog.js`) an enemy's or ally's cast also carries the
   spell's icon, schools, aim and the caster's id, `sdc_hurt` (hook in
-  `ouch.cc`) reports each loss of health with its cause, the combat records
+  `ouch.cc`) reports each loss of health with its cause, `sdc_history`
+  gives the turn of every line in the full history, the combat records
   carry the turn they belong to (`attack.cc`, `spl-damage.cc`), and a missile
   that hits is no longer recorded as a miss (`ranged-attack.cc`). Must sort
   after every patch above that touches these files.

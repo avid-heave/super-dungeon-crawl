@@ -6,9 +6,8 @@ body.sdc-hud[data-sdc-quickbar="bottom"] #action-panel {
     top: auto;
     /* shifted right by half the god ability group (quickbar.js) so the
        whole bar stays centred; 0 without one */
-    left: calc(var(--sdc-dungeon-right) / 2 + var(--sdc-qb-ab-shift, 0px)
-               + var(--sdc-qb-log-shift, 0px));    /* beside the open combat log */
-    bottom: calc(100vh - var(--sdc-dungeon-bottom) + var(--sdc-qb-log-up, 0px) + 12px);
+    left: calc(var(--sdc-dungeon-right) / 2 + var(--sdc-qb-ab-shift, 0px));
+    bottom: calc(100vh - var(--sdc-dungeon-bottom) + 12px);
     transform: translateX(-50%);
     z-index: 6;
     border: 2px solid color-mix(in srgb, var(--sdc-accent) 55%, transparent);
@@ -22,23 +21,23 @@ body.sdc-hud[data-sdc-quickbar="bottom"] #action-panel {
 }
 /* leave room for the caption row under a horizontal bar */
 body.sdc-hud[data-sdc-quickbar="bottom"][data-sdc-qbcap="h"] #action-panel {
-    bottom: calc(100vh - var(--sdc-dungeon-bottom) + var(--sdc-qb-log-up, 0px) + 26px);
+    bottom: calc(100vh - var(--sdc-dungeon-bottom) + 26px);
 }
 body.sdc-hud.sdc-qb-raised[data-sdc-quickbar="bottom"][data-sdc-qbcap="h"] #action-panel {
-    bottom: calc(100vh - var(--sdc-dungeon-bottom) + var(--sdc-qb-log-up, 0px) + 90px);
+    bottom: calc(100vh - var(--sdc-dungeon-bottom) + 90px);
 }
 body.sdc-hud.sdc-qb-raised[data-sdc-quickbar="bottom"] #action-panel,
 body.sdc-hud.sdc-qb-raised[data-sdc-quickbar="bottom"] #action-panel-placeholder {
     /* sit above the HUD toggle bar when that is also at the bottom */
-    bottom: calc(100vh - var(--sdc-dungeon-bottom) + var(--sdc-qb-log-up, 0px) + 76px);
+    bottom: calc(100vh - var(--sdc-dungeon-bottom) + 76px);
 }
 
 /* minimised panel: the stock "+" tab, at the same spot */
 body.sdc-hud[data-sdc-quickbar="bottom"] #action-panel-placeholder {
     position: fixed;
     top: auto;
-    left: calc(var(--sdc-dungeon-right) / 2 + var(--sdc-qb-log-shift, 0px));
-    bottom: calc(100vh - var(--sdc-dungeon-bottom) + var(--sdc-qb-log-up, 0px) + 12px);
+    left: calc(var(--sdc-dungeon-right) / 2);
+    bottom: calc(100vh - var(--sdc-dungeon-bottom) + 12px);
     transform: translateX(-50%);
     z-index: 6;
     border-color: color-mix(in srgb, var(--sdc-accent) 55%, transparent);

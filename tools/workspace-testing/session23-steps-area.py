@@ -1,0 +1,7 @@
+k('{Escape}{Escape}'); wiz('G',''); wiz('H')
+for m in ('orc wizard spells:slow.200.wizard','deep elf elementalist','gnoll'): mon(m)
+for i in range(3): fight(1); shot('n%d'%(i+1))
+for m in ('gnoll','ogre','deep elf archer','adder','deep troll att:friendly','two-headed ogre'): mon(m)
+for i in range(6): fight(1); shot('n%d'%(i+4)); print(i+4, js("window.sdc_clog.shown()&&window.sdc_clog.shown().lines"))
+k('&m',400); t('orc war'); shot('n10'); k('{Escape}',300)
+k('{Control+p}',900); shot('h1'); k('{PageUp}{PageUp}',300); shot('h2'); k('{Escape}',300); k('s',400); ok()
