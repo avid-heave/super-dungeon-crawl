@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Combat messages: six ways to group them</title>
+<meta name="claude:search" content="Playable mockups of a roguelike game's combat message log. The same fight plays in today's log and in six regrouped versions: by turn, turn headline, one row per enemy, three groups, repeats merged, and big news first. Pick an option and a fight, then step through the turns.">
+<meta name="viewport" content="width=device-width">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cardo:wght@400;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#12100e;--ink:#efe6d6;--dim:#a99c88;--line:#3a332a;--hot:#d3f07a;--good:#8fd18f;--bad:#ffa15a;--vbad:#ff6a6a;--grey:#8f8f8f;--num:#fff2c0;--teal:#6fc3b8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Cardo,Georgia,serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+#stage{position:relative;height:clamp(400px,58vh,560px);background:#000 url(map.png) 310px 30%/1376px auto no-repeat;image-rendering:pixelated;overflow:hidden}
+#log{position:absolute;left:12px;bottom:12px;width:min(700px,calc(100% - 24px));height:292px;padding:10px 14px;background:rgba(6,6,8,.88);border:1px solid #2c2a26;color:#d6d6d6;font:14px/1.5 "DejaVu Sans Mono",Menlo,Consolas,monospace;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}
+#log>*{flex:none}
+.good{color:var(--good)}.bad{color:var(--bad)}.vbad{color:var(--vbad);font-weight:700}.grey{color:var(--grey)}.news{color:#e6c8ff}
+#log i{font-style:normal;font-weight:700;color:var(--num)}.vbad i{color:#ffd0d0!important}
+.old{opacity:.5}.div{display:flex;gap:10px;align-items:center;color:var(--grey);margin-top:5px}.div::after{content:"";flex:1;border-top:1px solid #3b3b3b}
+.head{font-weight:700;margin-top:6px}.sub{color:var(--grey)}.gap{margin-top:8px}.big{font-size:17px;line-height:1.45}
+.t{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1.3fr) minmax(0,1.15fr) minmax(0,1.1fr);column-gap:12px;margin-top:6px}.t b{color:var(--teal);font-weight:400}.t .vbad i{color:var(--vbad)!important}.t .dead{text-decoration:line-through;color:var(--grey)}
+.g{display:grid;grid-template-columns:7.5em minmax(0,1fr);column-gap:12px;margin-top:5px}.g>b{color:var(--teal);font-weight:400}
+@media(max-width:1000px){#stage{background-position:center top}}@media(max-width:600px){#log{font-size:13px;padding:8px 10px;height:330px}.t,.g{column-gap:8px}.g{grid-template-columns:5.6em minmax(0,1fr)}.big{font-size:15px}}
+</style>
+<div id="stage"><div id="log" aria-live="off"></div></div>
+<style>
+main{max-width:1240px;margin:auto;padding:14px 16px 40px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+button{font:inherit;font-size:16px;min-height:44px;padding:6px 14px;color:var(--ink);background:#1d1915;border:1px solid var(--line);border-radius:3px;cursor:pointer}
+button:hover{border-color:#75674f}button:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+button[aria-pressed=true]{background:#ece2cf;color:#1a1511;border-color:#ece2cf}button b{opacity:.6;margin-right:8px}button:disabled{opacity:.4;cursor:default}
+h1{font-size:34px;line-height:1.05;margin:18px 0 8px}p{margin:0 0 8px;max-width:68ch}.d{color:var(--dim);font-size:15px}
+</style>
+<main>
+<div class="row" id="opts" role="group" aria-label="Option"></div>
+<div class="row"><button id="c-crowd" data-c="crowd">Crowd</button><button id="c-one" data-c="one">One enemy</button><button id="next">Next turn</button><button id="again">Play again</button></div>
+<h1 id="name"></h1><p id="what"></p><p id="cost"></p>
+<p class="d">Keys 0 to 6 or the left and right arrows change the option. The fights are made up for this page. Your attacks and your enemies’ hits use the game’s style of message and today’s log colours.</p>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),still=matchMedia('(prefers-reduced-motion:reduce)').matches,Y='you',T='deep troll',K='deep elf knight',A='deep elf archer',S='deep elf sorcerer',O='ogre';
+// a attacker, t target, n damage (0 = miss), w wound word, k killed, by = what hit, say = a line of its own
+const e=(a,t,n,o)=>({a,t,n,...o}),say=(a,s,o)=>({a,say:s,...o});
+const fights={crowd:[
+ [e(Y,O,14,{w:'lightly wounded'}),e(O,Y,9),e(K,Y,6),e(K,Y,4),e(A,Y,0,{by:'arrow'}),e(T,K,11)],
+ [e(Y,O,22,{w:'heavily wounded'}),e(O,Y,0),e(K,Y,7),e(K,Y,0),e(A,Y,5,{by:'arrow'}),e(S,Y,18,{by:'bolt of fire'}),e(T,K,9)],
+ [e(Y,O,19,{k:1}),e(K,Y,8),e(K,Y,6),e(A,Y,7,{by:'arrow'}),e(A,Y,0,{by:'arrow'}),say(S,'You are slowed.'),e(T,K,0)],
+ [e(Y,K,16,{w:'almost dead'}),e(K,Y,5),e(K,Y,0),e(A,Y,0,{by:'arrow'}),e(A,Y,0,{by:'arrow'}),e(S,Y,31,{by:'bolt of fire'}),e(T,K,12,{k:1})]],
+one:[[e(Y,O,0),e(O,Y,9)],[e(Y,O,14,{w:'moderately wounded'}),e(O,Y,0)],[e(Y,O,22,{w:'almost dead'}),e(O,Y,12)],[e(Y,O,19,{k:1})]]};
+const num=n=>`<i>${n}</i>`,the=x=>x===Y?'you':'the '+x,cap=s=>s[0].toUpperCase()+s.slice(1),sum=l=>l.reduce((s,x)=>s+(x.n||0),0),big=x=>x.t===Y&&x.n>=30;
+const cls=x=>x.say?'news':big(x)?'vbad':x.t===Y?(x.n?'bad':'good'):x.a===Y?(x.n?'good':'grey'):'';
+const line=x=>{if(x.say)return x.say;const me=x.a===Y;if(x.k)return`${cap(the(x.a))} ${me?'kill':'kills'} ${the(x.t)} for ${num(x.n)}!`;
+ const who=x.by?'The '+x.by:cap(the(x.a));return`${who} ${x.n?(me?'hit':'hits'):(me?'miss':'misses')} ${the(x.t)}${x.n?' for '+num(x.n):''}.`};
+const sp=x=>`<span class="${cls(x)}">${line(x)}</span>${x.w?` <span class="grey">${cap(the(x.t))} is ${x.w}.</span>`:''}`,rows=l=>l.map(x=>`<div>${sp(x)}</div>`).join('');
+const took=l=>sum(l.filter(x=>x.t===Y)),dealt=l=>sum(l.filter(x=>x.a===Y)),kills=l=>l.filter(x=>x.k).map(x=>x.t+' dead');
+const headline=l=>[took(l)?`<span class="bad">You took ${num(took(l))}</span>`:'<span class="good">No damage taken</span>',dealt(l)?`<span class="good">dealt ${num(dealt(l))}</span>`:'<span class="grey">you missed</span>',...kills(l).map(k=>`<span class="good">${k}</span>`),...l.filter(x=>x.say).map(x=>`<span class="news">${x.say.replace('.','').replace('You are ','')}</span>`)].join(' · ');
+const past=ts=>ts.slice(0,-1).map(t=>`<div class="old">${t.no}  ${headline(t.l)}</div>`).join('');
+const list=l=>{const h=l.filter(x=>x.n).map(x=>num(x.n)),m=l.length-h.length;return[h.length?(h.length>1?h.join(' + ')+' = '+num(sum(l)):h[0]):'',m?`<span class="grey">${m>1?m+' misses':'miss'}</span>`:''].filter(Boolean).join(', ')};
+const by=(l,f)=>{const m=new Map();l.forEach(x=>{const k=f(x);m.has(k)?m.get(k).push(x):m.set(k,[x])});return[...m.values()]};
+const opts=[
+['0','Today','The log as it is now: short messages run together, coloured by what they mean for you.','Everything is there, but you have to read all of it to learn how the turn went.',ts=>ts.map(t=>`<div>${t.l.map(sp).join(' ')}</div>`).join('')],
+['1','By turn','A thin line starts each turn, and older turns fade. This is the one from session 6.','Nothing is reordered or hidden. A crowded turn is still a long list.',ts=>ts.map((t,i)=>`<div class="${i<ts.length-1?'old':''}"><div class="div">Turn ${t.no}</div>${rows(t.l)}</div>`).join('')],
+['2','Turn headline','Each turn opens with one bold line that adds it up. The messages follow in small grey text, and older turns keep only their headline.','One glance tells you how the turn went. It doesn’t say who hurt you until you read on.',ts=>{const t=ts.at(-1);return past(ts)+`<div class="head big">${t.no}  ${headline(t.l)}</div><div class="sub">${t.l.map(x=>line(x)).join(' ')}</div>`}],
+['3','One row per enemy','Everything one enemy did, and everything done to it, sits on its own row.','Shows who is hurting you and who is nearly dead. The order things happened in is lost.',ts=>{const t=ts.at(-1),en=[...new Set(t.l.flatMap(x=>[x.a,x.t]).filter(x=>x&&x!==Y&&x!==T))];
+ return past(ts)+`<div class="t"><span class="grey">${t.no}</span><span class="grey">hit you for</span><span class="grey">you hit it for</span><span class="grey">others, health</span>${en.map(n=>{const i=t.l.filter(x=>x.a===n&&x.t===Y),o=t.l.filter(x=>x.a===Y&&x.t===n),z=t.l.filter(x=>x.a===T&&x.t===n),d=t.l.some(x=>x.k&&x.t===n),w=o.find(x=>x.w),s=t.l.find(x=>x.say&&x.a===n);
+ return`<b class="${d?'dead':''}">${n}</b><span class="${i.some(big)?'vbad':'bad'}">${list(i)}${s?`<span class="news">${s.say}</span>`:''}</span><span class="good">${list(o)}</span><span>${[z.length?'troll '+list(z):'',d?'<span class="good">dead</span>':w?`<span class="grey">${w.w}</span>`:''].filter(Boolean).join(', ')}</span>`}).join('')}</div>`}],
+['4','Three groups','The turn is split into what hit you, what you did, and what your allies did.','Your own danger is always in the same place. Enemies are named inside the group.',ts=>{const t=ts.at(-1),on=t.l.filter(x=>x.t===Y||x.say),me=t.l.filter(x=>x.a===Y),al=t.l.filter(x=>x.a===T),g=(h,b)=>b?`<div class="g"><b>${h}</b><div>${b}</div></div>`:'';
+ return past(ts)+`<div class="div">Turn ${t.no}</div>`+g('On you '+(took(t.l)||''),by(on,x=>x.say||x.a).map(l=>`<div class="${l.some(big)?'vbad':l[0].say?'news':sum(l)?'bad':'grey'}">${l[0].say||l[0].a+' '+list(l)}</div>`).join(''))+g('You',me.map(x=>`<div>${sp(x)}</div>`).join(''))+g('Allies',al.map(x=>`<div>${sp(x)}</div>`).join(''))}],
+['5','Repeats merged','Messages stay as sentences in the order they started, but several attacks by one enemy become one line with a total.','Closest to today’s log, just shorter. It still grows with the number of enemies.',ts=>ts.map((t,i)=>`<div class="${i<ts.length-1?'old':''} gap">${by(t.l,x=>x.say||x.a+x.t+!!x.k).map(l=>{const x=l[0];if(l.length<2)return`<div>${sp(x)}</div>`;const h=l.filter(y=>y.n),m=l.length-h.length,c=l.some(big)?'vbad':h.length?'bad':'good';
+ return`<div class="${c}">${cap(the(x.a))} ${h.length?`hits ${the(x.t)}${h.length>1?` ${h.length} times`:''} for ${num(sum(h))}${h.length>1?` (${h.map(y=>y.n).join(', ')})`:''}${m?`, misses ${m>1?m+' times':'once'}`:''}`:`misses ${the(x.t)} ${m} times`}.</div>`}).join('')}</div>`).join('')],
+['6','Big news first','Spells, heavy hits, deaths and new conditions come first in larger text. Small hits and misses shrink to one line.','Hard to miss a bolt of fire in a crowd. What counts as big news would need your say.',ts=>{const t=ts.at(-1),hot=x=>x.say||x.k||big(x)||x.a===S,h=t.l.filter(hot),r=t.l.filter(x=>!hot(x)),o=r.filter(x=>x.t===Y),hits=o.filter(x=>x.n),m=o.length-hits.length,me=r.filter(x=>x.a===Y),al=r.filter(x=>x.a===T&&x.n);
+ return past(ts)+`<div class="div">Turn ${t.no}</div>${h.map(x=>`<div class="big">${sp(x)}</div>`).join('')}${me.map(x=>`<div>${sp(x)}</div>`).join('')}<div class="sub">${[hits.length?`${hits.length} small ${hits.length>1?'hits':'hit'} on you for ${num(sum(hits))}`:'',m?`${m} ${m>1?'misses':'miss'}`:'',al.length?`allies dealt ${num(sum(al))}`:''].filter(Boolean).join(' · ')}</div>`}]];
+let n=3,c='crowd',k=1,timer=0;
+$('opts').innerHTML=opts.map((o,i)=>`<button id="o-${o[0]}" data-o="${i}"><b>${o[0]}</b>${o[1]}</button>`).join('');
+const draw=()=>{const o=opts[n];$('log').innerHTML=o[4](fights[c].slice(0,k).map((l,i)=>({l,no:1201+i})));$('name').textContent=o[0]+'. '+o[1];$('what').textContent=o[2];$('cost').textContent=o[3];$('next').disabled=k>=fights[c].length;
+ document.querySelectorAll('[data-o]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.o===n));document.querySelectorAll('[data-c]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===c))};
+const stop=()=>clearInterval(timer),play=()=>{stop();k=still?fights[c].length:1;draw();if(!still)timer=setInterval(()=>{if(k>=fights[c].length)return stop();k++;draw()},1900)},go=i=>{n=(i+opts.length)%opts.length;draw()};
+document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;if(b.dataset.o)go(+b.dataset.o);else if(b.dataset.c){c=b.dataset.c;play()}else if(b.id==='again')play();else if(b.id==='next'){stop();k=Math.min(k+1,fights[c].length);draw()}});
+document.addEventListener('keydown',ev=>{if(ev.metaKey||ev.ctrlKey||ev.altKey)return;if(ev.key==='ArrowRight'||ev.key==='ArrowLeft'){ev.preventDefault();go(n+(ev.key==='ArrowRight'?1:-1))}else if(/^[0-6]$/.test(ev.key))go(+ev.key)});
+play();
+}
+</script></body></html>

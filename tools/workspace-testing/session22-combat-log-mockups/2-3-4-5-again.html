@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Combat messages: 3, 4 and 5 again</title>
+<meta name="claude:search" content="Playable mockups of a roguelike game's combat message log, second pass. The same fights play in today's log, in three earlier grouped versions (one row per enemy, three groups, repeats merged) and in an improved version of each. Pick an option and a fight, then step through the turns.">
+<meta name="viewport" content="width=device-width">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cardo:wght@400;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#12100e;--ink:#efe6d6;--dim:#a99c88;--line:#3a332a;--hot:#d3f07a;--good:#8fd18f;--bad:#ffa15a;--vbad:#ff6a6a;--grey:#8f8f8f;--num:#fff2c0;--teal:#6fc3b8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Cardo,Georgia,serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+#stage{position:relative;height:clamp(400px,58vh,560px);background:#000 url(map.png) 310px 30%/1376px auto no-repeat;image-rendering:pixelated;overflow:hidden}
+#log{position:absolute;left:12px;bottom:12px;width:min(700px,calc(100% - 24px));height:292px;padding:10px 14px;background:rgba(6,6,8,.88);border:1px solid #2c2a26;color:#d6d6d6;font:14px/1.5 "DejaVu Sans Mono",Menlo,Consolas,monospace;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}
+#log>*{flex:none}
+.good{color:var(--good)}.bad{color:var(--bad)}.vbad{color:var(--vbad);font-weight:700}.grey{color:var(--grey)}.news{color:#e6c8ff}
+#log i{font-style:normal;font-weight:700;color:var(--num)}.vbad i{color:#ffd0d0!important}
+.old{opacity:.5}.div{display:flex;gap:10px;align-items:center;color:var(--grey);margin-top:5px}.div::after{content:"";flex:1;border-top:1px solid #3b3b3b}
+.head{font-weight:700;margin-top:6px}.sub{color:var(--grey)}.gap{margin-top:8px}.big{font-size:17px;line-height:1.45}
+.t{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1.3fr) minmax(0,1.15fr) minmax(0,1.1fr);column-gap:12px;margin-top:6px}.t b{color:var(--teal);font-weight:400}.t .vbad i{color:var(--vbad)!important}.t .dead{text-decoration:line-through;color:var(--grey)}
+.g{display:grid;grid-template-columns:7.5em minmax(0,1fr);column-gap:12px;margin-top:5px}.g>b{color:var(--teal);font-weight:400}
+@media(max-width:1000px){#stage{background-position:center top}}@media(max-width:600px){#log{font-size:13px;padding:8px 10px;height:330px}.t,.g{column-gap:8px}.g{grid-template-columns:5.6em minmax(0,1fr)}.big{font-size:15px}}
+
+/* second versions */
+#log.new{justify-content:flex-start;--h:21px;line-height:var(--h);color:#dcdcdc}#log.flow{justify-content:flex-end}
+.new .teal{justify-self:start;background:#2c7d74;color:#fff;font-weight:700;padding:0 8px;margin-left:-8px;white-space:nowrap}
+.new .took{color:var(--bad);font-weight:700}.new .gave{color:var(--good);font-weight:700}.new .low{color:#9a9a9a;font-weight:400}
+.new .hot{background:#cf3b37;color:#fff;font-weight:700;box-shadow:0 0 0 1px #cf3b37,-4px 0 #cf3b37,4px 0 #cf3b37;line-height:17px;display:inline-block}
+.new .num{text-align:right;white-space:nowrap}.new .tot{font-size:16px}.new .dead{color:var(--good);font-weight:700}.new .stat{color:#e6c8ff;font-weight:700}.new .warn{color:#ff8a86;font-weight:700}
+.new .n{display:flex;align-items:flex-end}.new .n::after{content:"";flex:1 0 0;border-bottom:1px dotted #6b6b6b;margin:0 2px 6px 7px}
+.past{height:calc(var(--h)*3);display:flex;flex-direction:column;justify-content:flex-end;margin-bottom:6px;color:#9a9a9a}.past.two{height:calc(var(--h)*2)}.past .r>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.past .heavy{color:#d9d9d9;font-weight:700}
+.r{display:grid;column-gap:1ch;align-items:start}.r .all{grid-column:1/-1}
+.m3 .far{grid-column:1/4}.m3 .r{grid-template-columns:30ch 3ch 16ch 4ch minmax(0,1fr)}
+.m4 .r{grid-template-columns:30ch 3ch minmax(0,1fr)}.m4 .sec{margin-top:5px}.m4 .past+.sec,.m4 .past+.sec{margin-top:0}
+.m4b .r{grid-template-columns:18.1ch 3ch minmax(0,1fr)}.two-up{display:grid;grid-template-columns:37.6ch minmax(0,1fr);column-gap:2ch;align-items:start}.m4b .sec+.sec{margin-top:6px}
+.m5 .r{grid-template-columns:4ch minmax(0,1fr);align-items:start}.m5 .no{color:#9a9a9a}.m5 .turn{margin-top:6px}.m5 .was{color:#8d8d8d}.m5 .sum{font-weight:700}.m5 .was .sum{color:#c4c4c4;font-weight:400}.m5 .hot{margin:0 5px 0 4px}.m5 .r:first-child{margin-top:0}.m5 .now .no{color:#74cfc3}
+.nar{display:none}
+@media(max-width:600px){#log.new{--h:19px}.new .tot{font-size:14px}.nar{display:inline}.new .wide{display:none}.r{column-gap:6px}
+.m3 .r{grid-template-columns:18.2ch 3ch 5ch 3ch minmax(0,1fr)}.m4 .r{grid-template-columns:21ch 3ch minmax(0,1fr)}.two-up{display:block}.m4b .two-up>*+*{margin-top:6px}.m4b .r{grid-template-columns:21ch 3ch minmax(0,1fr)}.m4b .past .two-up{display:grid;grid-template-columns:21ch minmax(0,1fr);column-gap:1ch}.m4b .past .two-up>*+*{margin-top:0}.m4b .past .r{grid-template-columns:16ch 3ch}.m4b .past .r+.r{grid-template-columns:3ch minmax(0,1fr)}.m4b .past .n0{display:none}.m5 .r{column-gap:8px}}
+</style>
+<div id="stage"><div id="log" aria-live="off"></div></div>
+<style>
+main{max-width:1240px;margin:auto;padding:14px 16px 40px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+button{font:inherit;font-size:16px;min-height:44px;padding:6px 14px;color:var(--ink);background:#1d1915;border:1px solid var(--line);border-radius:3px;cursor:pointer}
+button:hover{border-color:#75674f}button:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+button[aria-pressed=true]{background:#ece2cf;color:#1a1511;border-color:#ece2cf}button b{opacity:.6;margin-right:8px}button:disabled{opacity:.4;cursor:default}
+h1{font-size:34px;line-height:1.05;margin:18px 0 8px}p{margin:0 0 8px;max-width:68ch}.d{color:var(--dim);font-size:15px}
+</style>
+<main>
+<div class="row" id="opts" role="group" aria-label="Option"></div>
+<div class="row" id="fights" role="group" aria-label="Fight"></div>
+<div class="row"><button id="next">Next turn</button><button id="again">Play again</button></div>
+<h1 id="name"></h1><p id="what"></p><p id="cost"></p>
+<p class="d">Press 0, 3, 4 or 5 for an option, and the same key again for its A and B versions. The left and right arrows work too. The fights are made up for this page, and so are the merged lines and totals.</p>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),still=matchMedia('(prefers-reduced-motion:reduce)').matches,Y='you',T='deep troll',K='deep elf knight',A='deep elf archer',S='deep elf sorcerer',O='ogre';
+// "orc#2" is the second orc. a attacker, t target (names), i and j the same with their number, n damage (0 = miss),
+// w wound word, k killed, by = what hit, sp = a spell, say = a line of its own (q = not about you)
+const nm=s=>s&&s.split('#')[0],e=(a,t,n,o)=>({a:nm(a),t:nm(t),i:a,j:t,n,...o}),say=(a,s,o)=>({a:nm(a),i:a,say:s,...o}),F={by:'bolt of fire',sp:1},R={by:'arrow'};
+const SD='spectral deep elf death mage',BM='deep elf blademaster',EL='deep elf elementalist',HP='deep elf high priest',MA='deep elf master archer',SW='skeletal warrior',TM='tentacled monstrosity',DK='death knight',OW='orc warrior',WZ='orc wizard',PY='deep elf pyromancer';
+// max and hp are your health when the fight starts
+const raw={
+crowd:{name:'Crowd',max:124,hp:124,l:[
+ [e(Y,O,14,{w:'lightly wounded'}),e(O,Y,9),e(K,Y,6),e(K,Y,4),e(A,Y,0,R),e(T,K,11)],
+ [e(Y,O,22,{w:'heavily wounded'}),e(O,Y,0),e(K,Y,7),e(K,Y,0),e(A,Y,5,R),e(S,Y,18,F),e(T,K,9)],
+ [e(Y,O,19,{k:1}),e(K,Y,8),e(K,Y,6),e(A,Y,7,R),e(A,Y,0,R),say(S,'You are slowed.'),e(T,K,0)],
+ [e(Y,K,16,{w:'almost dead'}),e(K,Y,5),e(K,Y,0),e(A,Y,0,R),e(A,Y,0,R),e(S,Y,31,F),e(T,K,12,{k:1})]]},
+one:{name:'One enemy',max:90,hp:90,l:[[e(Y,O,0),e(O,Y,9)],[e(Y,O,14,{w:'moderately wounded'}),e(O,Y,0)],[e(Y,O,22,{w:'almost dead'}),e(O,Y,12)],[e(Y,O,19,{k:1})]]},
+same:{name:'Same names',max:100,hp:100,l:[
+ [e(Y,'orc#1',12,{w:'moderately wounded'}),e('orc#1',Y,5),e('orc#2',Y,4),e('orc#3',Y,0),e(OW,Y,11)],
+ [e(Y,'orc#1',9,{w:'heavily wounded'}),e('orc#1',Y,0),e('orc#2',Y,6),e('orc#3',Y,3),e(OW,Y,0),e(OW,Y,7)],
+ [e(Y,'orc#1',10,{k:1}),e('orc#2',Y,0),e('orc#3',Y,5),e(OW,Y,13)],
+ [e(Y,'orc#2',14,{w:'heavily wounded'}),e('orc#2',Y,4),e('orc#3',Y,0),e(OW,Y,25)]]},
+swarm:{name:'Swarm',max:110,hp:110,l:[
+ [e(Y,'goblin#1',8,{k:1}),e(Y,'goblin#2',6,{w:'heavily wounded'}),e(Y,'goblin#3',0),e('goblin#2',Y,3),e('goblin#3',Y,0),e('goblin#4',Y,2),e('goblin#5',Y,4),e('hobgoblin#1',Y,5),e('hobgoblin#2',Y,0),e('gnoll#1',Y,7),e('gnoll#2',Y,0)],
+ [e(Y,'goblin#2',7,{k:1}),e(Y,'goblin#3',9,{k:1}),e(Y,'hobgoblin#1',5,{w:'lightly wounded'}),e('goblin#4',Y,0),e('goblin#5',Y,3),e('goblin#6',Y,2),e('goblin#7',Y,0),e('hobgoblin#1',Y,4),e('hobgoblin#2',Y,6),e('gnoll#1',Y,0),e('gnoll#1',Y,5),e('gnoll#2',Y,8)],
+ [e(Y,'hobgoblin#1',0),e(Y,'hobgoblin#2',11,{w:'almost dead'}),e('goblin#4',Y,2),e('goblin#5',Y,0),e('goblin#6',Y,0),e('goblin#7',Y,4),e('goblin#8',Y,3),e('hobgoblin#1',Y,6),e('hobgoblin#2',Y,0),e('gnoll#1',Y,5),e('gnoll#2',Y,6),say('goblin#8','You are poisoned.')],
+ [e(Y,'hobgoblin#2',6,{k:1}),e(Y,'goblin#4',5,{k:1}),e(Y,'goblin#5',8,{k:1}),e('goblin#6',Y,1),e('goblin#7',Y,0),e('goblin#8',Y,0),e('hobgoblin#1',Y,3),e('gnoll#1',Y,0),e('gnoll#2',Y,4)]]},
+long:{name:'Long names',max:150,hp:150,l:[
+ [e(Y,BM,17,{w:'lightly wounded'}),e(BM,Y,9),e(BM,Y,7),e(SD,Y,0),e(EL,Y,14,{by:'bolt of cold',sp:1}),e(MA,Y,11,R),e(T,SW,13)],
+ [e(Y,BM,21,{w:'moderately wounded'}),e(BM,Y,0),e(BM,Y,8),e(SD,Y,6),e(EL,Y,0,{by:'bolt of cold',sp:1}),e(HP,Y,5),e(MA,Y,9,R),e(MA,Y,0,R),e(SW,T,10),e(TM,Y,12),e(DK,Y,4),e(A,Y,3,R),e(K,Y,2)],
+ [e(Y,BM,24,{w:'heavily wounded'}),e(BM,Y,10),e(BM,Y,0),e(SD,Y,0),e(EL,Y,13,{by:'bolt of cold',sp:1}),e(HP,Y,0),e(MA,Y,0,R),e(SW,T,0),e(TM,Y,0),e(DK,Y,7),e(A,Y,0,R),e(K,Y,4),e(T,SW,15,{k:1})]]},
+spells:{name:'Spells',max:80,hp:80,l:[
+ [e(Y,WZ,9,{w:'lightly wounded'}),say(WZ,'You are slowed.'),e(PY,Y,11,{by:'puff of flame',sp:1})],
+ [e(Y,WZ,0),say(WZ,'You are confused.'),e(PY,T,16,F),e(PY,Y,13,F),e(T,WZ,8)],
+ [say(WZ,'The orc wizard blinks!',{q:1}),say(PY,'You are on fire!'),e(PY,Y,22,F),e(T,PY,14)],
+ [e(Y,PY,15,{w:'almost dead'}),e(WZ,Y,0,{by:'magic dart',sp:1}),e(T,PY,11,{k:1})]]},
+near:{name:'Near death',max:96,hp:62,l:[
+ [e(Y,O,13,{w:'lightly wounded'}),e(O,Y,11),e('gnoll#1',Y,6),e('gnoll#2',Y,0)],
+ [e(Y,O,0),e(O,Y,0),e('gnoll#1',Y,0),e('gnoll#2',Y,5)],
+ [e(Y,O,17,{w:'heavily wounded'}),e(O,Y,25),e('gnoll#1',Y,4),e('gnoll#2',Y,0)],
+ [e(Y,O,20,{k:1}),e('gnoll#1',Y,0),e('gnoll#2',Y,3)]]},
+quiet:{name:'Quiet',max:90,hp:90,l:[[say(0,'You hear a shout!',{q:1})],[e(Y,'gnoll',0),e('gnoll',Y,0)],[e(Y,'gnoll',11,{k:1})],[say(0,'There is a stone staircase leading down here.',{q:1})]]}};
+// heavy hits (a quarter of your health or more) and the low health warning are worked out from max and hp
+const fights={};for(const f in raw){const r=raw[f];let hp=r.hp;fights[f]=r.l.map(l=>{const out=[];let warned=0;l.forEach(x=>{out.push(x);if(x.t===Y&&x.n){hp-=x.n;x.h=x.n*4>=r.max;if(hp<=r.max*.3&&!warned++)out.push(say(0,'* * * LOW HITPOINT WARNING * * *',{warn:1}))}});out.max=r.max;out.hp=hp;return out})}
+const num=n=>`<i>${n}</i>`,the=x=>x===Y?'you':'the '+x,cap=s=>s[0].toUpperCase()+s.slice(1),sum=l=>l.reduce((s,x)=>s+(x.n||0),0),big=x=>!!x.h;
+const cls=x=>x.say?(x.warn?'vbad':x.q?'':'news'):big(x)?'vbad':x.t===Y?(x.n?'bad':'good'):x.a===Y?(x.n?'good':'grey'):'';
+const line=x=>{if(x.say)return x.say;const me=x.a===Y;if(x.k)return`${cap(the(x.a))} ${me?'kill':'kills'} ${the(x.t)} for ${num(x.n)}!`;
+ const who=x.by?'The '+x.by:cap(the(x.a));return`${who} ${x.n?(me?'hit':'hits'):(me?'miss':'misses')} ${the(x.t)}${x.n?' for '+num(x.n):''}.`};
+const sp=x=>`<span class="${cls(x)}">${line(x)}</span>${x.w?` <span class="grey">${cap(the(x.t))} is ${x.w}.</span>`:''}`,rows=l=>l.map(x=>`<div>${sp(x)}</div>`).join('');
+const took=l=>sum(l.filter(x=>x.t===Y)),dealt=l=>sum(l.filter(x=>x.a===Y)),kills=l=>l.filter(x=>x.k).map(x=>x.t+' dead');
+const headline=l=>[took(l)?`<span class="bad">You took ${num(took(l))}</span>`:'<span class="good">No damage taken</span>',dealt(l)?`<span class="good">dealt ${num(dealt(l))}</span>`:'<span class="grey">you missed</span>',...kills(l).map(k=>`<span class="good">${k}</span>`),...l.filter(x=>x.say).map(x=>`<span class="news">${x.say.replace('.','').replace('You are ','')}</span>`)].join(' · ');
+const past=ts=>ts.slice(0,-1).map(t=>`<div class="old">${t.no}  ${headline(t.l)}</div>`).join('');
+const list=l=>{const h=l.filter(x=>x.n).map(x=>num(x.n)),m=l.length-h.length;return[h.length?(h.length>1?h.join(' + ')+' = '+num(sum(l)):h[0]):'',m?`<span class="grey">${m>1?m+' misses':'miss'}</span>`:''].filter(Boolean).join(', ')};
+const by=(l,f)=>{const m=new Map();l.forEach(x=>{const k=f(x);m.has(k)?m.get(k).push(x):m.set(k,[x])});return[...m.values()]};
+// ---- second versions ----
+const many=(c,s)=>c>1?c+' '+s+'s':s,times=c=>c===2?'twice':c+' times',ids=l=>new Set(l.map(x=>x.i)).size,mine=x=>x.a===Y||x.t===Y,
+ heavy=(v,t)=>v*4>=t.l.max,tookN=(v,t,c)=>v?`<span class="num took ${c||''}">${heavy(v,t)?`<span class="hot">${v}</span>`:v}</span>`:`<span class="num low ${c||''}">0</span>`,
+ tried=(h,m)=>[h>1?h+' hits':'',m?(m>1?m+' misses':'1 miss'):''].filter(Boolean).join(', '),
+ state=(l,j)=>l.some(x=>x.k&&x.j===j&&x.a===Y)?'killed':l.some(x=>x.k&&x.j===j)?'dead':(l.filter(x=>x.w&&x.j===j).at(-1)||{}).w||'',
+ st=s=>s==='killed'?'<span class="dead">killed</span>':`<span class="low">${s}</span>`,
+ alerts=l=>[...l.filter(x=>x.warn),...l.filter(x=>x.say&&!x.warn&&!x.q)].map(x=>`<div class="${x.warn?'warn':'stat'}">${x.say}</div>`).join(''),
+ asides=l=>l.filter(x=>x.q).map(x=>`<div>${x.say}</div>`).join(''),
+ dead=l=>by(l.filter(x=>x.k),x=>x.t).map(g=>many(g.length,g[0].t)+' killed').join(', '),fell=l=>{const c=l.filter(x=>x.k).length;return c?c+' killed':''},
+ both=(w,n)=>w===n?w:`<span class="wide">${w}</span><span class="nar">${n}</span>`,
+ when=p=>`<span>${p.no} ${p.l.filter(x=>x.say&&!x.q&&!x.warn).map(x=>x.say.replace(/^You are |[.!]$/g,'')).join(', ')}</span>`,
+ older=(ts,n,f)=>`<div class="past ${n===2?'two':''}">${ts.slice(0,-1).slice(-n).map(f).join('')}</div>`,
+ oldN=(v,t)=>`<span class="num ${heavy(v,t)?'heavy':''}">${v}</span>`;
+// attackers put together: same name and same spell make one row. "split" keeps the ones you fought apart.
+const foes=(l,split)=>{const one=by(l.filter(x=>!x.say&&mine(x)),x=>x.a===Y?x.j:x.i).map(g=>{const id=g[0].a===Y?g[0].j:g[0].i,on=g.filter(x=>x.t===Y),me=g.filter(x=>x.a===Y);return{c:1,name:nm(id),on,me,s:me.length||state(l,id)==='killed'?state(l,id):'',sp:(on.find(x=>x.sp)||{}).by||''}});
+ const g=by(one,x=>x.name+'|'+x.sp+'|'+(split?(x.me.length?(x.me.some(y=>y.n)?1:2):0)+x.s:'')).map(q=>({c:q.length,name:q[0].name,sp:q[0].sp,s:q[0].s,on:q.flatMap(x=>x.on),me:q.flatMap(x=>x.me)}));
+ g.forEach(x=>{x.label=(!x.me.length&&g.some(y=>y!==x&&y.name===x.name&&y.me.length)?(x.c>1?x.c+' other '+x.name+'s':'other '+x.name):many(x.c,x.name));x.n=sum(x.on)});
+ return g.sort((a,b)=>b.n-a.n||b.me.length-a.me.length)};
+// too many rows: the ones that did least become "N others"
+const fold=(g,room)=>{const keep=g.filter(x=>x.me.length),rest=g.filter(x=>!x.me.length),r=Math.max(1,room-keep.length);if(rest.length<=r)return g;const tail=rest.slice(r-1),on=tail.flatMap(x=>x.on);
+ return[...g.filter(x=>!tail.includes(x)),{c:2,label:tail.reduce((s,x)=>s+x.c,0)+' others',on,me:[],n:sum(on),s:'',sp:''}]};
+const how=x=>{const h=x.on.filter(y=>y.n).length,m=x.on.length-h;return h?[x.sp,tried(h,m)].filter(Boolean).join(', '):[x.sp,x.sp&&m===1?'miss':tried(0,m)].filter(Boolean).join(', ')};
+// sentences with repeats merged
+const sent=(l,room=99)=>{const miss=l.filter(x=>x.t===Y&&!x.n&&!x.say);let out=by(l.filter(x=>!miss.includes(x)),x=>x.say||[x.a,x.t,x.sp&&x.by,!!x.k,!x.n,x.a===Y&&x.w].join());const on=out.filter(g=>g[0].t===Y&&g[0].n).sort((a,b)=>sum(a)-sum(b)),cut=out.length>room?on.slice(0,Math.min(on.length-1,out.length-room+1)):[];
+ if(cut.length>1){const q=cut.flat();q.rest=1;out=out.filter(g=>!cut.includes(g));out.push(q)}
+ out=out.map(g=>{const x=g[0];if(g.rest)return`${ids(g)} others hit you for <span class="took">${sum(g)}</span>.`;if(x.say)return`<span class="${x.warn?'warn':x.q?'':'stat'}">${x.say}</span>`;
+  const me=x.a===Y,on=x.t===Y,c=ids(g),tc=new Set(g.map(y=>y.j)).size,v=x.k?'kill':x.n?'hit':'miss',who=me?'You':x.sp?'The '+x.by:c>1?c+' '+x.a+'s':'The '+x.a,
+   whom=on?'you':tc>1?tc+' '+x.t+'s':'the '+x.t,verb=me||(c>1&&!x.sp)?v:v+(v==='miss'?'es':'s'),n=sum(g),rep=g.length>Math.max(c,tc)?' '+times(g.length):'',
+   N=`<span class="${on?'took':me?'gave':''}">${on&&g.some(big)?`<span class="hot">${n}</span>`:n}</span>`;
+  return`${x.n?'':'<span class="low">'}${who} ${verb} ${whom}${rep}${x.n?' for '+N:''}${x.k?'!':'.'}${x.n?'':'</span>'}${x.w&&me?` <span class="low">${tc>1?'They are':'The '+x.t+' is'} ${x.w}.</span>`:''}`});
+ if(miss.length){const x=miss[0],c=ids(miss),same=miss.every(y=>y.a===x.a);out.push(`<span class="low">${!same?miss.length+' attacks miss you':c>1?c+' '+x.a+'s miss you'+(miss.length>c?' '+times(miss.length):''):'The '+(x.sp?x.by:x.a)+' misses you'+(miss.length>1?' '+times(miss.length):'')}.</span>`)}
+ return out};
+// the three groups: on you, you, allies
+const groups=(t,room,keep)=>{const l=t.l,row=(n,num,note)=>`<div class="r"><span class="n">${n}</span>${num}<span class="low">${note}</span></div>`,head=(h,num)=>`<div class="r"><span class="teal">${h}</span>${num}</div>`,G=(v)=>`<span class="num ${v?'gave':'low'}">${v}</span>`;
+ const on=fold(foes(l).filter(x=>x.on.length).map(x=>({...x,label:many(ids(x.on),x.name),me:[]})),room).map(x=>row(x.label,tookN(x.n,t),how(x))).join('');
+ const me=by(l.filter(x=>x.a===Y),x=>x.t+!!x.n+state(l,x.j)).map(g=>row(many(new Set(g.map(x=>x.j)).size,g[0].t),G(sum(g)),sum(g)?st(state(l,g[0].j)):tried(0,g.length))).join('');
+ const other=l.filter(x=>!x.say&&!mine(x)),al=by(other,x=>x.a+x.t+!!x.k+!x.n).map(g=>{const x=g[0];return row(x.a,`<span class="num">${sum(g)}</span>`,`${x.k?'kills':x.n?'hits':'misses'} ${x.t}`)}).join('');
+ return[`<div class="sec">${head('On you',tookN(took(l),t,'tot'))}${alerts(l)}${on}</div>`,me||keep?`<div class="sec">${head('You',`<span class="num tot ${dealt(l)?'gave':'low'}">${dealt(l)}</span>`)}${me}</div>`:'',al?`<div class="sec">${head('Allies','')}${al}</div>`:'']};
+const opts=[
+['0','Today','The log as it is now: short messages run together, coloured by what they mean for you.','Everything is there, but you have to read all of it to learn how the turn went.',ts=>ts.map(t=>`<div>${t.l.map(sp).join(' ')}</div>`).join('')],
+['3','One row per enemy','Everything one enemy did, and everything done to it, sits on its own row.','Shows who is hurting you and who is nearly dead. The order things happened in is lost.',ts=>{const t=ts.at(-1),en=[...new Set(t.l.flatMap(x=>[x.a,x.t]).filter(x=>x&&x!==Y&&x!==T))];
+ return past(ts)+`<div class="t"><span class="grey">${t.no}</span><span class="grey">hit you for</span><span class="grey">you hit it for</span><span class="grey">others, health</span>${en.map(n=>{const i=t.l.filter(x=>x.a===n&&x.t===Y),o=t.l.filter(x=>x.a===Y&&x.t===n),z=t.l.filter(x=>x.a===T&&x.t===n),d=t.l.some(x=>x.k&&x.t===n),w=o.find(x=>x.w),s=t.l.find(x=>x.say&&x.a===n);
+ return`<b class="${d?'dead':''}">${n}</b><span class="${i.some(big)?'vbad':'bad'}">${list(i)}${s?`<span class="news">${s.say}</span>`:''}</span><span class="good">${list(o)}</span><span>${[z.length?'troll '+list(z):'',d?'<span class="good">dead</span>':w?`<span class="grey">${w.w}</span>`:''].filter(Boolean).join(', ')}</span>`}).join('')}</div>`}],
+['3A','One table','One table for every turn: damage to you always in the first column of numbers, damage by you in the second, with the worst attacker on top.','Enemies with the same name share a row, except the one you are fighting. The order things happened in is still lost.',(ts,room)=>{const t=ts.at(-1),l=t.l;
+ return older(ts,3,p=>`<div class="r">${when(p)}${oldN(took(p.l),p)}<span></span>${oldN(dealt(p.l),p).replace('heavy','')}<span>${both(dead(p.l),fell(p.l))}</span></div>`)
+ +`<div class="r"><span class="teal">Turn ${t.no}</span>${tookN(took(l),t,'tot')}<span>taken</span><span class="num tot ${dealt(l)?'gave':'low'}">${dealt(l)}</span><span>dealt</span></div>`+alerts(l)
+ +fold(foes(l,1),room).map(x=>`<div class="r"><span class="n ${x.on.length?'':'far'}">${x.label}</span>${x.on.length?tookN(x.n,t)+`<span class="low"><span class="wide">${how(x)}</span></span>`:''}<span class="num ${sum(x.me)?'gave':'low'}">${x.me.length?sum(x.me):''}</span><span>${x.sp?`<span class="nar low">${x.sp}${x.s?', ':''}</span>`:''}${x.me.length&&!sum(x.me)?`<span class="low">${tried(0,x.me.length)}</span>`:st(x.s)}</span></div>`).join('')
+ +sent(l.filter(x=>!x.say&&!mine(x))).map(s=>`<div class="ally">${s}</div>`).join('')+asides(l)},'new m3'],
+['4','Three groups','The turn is split into what hit you, what you did, and what your allies did.','Your own danger is always in the same place. Enemies are named inside the group.',ts=>{const t=ts.at(-1),on=t.l.filter(x=>x.t===Y||x.say),me=t.l.filter(x=>x.a===Y),al=t.l.filter(x=>x.a===T),g=(h,b)=>b?`<div class="g"><b>${h}</b><div>${b}</div></div>`:'';
+ return past(ts)+`<div class="div">Turn ${t.no}</div>`+g('On you '+(took(t.l)||''),by(on,x=>x.say||x.a).map(l=>`<div class="${l.some(big)?'vbad':l[0].say?'news':sum(l)?'bad':'grey'}">${l[0].say||l[0].a+' '+list(l)}</div>`).join(''))+g('You',me.map(x=>`<div>${sp(x)}</div>`).join(''))+g('Allies',al.map(x=>`<div>${sp(x)}</div>`).join(''))}],
+['4A','Three groups, one column','The same three groups with filled headings, and one column of numbers running down all of them.','What hit you always starts on the same line. Your own hits move up and down with the number of enemies above them.',(ts,room)=>{const t=ts.at(-1);
+ return older(ts,2,p=>`<div class="r">${when(p)}${oldN(took(p.l),p)}<span>${both('you dealt '+dealt(p.l)+(dead(p.l)&&', '+dead(p.l)),'dealt '+dealt(p.l)+(fell(p.l)&&', '+fell(p.l)))}</span></div>`)+groups(t,room).join('')+asides(t.l)},'new m4'],
+['4B','Three groups, side by side','What hit you is on the left, what you and your allies did is on the right, and both start on the same line every turn.','Older turns line up under the same two columns. Long names and health words wrap sooner because each side is half as wide.',(ts,room)=>{const t=ts.at(-1),[a,...b]=groups(t,room,1);
+ return older(ts,3,p=>`<div class="two-up"><div class="r">${when(p)}${oldN(took(p.l),p)}</div><div class="r"><span class="n0"></span>${oldN(dealt(p.l),p).replace('heavy','')}<span>${both(dead(p.l),fell(p.l))}</span></div></div>`)+`<div class="two-up"><div>${a}</div><div>${b.join('')}</div></div>`+asides(t.l)},'new m4b'],
+['5','Repeats merged','Messages stay as sentences in the order they started, but several attacks by one enemy become one line with a total.','Closest to today’s log, just shorter. It still grows with the number of enemies.',ts=>ts.map((t,i)=>`<div class="${i<ts.length-1?'old':''} gap">${by(t.l,x=>x.say||x.a+x.t+!!x.k).map(l=>{const x=l[0];if(l.length<2)return`<div>${sp(x)}</div>`;const h=l.filter(y=>y.n),m=l.length-h.length,c=l.some(big)?'vbad':h.length?'bad':'good';
+ return`<div class="${c}">${cap(the(x.a))} ${h.length?`hits ${the(x.t)}${h.length>1?` ${h.length} times`:''} for ${num(sum(h))}${h.length>1?` (${h.map(y=>y.n).join(', ')})`:''}${m?`, misses ${m>1?m+' times':'once'}`:''}`:`misses ${the(x.t)} ${m} times`}.</div>`}).join('')}</div>`).join('')],
+['5A','Repeats merged, with a total','Still sentences in the order they happened. Enemies with the same name share a sentence, all the misses become one grey line, and a turn with several hits on you ends with the total.','Closest to today’s log, and the easiest to get used to. You still have to read it, and a turn starts higher or lower depending on its length.',(ts,room)=>ts.map((t,i)=>{const now=i===ts.length-1,s=sent(t.l,now?room:99),h=t.l.filter(x=>x.t===Y&&x.n),v=took(t.l);
+ if(h.length>1)s.push(`<span class="sum">You took ${now?`<span class="took">${heavy(v,t)?`<span class="hot">${v}</span>`:v}</span>`:v} in all.</span>`);
+ return s.map((x,q)=>`<div class="r ${now?'now':'was'} ${q?'':'turn'}"><span class="no">${q?'':t.no}</span><span>${now?x:x.replace(/class="(?!sum)[^"]*"/g,'')}</span></div>`).join('')}).join(''),'new m5 flow']];
+let n=2,c='crowd',k=1,timer=0;
+$('fights').innerHTML=Object.keys(raw).map(f=>`<button id="c-${f}" data-c="${f}">${raw[f].name}</button>`).join('');
+$('opts').innerHTML=opts.map((o,i)=>`<button id="o-${o[0]}" data-o="${i}"><b>${o[0]}</b>${o[1]}</button>`).join('');
+const draw=()=>{const o=opts[n];const L=$('log'),ts=fights[c].slice(0,k).map((l,i)=>({l,no:1201+i}));L.className=o[5]||'';
+ const over=()=>[...L.children].reduce((s,x)=>{const m=getComputedStyle(x);return s+x.offsetHeight+parseFloat(m.marginTop)+parseFloat(m.marginBottom)},0)>L.clientHeight-parseFloat(getComputedStyle(L).paddingTop)*2+1;
+ for(let room=20;room>0;room--){L.innerHTML=o[4](ts,room);while(o[5]&&L.firstChild.matches('.was')&&over())L.firstChild.remove();if(!o[5]||!over())break}
+ if(o[5]&&o[5].includes('m5')){const t=[...L.children].findIndex(x=>x.classList.contains('turn'));if(t){const q=ts.length-1-[...L.querySelectorAll('.turn')].length;L.querySelector('.no').textContent=ts[q].no}}
+ $('name').textContent=o[0]+'. '+o[1];$('what').textContent=o[2];$('cost').textContent=o[3];$('next').disabled=k>=fights[c].length;
+ document.querySelectorAll('[data-o]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.o===n));document.querySelectorAll('[data-c]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===c))};
+const stop=()=>clearInterval(timer),play=()=>{stop();k=still?fights[c].length:1;draw();if(!still)timer=setInterval(()=>{if(k>=fights[c].length)return stop();k++;draw()},1900)},go=i=>{n=(i+opts.length)%opts.length;draw()};
+document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;if(b.dataset.o)go(+b.dataset.o);else if(b.dataset.c){c=b.dataset.c;play()}else if(b.id==='again')play();else if(b.id==='next'){stop();k=Math.min(k+1,fights[c].length);draw()}});
+document.addEventListener('keydown',ev=>{if(ev.metaKey||ev.ctrlKey||ev.altKey)return;if(ev.key==='ArrowRight'||ev.key==='ArrowLeft'){ev.preventDefault();go(n+(ev.key==='ArrowRight'?1:-1))}else if(/^[0345]$/.test(ev.key)){const s=opts.map((x,i)=>i).filter(i=>opts[i][0][0]===ev.key);go(s[(s.indexOf(n)+1)%s.length])}});
+addEventListener('resize',()=>draw());
+play();
+}
+</script></body></html>
