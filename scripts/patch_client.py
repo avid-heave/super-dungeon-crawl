@@ -64,6 +64,14 @@ patch(game_data.parent / "static" / "scripts" / "client.js", [
      '$("#play_now").html(data.content);\n'
      '        if (window.sdc_lobby)\n'
      '            window.sdc_lobby.render($("#play_now"));'),
+    # fights step by step: steps.js may make the next message wait
+    ("               && (message_inhibit == 0))\n",
+     "               && (message_inhibit == 0)\n"
+     "               && !(window.sdc_gate && window.sdc_gate(message_queue)))\n"),
+    ("    exports.inhibit_messages = inhibit_messages;",
+     "    exports.sdc_kick = handle_message_backlog;\n"
+     "    exports.sdc_queue = function () { return message_queue; };\n"
+     "    exports.inhibit_messages = inhibit_messages;"),
 ])
 
 patch(game_data / "templates" / "game.html", [

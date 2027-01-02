@@ -8,7 +8,7 @@ import os, sys, json, re
 from playwright.sync_api import sync_playwright
 W=int(os.environ.get('VIEW_W',1400)); H=int(os.environ.get('VIEW_H',860))
 url=open('/home/claude/server.log').readline().strip().replace('#lobby','#play-'+os.environ.get('GAME','normal~Walliam'))
-SET={'depth':False,'alive':False,'crt':False,'danger_banner':False}
+SET={'depth':False,'alive':False,'crt':False,'danger_banner':False,'fight_steps':'instant'}
 SET.update(json.loads(os.environ.get('SDC_SET') or '{}'))
 MONS="""() => { const d=require.s.contexts._.defined, mk=d["game-local/map_knowledge"], pl=d["game-local/player"],
  dr=d["game-local/dungeon_renderer"], out=[];

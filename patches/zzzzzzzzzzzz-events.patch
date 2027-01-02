@@ -97,10 +97,38 @@ index 3896111..d29f035 100644
      return make_stringf(resist_messages[index][0].c_str(),
                          conj_verb(resist_messages[index][1]).c_str());
 diff --git a/crawl-ref/source/attack.cc b/crawl-ref/source/attack.cc
-index 2377862..f4d0259 100644
+index 2377862..4ccef49 100644
 --- a/crawl-ref/source/attack.cc
 +++ b/crawl-ref/source/attack.cc
-@@ -142,6 +142,7 @@ void attack::sdc_report()
+@@ -49,6 +49,7 @@
+ #include "stringutil.h"
+ #ifdef USE_TILE_WEB
+ #include "tileweb.h"
++#include "sdc-events.h"
+ #endif
+ #include "tag-version.h"
+ #include "transform.h"
+@@ -108,6 +109,7 @@ void attack::sdc_capture()
+ #ifdef USE_TILE_WEB
+     if (simu || !attacker || !defender)
+         return;
++    sdc_reported = false;
+     sdc_apos = attacker->pos();
+     sdc_dpos = defender->pos();
+     sdc_af = _sdc_faction(attacker);
+@@ -133,15 +135,18 @@ void attack::sdc_report()
+ {
+ #ifdef USE_TILE_WEB
+     if (simu || cancel_attack || !attacker || !defender || attacker == defender
+-        || sdc_an.empty()
++        || sdc_reported || sdc_an.empty()
+         || !(you.see_cell(sdc_apos) || you.see_cell(sdc_dpos)))
+     {
+         return;
+     }
++    sdc_reported = true;
++    sdc_sync(false);
+     const coord_def a = tiles.sdc_client_pos(sdc_apos);
      const coord_def d = tiles.sdc_client_pos(sdc_dpos);
      tiles.json_open_object();
      tiles.json_write_string("msg", "sdc_atk");
@@ -108,6 +136,27 @@ index 2377862..f4d0259 100644
      tiles.json_write_int("ax", a.x);
      tiles.json_write_int("ay", a.y);
      tiles.json_write_int("dx", d.x);
+@@ -160,6 +165,8 @@ void attack::sdc_report()
+     tiles.json_write_bool("k", sdc_frozen ? sdc_fkill : !defender->alive());
+     tiles.json_close_object();
+     tiles.finish_message();
++    if (sdc_frozen ? sdc_fkill : !defender->alive())
++        sdc_sync(true);
+ #endif
+ }
+ 
+diff --git a/crawl-ref/source/attack.h b/crawl-ref/source/attack.h
+index 2052a6a..56bbf13 100644
+--- a/crawl-ref/source/attack.h
++++ b/crawl-ref/source/attack.h
+@@ -64,6 +64,7 @@ public:
+     // the main attack's result, kept before a player's aux attacks (kick,
+     // bite...) reuse damage_done and did_hit; sdc_frozen says it's set
+     bool      sdc_frozen, sdc_fhit, sdc_fkill;
++    bool      sdc_reported = false;
+     int       sdc_fn;
+     void      sdc_freeze();
+     void      sdc_capture();
 diff --git a/crawl-ref/source/god-wrath.cc b/crawl-ref/source/god-wrath.cc
 index 3340b16..da97b03 100644
 --- a/crawl-ref/source/god-wrath.cc
@@ -172,8 +221,59 @@ index 2945d95..900564d 100644
      }
  
      return true;
+diff --git a/crawl-ref/source/melee-attack.cc b/crawl-ref/source/melee-attack.cc
+index 588eb38..862714c 100644
+--- a/crawl-ref/source/melee-attack.cc
++++ b/crawl-ref/source/melee-attack.cc
+@@ -46,6 +46,7 @@
+ #include "nearby-danger.h"
+ #include "religion.h"
+ #include "shout.h"
++#include "sdc-events.h"
+ #include "spl-clouds.h" // ghost crab claws
+ #include "spl-damage.h"
+ #include "spl-goditem.h"
+@@ -1187,6 +1188,10 @@ bool melee_attack::handle_phase_damaged()
+ 
+ bool melee_attack::handle_phase_aux()
+ {
++    // (before the auxiliary blows and the other enemies an axe reaches, which
++    // are actions of their own)
++    sdc_report();
++
+     if (attacker->is_player()
+         && !cleaving && !attack_number
+         && wu_jian_attack != WU_JIAN_ATTACK_TRIGGERED_AUX
+@@ -1201,6 +1206,8 @@ bool melee_attack::handle_phase_aux()
+             // (aux attacks reuse damage_done: report the main one's)
+             sdc_freeze();
+             player_do_aux_attacks();
++            if (!defender->alive())
++                sdc_sync(true);
+         }
+ 
+         // Don't print wounds after the first attack with quick blades.
+@@ -1994,6 +2001,10 @@ bool melee_attack::attack()
+     if (to_hit != AUTOMATIC_HIT)
+         to_hit = calc_to_hit(true);
+ 
++    // (here, because monsters also try the blows they don't have)
++    if (!simu && attacker != defender)
++        sdc_step("melee", *attacker, defender->pos());
++
+     // Calculate various ev values and begin to check them to determine the
+     // correct handle_phase_ handler.
+     int ev = defender->evasion(true, attacker);
+@@ -2694,6 +2705,7 @@ bool melee_attack::player_do_aux_attack(unarmed_attack_type atk)
+     // Let's be paranoid.
+     if (!defender->alive())
+         return true;
++    sdc_step("melee", *attacker, defender->pos());
+ 
+     if (player_aux_test_hit())
+     {
 diff --git a/crawl-ref/source/message.cc b/crawl-ref/source/message.cc
-index fbd2ff1..5f9e87d 100644
+index fbd2ff1..fd13d33 100644
 --- a/crawl-ref/source/message.cc
 +++ b/crawl-ref/source/message.cc
 @@ -24,6 +24,7 @@
@@ -184,7 +284,83 @@ index fbd2ff1..5f9e87d 100644
  #include "scroller.h"
  #include "sound.h"
  #include "state.h"
-@@ -2114,6 +2115,8 @@ bool simple_monster_message(const monster& mons, const char *event,
+@@ -771,6 +772,7 @@ class message_store
+     int unsent; // number of messages not yet sent to the webtiles client
+     int client_rollback;
+     bool send_ignore_one;
++    bool sdc_early = false; // SDC: prev_msg is already on the page, see send()
+ #endif
+ 
+ public:
+@@ -893,20 +895,29 @@ public:
+         temp = 0;
+ #ifdef USE_TILE_WEB
+         unsent = 0;
++        sdc_early = false;
+ #endif
+     }
+ 
+ #ifdef USE_TILE_WEB
+-    void send()
+-    {
+-        if (unsent == 0 || (send_ignore_one && unsent == 1))
++    // SDC: with `unfinished`, the line that later messages may still join
++    // ("... x2", "You hit it. You kill it!") goes out too. The next send takes
++    // it back and sends it as it is by then.
++    void send(bool unfinished)
++    {
++        unfinished = unfinished && !send_ignore_one && prev_msg;
++        if (!unfinished
++            && (unsent == 0 || (send_ignore_one && unsent == 1)))
++        {
+             return;
++        }
+ 
+-        if (client_rollback > 0)
++        if (client_rollback + sdc_early > 0)
+         {
+-            tiles.json_write_int("rollback", client_rollback);
++            tiles.json_write_int("rollback", client_rollback + sdc_early);
+             client_rollback = 0;
+         }
++        sdc_early = unfinished;
+         tiles.json_open_array("messages");
+         for (int i = -unsent; i < (send_ignore_one ? -1 : 0); ++i)
+         {
+@@ -917,6 +928,14 @@ public:
+             tiles.json_write_int("channel", msg.channel);
+             tiles.json_close_object();
+         }
++        if (unfinished)
++        {
++            tiles.json_open_object();
++            tiles.json_write_string("text", prev_msg.full_text());
++            tiles.json_write_int("turn", prev_msg.turn);
++            tiles.json_write_int("channel", prev_msg.channel);
++            tiles.json_close_object();
++        }
+         tiles.json_close_array();
+         unsent = send_ignore_one ? 1 : 0;
+     }
+@@ -929,7 +948,7 @@ message_store buffer;
+ #ifdef USE_TILE_WEB
+ bool _more = false, _last_more = false;
+ 
+-void webtiles_send_messages()
++void webtiles_send_messages(bool unfinished)
+ {
+     // defer sending any messages to client in this form until a game is
+     // started up. It's still possible to send them as a popup. When this is
+@@ -944,7 +963,7 @@ void webtiles_send_messages()
+         tiles.json_write_bool("more", _more);
+         _last_more = _more;
+     }
+-    buffer.send();
++    buffer.send(unfinished);
+     tiles.json_close_object(true);
+     tiles.finish_message();
+ }
+@@ -2114,6 +2133,8 @@ bool simple_monster_message(const monster& mons, const char *event,
              channel = MSGCH_FRIEND_ACTION;
  
          mprf(channel, param, "%s", msg.c_str());
@@ -193,7 +369,7 @@ index fbd2ff1..5f9e87d 100644
          return true;
      }
  
-@@ -2262,6 +2265,7 @@ static void _replay_messages_core(formatted_scroller &hist)
+@@ -2262,6 +2283,7 @@ static void _replay_messages_core(formatted_scroller &hist)
  
      const store_t msgs = buffer.get_store();
      formatted_string lines;
@@ -201,7 +377,7 @@ index fbd2ff1..5f9e87d 100644
      for (int i = 0; i < msgs.size(); ++i)
          if (channel_message_history(msgs[i].channel))
          {
-@@ -2283,9 +2287,25 @@ static void _replay_messages_core(formatted_scroller &hist)
+@@ -2283,9 +2305,25 @@ static void _replay_messages_core(formatted_scroller &hist)
                      lines.add_glyph('\n');
                  lines.add_glyph(_prefix_glyph(p));
                  lines += parts[j];
@@ -227,8 +403,21 @@ index fbd2ff1..5f9e87d 100644
      hist.add_formatted_string(lines);
      hist.show();
  }
+diff --git a/crawl-ref/source/message.h b/crawl-ref/source/message.h
+index e8261ee..091efc9 100644
+--- a/crawl-ref/source/message.h
++++ b/crawl-ref/source/message.h
+@@ -152,7 +152,7 @@ namespace msg
+     };
+ }
+ 
+-void webtiles_send_messages(); // does nothing unless USE_TILE_WEB is defined
++void webtiles_send_messages(bool unfinished = false); // does nothing unless USE_TILE_WEB is defined
+ void webtiles_send_more_text(string);
+ 
+ void save_messages(writer& outf);
 diff --git a/crawl-ref/source/mon-cast.cc b/crawl-ref/source/mon-cast.cc
-index 3e4d09c..a3d5f40 100644
+index 3e4d09c..c0a21d8 100644
 --- a/crawl-ref/source/mon-cast.cc
 +++ b/crawl-ref/source/mon-cast.cc
 @@ -65,6 +65,7 @@
@@ -239,7 +428,17 @@ index 3e4d09c..a3d5f40 100644
  #include "shout.h"
  #include "spl-clouds.h"
  #include "spl-damage.h"
-@@ -9357,6 +9358,8 @@ void mons_cast_noise(monster* mons, const bolt &pbolt,
+@@ -9350,6 +9351,9 @@ void mons_cast_noise(monster* mons, const bolt &pbolt,
+          mons->friendly()    ? MSGCH_FRIEND_SPELL
+                              : MSGCH_MONSTER_SPELL);
+ 
++    if (spell_cast != SPELL_CANTRIP && !unseen) // SDC
++        sdc_step("cast", *mons, targeted ? pbolt.target : mons->pos());
++
+     if (silent || noise == 0)
+         mons_speaks_msg(mons, msg, chan, true);
+     else if (noisy(noise, mons->pos(), mons->mid) || !unseen)
+@@ -9357,6 +9361,8 @@ void mons_cast_noise(monster* mons, const bolt &pbolt,
          // noisy() returns true if the player heard the noise.
          mons_speaks_msg(mons, msg, chan);
      }
@@ -335,10 +534,27 @@ index 07afb1e..021d1a1 100644
  
  static bool _monster_needs_warning(const monster& mon)
 diff --git a/crawl-ref/source/ranged-attack.cc b/crawl-ref/source/ranged-attack.cc
-index 5f06527..af45793 100644
+index 5f06527..eb479c6 100644
 --- a/crawl-ref/source/ranged-attack.cc
 +++ b/crawl-ref/source/ranged-attack.cc
-@@ -143,6 +143,7 @@ bool ranged_attack::attack()
+@@ -21,6 +21,7 @@
+ #include "mon-util.h"
+ #include "monster.h"
+ #include "player.h"
++#include "sdc-events.h"
+ #include "spl-monench.h" //corona_monster
+ #include "stringutil.h"
+ #include "teleport.h"
+@@ -104,6 +105,8 @@ bool ranged_attack::attack()
+     sdc_capture();
+     if (!handle_phase_attempted())
+         return false;
++    if (!simu && attacker && defender && attacker != defender)
++        sdc_step("arrive", *attacker, defender->pos());
+ 
+     // XXX: Can this ever happen?
+     if (!defender->alive())
+@@ -143,6 +146,7 @@ bool ranged_attack::attack()
              {
                  if (!defender->alive())
                      handle_phase_killed();
@@ -346,7 +562,7 @@ index 5f06527..af45793 100644
                  handle_phase_end();
                  return false;
              }
-@@ -164,6 +165,7 @@ bool ranged_attack::attack()
+@@ -164,6 +168,7 @@ bool ranged_attack::attack()
          print_wounds(*defender->as_monster());
      }
  
@@ -376,10 +592,10 @@ index 36b4477..6eb61c4 100644
          const bool had_umbra = have_passive(passive_t::umbra);
 diff --git a/crawl-ref/source/sdc-events.cc b/crawl-ref/source/sdc-events.cc
 new file mode 100644
-index 0000000..7c1ac60
+index 0000000..3a58a00
 --- /dev/null
 +++ b/crawl-ref/source/sdc-events.cc
-@@ -0,0 +1,261 @@
+@@ -0,0 +1,311 @@
 +/**
 + * @file
 + * @brief SDC: events for the game page's popups and banners.
@@ -416,6 +632,7 @@ index 0000000..7c1ac60
 +#ifdef USE_TILE_WEB
 +#include "tileweb.h"
 +#endif
++#include "view.h"
 +
 +void sdc_hear::append(const string &s, msg_channel_type ch)
 +{
@@ -565,11 +782,60 @@ index 0000000..7c1ac60
 +#endif
 +}
 +
++void sdc_sync(bool map)
++{
++#ifdef USE_TILE_WEB
++    if (!crawl_state.game_started || crawl_state.generating_level
++        || crawl_state.game_is_arena())
++    {
++        return;
++    }
++    if (map)
++        viewwindow();
++    tiles.sdc_sync(map);
++#else
++    UNUSED(map);
++#endif
++}
++
++void sdc_step(const char *how, const actor &who, const coord_def &target)
++{
++#ifdef USE_TILE_WEB
++    if (!crawl_state.game_started || !in_bounds(who.pos())
++        || !you.see_cell(who.pos()) && !you.see_cell(target))
++    {
++        return;
++    }
++    sdc_sync(who.is_monster());
++    const monster *mon = who.as_monster();
++    const bool seen = !mon || you.can_see(*mon);
++    const coord_def a = tiles.sdc_client_pos(who.pos());
++    const coord_def d = tiles.sdc_client_pos(target);
++    tiles.json_open_object();
++    tiles.json_write_string("msg", "sdc_step");
++    tiles.json_write_string("how", how);
++    tiles.json_write_bool("seen", seen);
++    tiles.json_write_int("ax", a.x);
++    tiles.json_write_int("ay", a.y);
++    tiles.json_write_int("dx", d.x);
++    tiles.json_write_int("dy", d.y);
++    tiles.json_write_int("ai", mon && seen ? mon->client_id : 0);
++    tiles.json_write_string("af", !mon ? "p" : mon->friendly() ? "a"
++                                  : mon->neutral() ? "n" : "e");
++    tiles.json_write_bool("me", target == you.pos());
++    tiles.json_close_object();
++    tiles.finish_message();
++#else
++    UNUSED(how, who, target);
++#endif
++}
++
 +void sdc_ev_hurt(int dam, kill_method_type how, mid_t source)
 +{
 +#ifdef USE_TILE_WEB
 +    if (!crawl_state.game_started || dam <= 0)
 +        return;
++    sdc_sync(false);
 +    const monster *mon = monster_by_mid(source, false, true);
 +    const bool seen = mon && you.can_see(*mon);
 +    tiles.json_open_object();
@@ -643,10 +909,10 @@ index 0000000..7c1ac60
 +}
 diff --git a/crawl-ref/source/sdc-events.h b/crawl-ref/source/sdc-events.h
 new file mode 100644
-index 0000000..7354bc2
+index 0000000..3e7e57f
 --- /dev/null
 +++ b/crawl-ref/source/sdc-events.h
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,64 @@
 +/**
 + * @file
 + * @brief SDC: tells the game page about events that otherwise only show in
@@ -657,12 +923,14 @@ index 0000000..7354bc2
 +
 +#include <string>
 +
++#include "coord-def.h"
 +#include "kill-method-type.h"
 +#include "message.h"
 +#include "spl-cast.h"
 +
 +using std::string;
 +
++class actor;
 +class monster;
 +
 +// Remembers the last thing the game says while it exists, and the first thing
@@ -696,6 +964,13 @@ index 0000000..7354bc2
 +// the same for a spell it casts ("cast"), with the spell's icon and schools;
 +// at = whom it aims at as the log says it ("you", "the orc"), empty if nobody
 +void sdc_ev_cast(const monster &mon, spell_type spell, const string &at);
++// "sdc_step": an action in a fight begins, so the page can show a turn one
++// action at a time. What happened before it is sent first: the log so far, and
++// for a monster's action the map (it may have moved, or others died).
++// how = "melee", "shot", "arrive" (a missile reaching someone), "cast"
++void sdc_step(const char *how, const actor &who, const coord_def &target);
++// what an action did is known: the log so far, and the map if something died
++void sdc_sync(bool map);
 +// "sdc_hurt": health you just lost, and to what (the combat log's "taken")
 +void sdc_ev_hurt(int dam, kill_method_type how, mid_t source);
 +// the same without a place: "bane", "penance", "wrath", "item", "resist" (you)
@@ -759,3 +1034,63 @@ index e74fd5a..98bb852 100644
          }
  #endif
          majin_bo_vampirism(mon, min(damage, mon.stat_hp()));
+diff --git a/crawl-ref/source/throw.cc b/crawl-ref/source/throw.cc
+index 75611c7..2e5abb7 100644
+--- a/crawl-ref/source/throw.cc
++++ b/crawl-ref/source/throw.cc
+@@ -43,6 +43,7 @@
+ #include "showsymb.h"
+ #include "skills.h"
+ #include "sound.h"
++#include "sdc-events.h"
+ #include "spl-summoning.h"
+ #include "state.h"
+ #include "stringutil.h"
+@@ -954,6 +955,7 @@ bool mons_throw(monster* mons, ranged_attack_beam& ratk, bool teleport, bool was
+     beam.aimed_at_spot  |= _returning(weapon);
+ 
+     const bool thrown = is_throwable(mons, weapon);
++    sdc_step("shot", *mons, beam.target);
+     if (mons->observable())
+     {
+         mpr(make_stringf("%s%s %s %s.",
+diff --git a/crawl-ref/source/tileweb.cc b/crawl-ref/source/tileweb.cc
+index 98570d7..b99b82a 100644
+--- a/crawl-ref/source/tileweb.cc
++++ b/crawl-ref/source/tileweb.cc
+@@ -2655,6 +2655,23 @@ void TilesFramework::redraw()
+     m_last_tick_redraw = get_milliseconds();
+ }
+ 
++// SDC: the page shows a fight one action at a time, so it needs the log's
++// sentences (and the map, if anything moved or died) in the order of the
++// actions, not all at the end of the turn. Not redraw(): that works out the
++// whole status panel each time.
++void TilesFramework::sdc_sync(bool map)
++{
++    if (!has_receivers() || _send_lock)
++        return;
++    unwind_bool no_rentry(_send_lock, true);
++    webtiles_send_messages(true);
++    if (map && m_view_loaded)
++    {
++        _send_lock = false;
++        _send_map(false);
++    }
++}
++
+ void TilesFramework::update_minimap(const coord_def& gc)
+ {
+     if (gc.x < 0 || gc.x >= GXM || gc.y < 0 || gc.y >= GYM)
+diff --git a/crawl-ref/source/tileweb.h b/crawl-ref/source/tileweb.h
+index c409095..44a1f68 100644
+--- a/crawl-ref/source/tileweb.h
++++ b/crawl-ref/source/tileweb.h
+@@ -217,6 +217,7 @@ public:
+ 
+     // Super Dungeon Crawl: a map position as the web client numbers it
+     // (relative to m_origin, like every position in the map messages)
++    void sdc_sync(bool map);
+     coord_def sdc_client_pos(const coord_def &gc) const
+     {
+         return gc - m_origin;

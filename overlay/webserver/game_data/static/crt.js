@@ -15,7 +15,7 @@ define(["jquery", "./player", "./util", "./enums", "./dungeon_renderer",
         "./statusfx", "./statusauras", "./summonfx", "./terrainfx", "./wandfx",
         "./beamfx", "./rangedfx", "./barfx", "./itemfx", "./godfx_support", "./godfx_dark",
         "./godfx_martial", "./godfx_odd",
-        "./alive", "./depth", "./fogedge", "./mobile", "./dpad", "./mobilemenus", "./orbmenu", "./explore", "./offscreen", "./chardump", "./placebadge", "./notice", "./hovercard", "./portraits", "./turnplay", "./identcard", "./goldpop", "./scrolloutline", "./itemsheet", "./feedback", "./godcard", "./godmosaic", "./spellplate", "./wornpage", "./dropmenu", "./skillpage", "./portraitcap", "./events", "./combatlog", "require"],
+        "./alive", "./depth", "./fogedge", "./mobile", "./dpad", "./mobilemenus", "./orbmenu", "./explore", "./offscreen", "./chardump", "./placebadge", "./notice", "./hovercard", "./portraits", "./turnplay", "./identcard", "./goldpop", "./scrolloutline", "./itemsheet", "./feedback", "./godcard", "./godmosaic", "./spellplate", "./wornpage", "./dropmenu", "./skillpage", "./portraitcap", "./events", "./combatlog", "./steps", "require"],
 function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
     "use strict";
 
@@ -241,7 +241,7 @@ function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
         ["Effects", ["#CRT", "filter", "curve_amount", "bleed_amount",
                      "hud_crt", "scan_sweep", "#2.5D", "depth", "depth_rot_lock",
                      "depth_height", "#Visual effects", "alive", "combat_text", "wound_words", "kill_marker",
-                     "gold_popup", "scroll_outline", "pickup_popup", "status_words", "cast_popup", "enemy_casts", "#Busy turns", "turn_replay", "replay_speed", "attack_lines", "attack_line_style", "fight_numbers",
+                     "gold_popup", "scroll_outline", "pickup_popup", "status_words", "cast_popup", "enemy_casts", "#Fights", "fight_steps", "step_look", "fight_numbers",
                      "ranged_feel", "splash", "light_amount",
                      "fogedge_amount"]],
         ["Interface", ["hud_side", "turn_counter", "offscreen_arrows",

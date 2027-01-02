@@ -581,8 +581,8 @@ stops the build; `SDC_ALLOW_PATCH_FAIL=1` builds without it instead.
 - `zzz-busy-turns.patch` (`attack.cc/.h`, `melee-attack.cc`,
   `ranged-attack.cc`, `item-name.cc`, `tileweb.h`, `spl-damage.cc`): sends
   an `sdc_atk` message for every melee or ranged attack you can see
-  (positions, factions, names, result, damage, kill), for the page's turn
-  replay, attack lines and log hover (`turnplay.js`), and an `sdc_ident`
+  (positions, factions, names, result, damage, kill), for the page's
+  numbers and log hover (`turnplay.js`), and an `sdc_ident`
   message when an item type becomes known (`identcard.js`). Adds
   `sdc_client_pos()` to `tileweb.h`: positions in messages to the page are
   counted from the level's origin, like the map's; `spl-damage.cc`'s
@@ -655,7 +655,12 @@ stops the build; `SDC_ALLOW_PATCH_FAIL=1` builds without it instead.
   `ouch.cc`) reports each loss of health with its cause, `sdc_history`
   gives the turn of every line in the full history, the combat records
   carry the turn they belong to (`attack.cc`, `spl-damage.cc`), and a missile
-  that hits is no longer recorded as a miss (`ranged-attack.cc`). Must sort
+  that hits is no longer recorded as a miss (`ranged-attack.cc`). For fights
+  shown step by step (`steps.js`) a turn is sent in the order things happened:
+  `sdc_step` as an action begins (`melee-attack.cc`, `ranged-attack.cc`,
+  `throw.cc`, `mon-cast.cc`), with the log so far (`message.cc`, the last line
+  is taken back and sent again when more joins it) and the map for a
+  monster's action and after a death (`tileweb.cc` `sdc_sync`). Must sort
   after every patch above that touches these files.
 - `zzzzzzzzzzz-skill-screen.patch` (`skill-menu.cc`, `skill-menu.h`,
   `describe.cc`, `describe.h`, `tileweb.cc`): the skill screen (`m`) sends

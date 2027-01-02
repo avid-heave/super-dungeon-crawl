@@ -48,9 +48,9 @@
 // | num_hit | num_heavy | num_miss | spell_<family>[_in] | brand_<family>;
 // also sdc_spell_test_all() and sdc_combat_msg(text)
 define(["jquery", "./sdc_api", "./player", "./dungeon_renderer", "./enums",
-        "./map_knowledge", "./spellfx", "./fxkit", "comm", "./turnplay"],
+        "./map_knowledge", "./spellfx", "./fxkit", "comm"],
 function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
-          comm, turnplay) {
+          comm) {
     "use strict";
 
     api.register_option({ key: "combat_text", label: "Combat text",
@@ -1882,11 +1882,7 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
                        fam: s.fam || bfam, spell: s.spell,
                        brand: !s.fam && !!bfam, label: s.label,
                        res: s.res || bres };
-            // a replayed turn (turnplay.js) sets the time of each number
-            var dl = turnplay.slot("out", s.atk ? { x: s.atk.dx, y: s.atk.dy }
-                                   : s.cand ? { x: s.cand.px, y: s.cand.py }
-                                   : pos, s.name);
-            if (dl === null) dl = Math.min(order, 8) * STAGGER;
+            var dl = Math.min(order, 8) * STAGGER;
             show_fx(ev, pos, dl, null, { batched: true });
             if (s.kill) show_headstone(pos, dl);
             if (s.wound && !s.kill)
@@ -1912,8 +1908,7 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
                        target: c.attacker, close: c.close,
                        fam: c.fam || bfam, spell: c.spell,
                        brand: !c.fam && !!bfam };
-            var dl = turnplay.slot("in", null, c.attacker);
-            if (dl === null) dl = Math.min(order, 8) * STAGGER;
+            var dl = Math.min(order, 8) * STAGGER;
             show_fx(ev, { x: player.pos.x, y: player.pos.y }, dl, null,
                     { batched: true });
             order++;

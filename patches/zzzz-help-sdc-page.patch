@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..f1bbf75
 --- /dev/null
 +++ b/crawl-ref/docs/sdc_additions.txt
-@@ -0,0 +1,364 @@
+@@ -0,0 +1,368 @@
 +Super Dungeon Crawl additions
 +=============================
 +
@@ -33,7 +33,7 @@ index 0000000..f1bbf75
 +G, then < or >
 +             Travel to the floor above or below.
 +
-+Any key      During a replay of a busy turn, skip to the end.
++Any key      While a turn plays step by step, show the rest at once.
 +
 +Main menu    Arrow keys move between the cards, Enter or Space opens one,
 +             Esc closes a name box, Tab and Shift+Tab step through.
@@ -50,17 +50,21 @@ index 0000000..f1bbf75
 +Combat
 +======
 +
-+Replay of busy turns
-+    When three or more attacks happen in one turn, they are played back one
-+    after another, in the order they happened. Setting: "Replay busy turns
-+    in order"; speed: "Replay speed" (Fast, Normal, Slow, Very slow).
++Fights step by step
++    When several actions happen in one turn, they play one after another,
++    in the order they happened: the blow, its number, your health, the log
++    line, and the monsters' moves. Setting: "Each action in a fight" (0.8,
++    0.6, 0.4 or 0.2 seconds, or Instant, which shows the whole turn at once
++    as plain Stone Soup does). In a turn with more than 15 actions each one
++    is shorter.
++    A key, or a click on the map, while actions are still to come shows
++    the rest at once and does nothing else.
 +
-+Attack lines
-+    A short line from attacker to target: gold for you, teal for allies,
-+    red for enemies, grey for neutral monsters. Dashed for a miss, ending
-+    in a bar for a block. Setting: "Attack lines" (Only during replays,
-+    Always, Off) and "Attack line look" (Thin, Dotted, Chevron at target,
-+    Bold).
++Who is acting
++    A small arrowhead hangs over whoever acts: gold for you, teal for
++    allies, red for enemies, grey for neutral monsters. The creature nudges
++    towards its target. Setting: "Who is acting" (Pointer and nudge, Nudge
++    only).
 +
 +Damage numbers and labels
 +    Numbers float up from whoever is hurt, including in fights between

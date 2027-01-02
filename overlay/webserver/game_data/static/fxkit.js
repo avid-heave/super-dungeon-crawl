@@ -391,9 +391,21 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge) {
         var cut = old !== undefined && old.indexOf(text) === 0;
         api.emit("message_el", el);
         if (quiet || in_grace || cut) return;
-        var fresh = (old !== undefined && text.indexOf(old) === 0)
-                    ? text.slice(old.length) : text;
-        emit_text(fresh.trim());
+        emit_text(news_of(old, text));
+    }
+
+    // what a line says more than it did. Another "The orc misses you." makes it
+    // "... x2": that is the same sentence once more.
+    function news_of(old, text)
+    {
+        if (old === undefined) return text;
+        var base = old.replace(/\s+x\d+$/, ""), rep;
+        if (text.indexOf(base) !== 0) return text;
+        var more = text.slice(base.length);
+        if (more.indexOf(old.slice(base.length)) === 0) more = more.slice(old.length - base.length);
+        rep = /^\s+x\d+/.exec(more);
+        if (rep) more = (/[^.!?]*[.!?]+$/.exec(base) || [""])[0] + more.slice(rep[0].length);
+        return more.replace(/^[\s;]+/, "").trim();
     }
 
     function seed_all(root)
@@ -413,14 +425,31 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge) {
     function on_nodes(records)
     {
         var grace = now() - init_time < MSG_GRACE;
+        // the game takes its last line back to send it again, longer (a turn
+        // comes action by action): only what is new in it counts
+        var taken = null;
         records.forEach(function (r) {
+            Array.prototype.forEach.call(r.removedNodes, function (node) {
+                if (node.nodeType === 1 && node.classList.contains("game_message")
+                    && seen_msg.has(node)) taken = seen_msg.get(node);
+            });
             var own = owner_msg(r.target);
             if (own) process_msg(own, false, grace);
             Array.prototype.forEach.call(r.addedNodes, function (node) {
                 if (node.nodeType === 1)
                 {
                     if (node.classList.contains("game_message"))
+                    {
+                        if (taken !== null && !seen_msg.has(node)
+                            && node_text(node).indexOf(taken.replace(/\s+x\d+$/, "")) === 0)
+{
+                            seen_msg.set(node, taken);
+                            // (the same words again: still a new element)
+                            if (taken === node_text(node)) api.emit("message_el", node);
+                        }
+                        taken = null;
                         process_msg(node, false, grace);
+                    }
                     else if (node.id === "messages"
                              || node.querySelector(".game_message"))
                         seed_all(node);      // bulk re-insert (stock layout())

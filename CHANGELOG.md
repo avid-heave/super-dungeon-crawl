@@ -1,5 +1,28 @@
 # Changelog
 
+## Mac app 1.10.0 (build 35), 2027-01-02
+
+### Added
+- Fights play step by step: each action of a turn by itself, in the order it
+  happened, with its number, your health, its log line, and the monsters'
+  moves and deaths. The line of the action going on is lit in the log.
+  Setting "Each action in a fight": 0.8, 0.6 (the default), 0.4 or 0.2 seconds,
+  or Instant, which shows the whole turn at once like the original game.
+- A small arrowhead over whoever acts, in the colour of its side, and a nudge
+  of the creature towards its target. Setting "Who is acting": Pointer and
+  nudge (the default), or Nudge only.
+- A key, or a click on the map, while actions are still to come shows the rest
+  at once and does nothing else.
+
+### Changed
+- In a turn with more than 15 actions each one is shorter, so the turn takes no
+  longer than 15 would.
+- "-N" over the health bar adds up a whole turn.
+
+### Removed
+- The replay of busy turns, its speed, the attack lines and their looks (four
+  settings): this replaces them.
+
 ## Mac app 1.9.0 (build 34), 2027-01-02
 
 ### Added

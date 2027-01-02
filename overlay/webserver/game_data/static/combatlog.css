@@ -224,3 +224,6 @@ body.sdc-clog #sdc_clog.cl-win {
 .cl-slim .sdc-clg .cl-note { grid-column: 1 / -1; padding-left: calc(27px + 3ch); }
 .cl-slim .sdc-clg .cl-top { grid-template-columns: minmax(0, 1fr) 4ch 8ch 4ch 8ch; }
 .cl-slim .sdc-clg .cl-top .cl-num + * { padding-left: 1ch; }
+
+/* step by step (steps.js): the action going on */
+.sdc-stepping .cl-now { background: rgba(255, 224, 102, 0.16); }

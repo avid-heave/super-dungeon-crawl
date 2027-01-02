@@ -1835,6 +1835,9 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
             if (B.fight) shown = { B: B, views: [], fits: true, lines: 0, el: b.el };
         });
         if (changed) api.emit("log_clear");
+        // the action going on, while a turn plays step by step (steps.js)
+        $(root).find(".cl-now").removeClass("cl-now");
+        if (before) $(before).find(".cl-row, .cl-line").last().addClass("cl-now");
         if (at_end) root.scrollTop = root.scrollHeight;
         pill(pane);
     }

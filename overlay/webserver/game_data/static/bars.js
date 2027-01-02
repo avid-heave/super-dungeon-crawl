@@ -159,15 +159,18 @@ define(["jquery", "./sdc_api"], function ($, api) {
 
     // Damage this turn (option hp_turn_loss): HP lost within LOSS_JOIN ms
     // adds up into one "-N" badge above the right end of the HP cells, shown for
-    // LOSS_MS; while a turn replays (turnplay.js) the lost cells stay lit
-    // until it ends.
+    // LOSS_MS; while a turn plays step by step (steps.js) all its losses
+    // add up and the lost cells stay lit until it ends.
     api.register_option({ key: "hp_turn_loss",
                           label: "Damage this turn on the HP bar",
                           default: true });
     var LOSS_JOIN = 1500, LOSS_MS = 2600;
     var loss = { sum: 0, t: 0, timer: 0 };
-    var replay_until = 0;
-    api.on("replay", function (r) { replay_until = r && r.until || 0; });
+    var replay_until = 0, replay_from = 0;
+    api.on("replay", function (r) {
+        if (now_ms() > replay_until + 200) replay_from = now_ms();
+        replay_until = r && r.until || 0;
+    });
     function now_ms()
     {
         return window.performance ? window.performance.now() : Date.now();
@@ -180,7 +183,9 @@ define(["jquery", "./sdc_api"], function ($, api) {
     function show_loss($bar, n)
     {
         var t = now_ms();
-        loss.sum = t - loss.t < LOSS_JOIN ? loss.sum + n : n;
+        loss.sum = t - loss.t < LOSS_JOIN
+                   || t < replay_until + 200 && loss.t > replay_from - LOSS_JOIN
+                   ? loss.sum + n : n;
         loss.t = t;
         var el = $bar.find(".sdc-loss")[0];
         if (!el) return;
