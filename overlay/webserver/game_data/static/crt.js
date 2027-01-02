@@ -15,7 +15,7 @@ define(["jquery", "./player", "./util", "./enums", "./dungeon_renderer",
         "./statusfx", "./statusauras", "./summonfx", "./terrainfx", "./wandfx",
         "./beamfx", "./rangedfx", "./barfx", "./itemfx", "./godfx_support", "./godfx_dark",
         "./godfx_martial", "./godfx_odd",
-        "./alive", "./depth", "./fogedge", "./mobile", "./dpad", "./mobilemenus", "./orbmenu", "./explore", "./offscreen", "./chardump", "./placebadge", "./notice", "./hovercard", "./portraits", "./turnplay", "./identcard", "./goldpop", "./scrolloutline", "./itemsheet", "./feedback", "./godcard", "./godmosaic", "./spellplate", "./wornpage", "./dropmenu", "./skillpage", "./portraitcap", "./events", "require"],
+        "./alive", "./depth", "./fogedge", "./mobile", "./dpad", "./mobilemenus", "./orbmenu", "./explore", "./offscreen", "./chardump", "./placebadge", "./notice", "./hovercard", "./portraits", "./turnplay", "./identcard", "./goldpop", "./scrolloutline", "./itemsheet", "./feedback", "./godcard", "./godmosaic", "./spellplate", "./wornpage", "./dropmenu", "./skillpage", "./portraitcap", "./events", "./combatlog", "require"],
 function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
     "use strict";
 
@@ -244,7 +244,7 @@ function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
                      "ranged_feel", "splash", "light_amount",
                      "fogedge_amount"]],
         ["Interface", ["hud_side", "turn_counter", "offscreen_arrows",
-                       "notice_marker", "hover_card", "log_colours", "log_hover",
+                       "notice_marker", "hover_card", "combat_log", "log_colours", "log_hover",
                        "hp_turn_loss", "ident_card", "item_sheet", "worn_page", "drop_page", "skill_page", "spell_plate", "status_pulse", "buff_ending", "levelup_banner", "god_banner", "god_style", "danger_banner", "event_banner", "#Mobile",
                        "mobile", "mobile_menus", "msg_fade"]],
         ["Other", []]

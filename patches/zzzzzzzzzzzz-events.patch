@@ -96,6 +96,18 @@ index 3896111..d29f035 100644
  
      return make_stringf(resist_messages[index][0].c_str(),
                          conj_verb(resist_messages[index][1]).c_str());
+diff --git a/crawl-ref/source/attack.cc b/crawl-ref/source/attack.cc
+index 2377862..f4d0259 100644
+--- a/crawl-ref/source/attack.cc
++++ b/crawl-ref/source/attack.cc
+@@ -142,6 +142,7 @@ void attack::sdc_report()
+     const coord_def d = tiles.sdc_client_pos(sdc_dpos);
+     tiles.json_open_object();
+     tiles.json_write_string("msg", "sdc_atk");
++    tiles.json_write_int("turn", you.num_turns);
+     tiles.json_write_int("ax", a.x);
+     tiles.json_write_int("ay", a.y);
+     tiles.json_write_int("dx", d.x);
 diff --git a/crawl-ref/source/god-wrath.cc b/crawl-ref/source/god-wrath.cc
 index 3340b16..da97b03 100644
 --- a/crawl-ref/source/god-wrath.cc
@@ -182,7 +194,7 @@ index fbd2ff1..23b655d 100644
      }
  
 diff --git a/crawl-ref/source/mon-cast.cc b/crawl-ref/source/mon-cast.cc
-index 3e4d09c..4f8baf8 100644
+index 3e4d09c..a3d5f40 100644
 --- a/crawl-ref/source/mon-cast.cc
 +++ b/crawl-ref/source/mon-cast.cc
 @@ -65,6 +65,7 @@
@@ -198,7 +210,7 @@ index 3e4d09c..4f8baf8 100644
          mons_speaks_msg(mons, msg, chan);
      }
 +    if (spell_cast != SPELL_CANTRIP) // SDC: it does nothing
-+        sdc_ev_mon("cast", *mons, spell_title(spell_cast));
++        sdc_ev_cast(*mons, spell_cast, targeted ? target : "");
  }
  
  static const int MIN_THROW_DIST = 2;
@@ -246,6 +258,26 @@ index e2d0cc6..3234cff 100644
  
      take_note(Note(NOTE_GET_BANE, bane, 0, reason));
  
+diff --git a/crawl-ref/source/ouch.cc b/crawl-ref/source/ouch.cc
+index 219cb51..990f77b 100644
+--- a/crawl-ref/source/ouch.cc
++++ b/crawl-ref/source/ouch.cc
+@@ -62,6 +62,7 @@
+ #include "prompt.h"
+ #include "random.h"
+ #include "religion.h"
++#include "sdc-events.h"
+ #include "shopping.h"
+ #include "shout.h"
+ #include "spl-clouds.h"
+@@ -1511,6 +1512,7 @@ void ouch(int dam, kill_method_type death_type, mid_t source, const char *aux,
+     you.source_damage += dam;
+ 
+     dec_hp(dam, true);
++    sdc_ev_hurt(dam, death_type, source); // SDC
+ 
+     // Even if we have low HP messages off, we'll still give a
+     // big hit warning (in this case, a hit for half our HPs) -- bwr
 diff --git a/crawl-ref/source/player-notices.cc b/crawl-ref/source/player-notices.cc
 index 07afb1e..021d1a1 100644
 --- a/crawl-ref/source/player-notices.cc
@@ -268,6 +300,26 @@ index 07afb1e..021d1a1 100644
  }
  
  static bool _monster_needs_warning(const monster& mon)
+diff --git a/crawl-ref/source/ranged-attack.cc b/crawl-ref/source/ranged-attack.cc
+index 5f06527..af45793 100644
+--- a/crawl-ref/source/ranged-attack.cc
++++ b/crawl-ref/source/ranged-attack.cc
+@@ -143,6 +143,7 @@ bool ranged_attack::attack()
+             {
+                 if (!defender->alive())
+                     handle_phase_killed();
++                did_hit = true; // SDC: for the attack record
+                 handle_phase_end();
+                 return false;
+             }
+@@ -164,6 +165,7 @@ bool ranged_attack::attack()
+         print_wounds(*defender->as_monster());
+     }
+ 
++    did_hit = !shield_blocked && ev_margin >= 0; // SDC: for the attack record
+     handle_phase_end();
+ 
+     return true;
 diff --git a/crawl-ref/source/religion.cc b/crawl-ref/source/religion.cc
 index 36b4477..6eb61c4 100644
 --- a/crawl-ref/source/religion.cc
@@ -290,10 +342,10 @@ index 36b4477..6eb61c4 100644
          const bool had_umbra = have_passive(passive_t::umbra);
 diff --git a/crawl-ref/source/sdc-events.cc b/crawl-ref/source/sdc-events.cc
 new file mode 100644
-index 0000000..8e6daf4
+index 0000000..7c1ac60
 --- /dev/null
 +++ b/crawl-ref/source/sdc-events.cc
-@@ -0,0 +1,209 @@
+@@ -0,0 +1,261 @@
 +/**
 + * @file
 + * @brief SDC: events for the game page's popups and banners.
@@ -372,6 +424,7 @@ index 0000000..8e6daf4
 +    const string res = result;
 +    tiles.json_open_object();
 +    tiles.json_write_string("msg", "sdc_cast_end");
++    tiles.json_write_int("turn", you.num_turns);
 +    tiles.json_write_string("r", res);
 +    tiles.json_write_string("name", name);
 +    tiles.json_write_int("tile", tile);
@@ -430,24 +483,75 @@ index 0000000..8e6daf4
 +        send(worked ? "ok" : failed ? "fail" : "no", name, tile, "");
 +}
 +
++#ifdef USE_TILE_WEB
++// the start of an "sdc_ev" about a monster; the caller closes it
++static void _open_mon_event(const char *kind, const monster &mon,
++                            const string &what)
++{
++    const coord_def p = tiles.sdc_client_pos(mon.pos());
++    tiles.json_open_object();
++    tiles.json_write_string("msg", "sdc_ev");
++    tiles.json_write_string("k", kind);
++    tiles.json_write_int("turn", you.num_turns);
++    tiles.json_write_int("x", p.x);
++    tiles.json_write_int("y", p.y);
++    tiles.json_write_int("id", mon.client_id);
++    tiles.json_write_string("name", mon.name(DESC_PLAIN));
++    tiles.json_write_bool("ally", mon.wont_attack());
++    tiles.json_write_string("what", what);
++}
++#endif
++
 +void sdc_ev_mon(const char *kind, const monster &mon, const string &what)
 +{
 +#ifdef USE_TILE_WEB
 +    if (!crawl_state.game_started || !you.can_see(mon))
 +        return;
-+    const coord_def p = tiles.sdc_client_pos(mon.pos());
-+    tiles.json_open_object();
-+    tiles.json_write_string("msg", "sdc_ev");
-+    tiles.json_write_string("k", kind);
-+    tiles.json_write_int("x", p.x);
-+    tiles.json_write_int("y", p.y);
-+    tiles.json_write_string("name", mon.name(DESC_PLAIN));
-+    tiles.json_write_bool("ally", mon.wont_attack());
-+    tiles.json_write_string("what", what);
++    _open_mon_event(kind, mon, what);
 +    tiles.json_close_object();
 +    tiles.finish_message();
 +#else
 +    UNUSED(kind, mon, what);
++#endif
++}
++
++void sdc_ev_cast(const monster &mon, spell_type spell, const string &at)
++{
++#ifdef USE_TILE_WEB
++    if (!crawl_state.game_started || !you.can_see(mon) || !is_valid_spell(spell))
++        return;
++    _open_mon_event("cast", mon, spell_title(spell));
++    tiles.json_write_int("tile", tileidx_spell(spell));
++    tiles.json_write_string("schools", spell_schools_string(spell));
++    tiles.json_write_string("at", at);
++    tiles.json_close_object();
++    tiles.finish_message();
++#else
++    UNUSED(mon, spell, at);
++#endif
++}
++
++void sdc_ev_hurt(int dam, kill_method_type how, mid_t source)
++{
++#ifdef USE_TILE_WEB
++    if (!crawl_state.game_started || dam <= 0)
++        return;
++    const monster *mon = monster_by_mid(source, false, true);
++    const bool seen = mon && you.can_see(*mon);
++    tiles.json_open_object();
++    tiles.json_write_string("msg", "sdc_hurt");
++    tiles.json_write_int("turn", you.num_turns);
++    tiles.json_write_int("n", dam);
++    tiles.json_write_string("how", how == KILLED_BY_MONSTER ? "hit"
++                                   : how == KILLED_BY_BEAM ? "beam"
++                                   : how == KILLED_BY_POISON ? "poison"
++                                   : how == KILLED_BY_CLOUD ? "cloud" : "");
++    tiles.json_write_int("id", seen ? mon->client_id : 0);
++    tiles.json_write_string("name", seen ? mon->name(DESC_PLAIN) : "");
++    tiles.json_close_object();
++    tiles.finish_message();
++#else
++    UNUSED(dam, how, source);
 +#endif
 +}
 +
@@ -505,10 +609,10 @@ index 0000000..8e6daf4
 +}
 diff --git a/crawl-ref/source/sdc-events.h b/crawl-ref/source/sdc-events.h
 new file mode 100644
-index 0000000..18095d4
+index 0000000..7354bc2
 --- /dev/null
 +++ b/crawl-ref/source/sdc-events.h
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,55 @@
 +/**
 + * @file
 + * @brief SDC: tells the game page about events that otherwise only show in
@@ -519,6 +623,7 @@ index 0000000..18095d4
 +
 +#include <string>
 +
++#include "kill-method-type.h"
 +#include "message.h"
 +#include "spl-cast.h"
 +
@@ -552,8 +657,13 @@ index 0000000..18095d4
 +};
 +
 +// "sdc_ev": something that happened to a monster, shown on its tile.
-+// "cast" (what = the spell), "resist", "died" (an ally)
++// "resist", "died" (an ally)
 +void sdc_ev_mon(const char *kind, const monster &mon, const string &what);
++// the same for a spell it casts ("cast"), with the spell's icon and schools;
++// at = whom it aims at as the log says it ("you", "the orc"), empty if nobody
++void sdc_ev_cast(const monster &mon, spell_type spell, const string &at);
++// "sdc_hurt": health you just lost, and to what (the combat log's "taken")
++void sdc_ev_hurt(int dam, kill_method_type how, mid_t source);
 +// the same without a place: "bane", "penance", "wrath", "item", "resist" (you)
 +void sdc_ev_text(const char *kind, const string &what, const string &more = "");
 +// "sdc_enc": a dangerous enemy came into view
@@ -599,3 +709,19 @@ index c938d69..ae5e624 100644
  void do_post_spellcast_effects(spell_type spell)
  {
      const int demonic_magic = you.get_mutation_level(MUT_DEMONIC_MAGIC);
+diff --git a/crawl-ref/source/spl-damage.cc b/crawl-ref/source/spl-damage.cc
+index e74fd5a..98bb852 100644
+--- a/crawl-ref/source/spl-damage.cc
++++ b/crawl-ref/source/spl-damage.cc
+@@ -556,8 +556,9 @@ static void _player_hurt_monster(monster &mon, int damage, beam_type flavour,
+         {
+             const coord_def cp = tiles.sdc_client_pos(mon.pos());
+             tiles.send_message("{\"msg\":\"sdc_dmg\",\"x\":%d,\"y\":%d,"
+-                               "\"n\":%d,\"f\":\"%s\"}", cp.x,
+-                               cp.y, damage, _sdc_flavour(flavour));
++                               "\"n\":%d,\"f\":\"%s\",\"turn\":%d}", cp.x,
++                               cp.y, damage, _sdc_flavour(flavour),
++                               you.num_turns);
+         }
+ #endif
+         majin_bo_vampirism(mon, min(damage, mon.stat_hp()));

@@ -1,5 +1,29 @@
 # Changelog
 
+## Mac app 1.7.0 (build 31), 2027-01-02
+
+### Added
+- The message log is grouped by turn while you fight. A top line has the turn,
+  the damage you took and the damage you dealt. Under it every attack is a
+  line with the monster's picture, in the order it happened, with what came of
+  it stepped in below ("killed", "You are poisoned."). Spells show the game's
+  icon and name in the colour of their school, for enemies and allies too. A
+  number of at least a quarter of your maximum health stands in a red block.
+  Level-ups, skills and new enemies appear where they happened. The two turns
+  before shrink to a grey line each. The log grows to 13 lines in a fight and
+  goes back to its usual size afterwards. Lines that aren't part of a fight
+  stay in the game's own words. Setting: "Combat log" on the Interface tab
+  (Grouped by turn, The game's own). Phones and windows up to 700 pixels wide
+  keep the game's own log.
+
+### Changed
+- The quick-use bar moves to the right of the open combat log, or above it
+  where there is no room beside it.
+
+### Fixed
+- An arrow or other missile that hit was reported to the page as a miss, so
+  its damage number could come with a "MISS".
+
 ## Mac app 1.6.2 (build 30), 2026-12-31
 
 ### Fixed

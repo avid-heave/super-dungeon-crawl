@@ -649,7 +649,12 @@ stops the build; `SDC_ALLOW_PATCH_FAIL=1` builds without it instead.
   `godmosaic.js` their two mosaic looks): `sdc_cast_end` (a spell or ability
   worked, failed and what that did to you, or was refused and why), `sdc_ev`
   (an enemy casts or resists, an ally dies, gear changed by a scroll, banes,
-  penance, wrath) and `sdc_enc` (a dangerous enemy came into view). Must sort
+  penance, wrath) and `sdc_enc` (a dangerous enemy came into view). For the combat log
+  grouped by turn (`combatlog.js`) an enemy's or ally's cast also carries the
+  spell's icon, schools, aim and the caster's id, `sdc_hurt` (hook in
+  `ouch.cc`) reports each loss of health with its cause, the combat records
+  carry the turn they belong to (`attack.cc`, `spl-damage.cc`), and a missile
+  that hits is no longer recorded as a miss (`ranged-attack.cc`). Must sort
   after every patch above that touches these files.
 - `zzzzzzzzzzz-skill-screen.patch` (`skill-menu.cc`, `skill-menu.h`,
   `describe.cc`, `describe.h`, `tileweb.cc`): the skill screen (`m`) sends

@@ -222,5 +222,5 @@ function (api, kit, fb, gc, map_knowledge, cr, main, tileinfo_player, util) {
         return true;
     }
 
-    return { show: show };
+    return { show: show, picture: picture };    // picture: also combatlog.js
 });

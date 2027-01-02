@@ -1350,7 +1350,10 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
         if ((m = MISS_RE.exec(s)))
             return { k: "miss", target: m[2], close: m[1] };
         if (!/^You/.test(s) && (m = MON_MISS_RE.exec(s)))
-            return { k: "mon_miss", attacker: m[1], close: m[2] };
+            // ("The arrow closely misses you." doesn't name who shot it)
+            return PROJ_SUBJ.test(m[1])
+                   ? { k: "mon_miss", close: m[2], proj: true }
+                   : { k: "mon_miss", attacker: m[1], close: m[2] };
         if ((m = PROJ_MISS_RE.exec(s)))
             return { k: /^you$/i.test(m[2]) ? "mon_miss" : "miss",
                      target: m[2], close: m[1], proj: true };
@@ -1497,13 +1500,17 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
 
     // Pair each attack record with a strike from the log lines (same target
     // name, same result, in order); records with no line become strikes.
-    function reconcile(st, atks)
+    // Returns those of your own attacks that had no line. Also used by
+    // combatlog.js, for a whole turn at once.
+    function pair(st, atks)
     {
+        var lost = [];
         atks.forEach(function (e) {
-            var hit = e.r === "hit";
-            var k = hit ? "hit" : e.r === "block" ? "deflect" : "miss";
+            var hit = e.r === "hit", none = hit && !(e.n > 0) && !e.k;
             if (e.af === "p")
             {
+                // (a hit that did no damage has a line of its own kind)
+                var k = none || e.r === "block" ? "deflect" : hit ? "hit" : "miss";
                 // same name and result; among same-named monsters (a cleave
                 // on three goblins) the line with the same damage first
                 var dn = norm_name(e.dn);
@@ -1518,44 +1525,59 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
                         || fits[0];
                 if (!s)
                 {
-                    if (hit && !(e.n > 0) && !e.k) return;   // nothing to show
+                    if (none) return;   // nothing to show
                     s = { k: k, name: dn, damage: null, sev: 0,
-                          kind: "melee", brands: [], kill: false,
+                          kind: "melee", brands: [], kill: false, src: [],
                           label: k === "deflect" ? "BLOCK" : null };
                     st.out.push(s);
-                    // its line may still come in the next batch
-                    orphans.push({ e: e, k: k, name: dn, t: now() });
+                    lost.push({ e: e, k: k, name: dn });
                 }
                 s.atk = e;
                 if (hit && e.n > 0 && line_damage(s) === null) s.atk_n = e.n;
                 if (hit && e.k) s.kill = true;
                 return;
             }
-            var an = norm_name(e.an), o = null;
-            var ck = hit ? "mon_hit" : e.r === "block" ? "mon_deflect"
-                                                        : "mon_miss";
-            for (var j = 0; j < st.inc.length && !o; j++)
+            var an = norm_name(e.an);
+            var ck = none || e.r === "block" ? "mon_deflect"
+                     : hit ? "mon_hit" : "mon_miss";
+            // the line that names the attacker, then one with the same
+            // damage ("The arrow hits you for 5!"), then one without a name,
+            // but never a spell's ("The bolt of fire hits you for 13!")
+            // (but "The fire elemental hits you." is no spell)
+            function named(y)
             {
-                var y = st.inc[j];
-                if (!y.atk && y.c.k === ck
-                    && (!y.c.attacker || name_match(norm_name(y.c.attacker), an)))
-                    o = y;
+                var who = y.c.attacker || y.c.spell;
+                return who && name_match(norm_name(who), an) > 0;
             }
+            var can = st.inc.filter(function (y) {
+                return !y.atk && y.c.k === ck && (!y.c.attacker || named(y)); });
+            var o = can.filter(function (y) { return named(y) && y.c.damage === e.n; })[0]
+                    || can.filter(named)[0]
+                    || can.filter(function (y) { return hit && y.c.damage === e.n; })[0]
+                    || can.filter(function (y) { return !y.c.fam; })[0];
             if (!o)
             {
-                if (hit && !(e.n > 0)) return;
+                if (none) return;
                 o = { c: { k: ck, attacker: an, damage: null, sev: 0,
                            label: ck === "mon_deflect" ? "BLOCK" : null },
-                      brands: [], order: st.out.length + st.inc.length };
+                      brands: [], src: [], order: st.out.length + st.inc.length };
                 st.inc.push(o);
             }
             o.atk = e;
             if (hit && e.n > 0 && o.c.damage == null) o.atk_n = e.n;
         });
+        return lost;
+    }
+
+    function reconcile(st, atks)
+    {
+        var t = now();
+        // their lines may still come in the next batch
+        pair(st, atks).forEach(function (r) {
+            orphans.push({ e: r.e, k: r.k, name: r.name, t: t }); });
         // lines whose attack was already shown from its record alone, in
         // the batch before (a missile's line can come a few frames late):
         // don't show the number twice
-        var t = now();
         orphans = orphans.filter(function (r) { return t - r.t < 1500; });
         st.out.forEach(function (x) {
             if (x.atk) return;
@@ -1572,6 +1594,7 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
         });
     }
 
+    // Each strike keeps the lines it came from in `src`, in order.
     function build_strikes(evs)
     {
         var out = [], inc = [];
@@ -1594,7 +1617,7 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
                       sev: c.sev || 0, verb: c.verb, close: c.close,
                       fam: c.fam || null, spell: c.spell || null,
                       kind: c.fam ? "spell" : c.proj ? "proj" : "melee",
-                      brands: [], kill: false, res: c.res || null };
+                      brands: [], kill: false, res: c.res || null, src: [c] };
                 s.aux = s.kind === "melee" && AUX_VERB.test(c.verb || "");
                 out.push(s);
                 break;
@@ -1602,20 +1625,20 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
                 out.push({ k: "deflect", name: name, label: c.label,
                            damage: null, sev: 0, verb: c.verb,
                            kind: c.proj ? "proj" : "melee", brands: [],
-                           kill: false });
+                           kill: false, src: [c] });
                 break;
             case "wound":
                 s = last_strike(name, function (x) { return x.k === "hit"; });
-                if (s) s.wound = { word: c.word, lvl: c.lvl };
+                if (s) { s.wound = { word: c.word, lvl: c.lvl }; s.src.push(c); }
                 break;
             case "kill":
                 s = last_strike(name, function (x) { return !x.kill; });
-                if (s) s.kill = true;
+                if (s) { s.kill = true; s.src.push(c); }
                 else
                     // the hit (and its number) went out in an earlier batch:
                     // only the kill pop, never the same number twice
                     out.push({ k: "hit", name: name, kill: true, kind: "kill",
-                               damage: null, sev: 0, brands: [] });
+                               damage: null, sev: 0, brands: [], src: [c] });
                 break;
             case "brand":
                 if (c.vamp)
@@ -1627,24 +1650,24 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
                 }
                 else
                     s = last_strike(name, function (x) { return x.k === "hit"; });
-                if (s) s.brands.push(c);
+                if (s) { s.brands.push(c); s.src.push(c); }
                 else if (c.own && !c.vamp)
                     out.push({ k: "hit", name: name, brand_only: true,
                                kind: c.proj ? "proj" : "melee",
                                damage: null, sev: c.sev, brands: [c],
-                               kill: false });
+                               kill: false, src: [c] });
                 break;
             case "mon_hit":
             case "mon_miss":
             case "mon_deflect":
-                inc.push({ c: c, brands: [], order: out.length + inc.length });
+                inc.push({ c: c, brands: [], src: [c], order: out.length + inc.length });
                 break;
             case "mon_brand":
                 for (var i = inc.length - 1; i >= 0; i--)
-                    if (inc[i].c.k === "mon_hit") { inc[i].brands.push(c); return; }
+                    if (inc[i].c.k === "mon_hit") { inc[i].brands.push(c); inc[i].src.push(c); return; }
                 if (c.own)
                     inc.push({ c: { k: "mon_hit", sev: c.sev, damage: null },
-                               brands: [c], order: out.length + inc.length });
+                               brands: [c], src: [c], order: out.length + inc.length });
                 break;
             }
         });
@@ -2041,5 +2064,8 @@ function ($, api, player, dungeon_renderer, enums, map_knowledge, spellfx, kit,
     // a server damage event (debug): sdc_combat_dmg({x, y, n, f})
     window.sdc_combat_dmg = on_sdc_dmg;
 
-    return {};
+    // for combatlog.js, which reads the same lines and records
+    return { classify: classify, build_strikes: build_strikes, pair: pair,
+             line_damage: line_damage, norm_name: norm_name,
+             name_match: name_match };
 });

@@ -68,14 +68,19 @@ function ($, comm, api, scroll, req) {
     // the game's own skill pictures, which only its desktop tiles version
     // shows, without their button frame
 
-    var gui = null, gui_img = null, pics = {};
+    var gui = null, gui_img = null, pics = {}, waiting = [];
 
     function load_gui()
     {
         if (gui) return;
         req(["./tileinfo-gui"], function (g) {
             var img = new Image();
-            img.onload = function () { gui = g; gui_img = img; redraw(); };
+            img.onload = function () {
+                gui = g;
+                gui_img = img;
+                redraw();
+                waiting.splice(0).forEach(function (f) { f(); });
+            };
             var known = document.querySelector("img[src*='gui.png']");
             img.src = known ? known.src : req.toUrl("./gui.png");
         });
@@ -729,5 +734,14 @@ function ($, comm, api, scroll, req) {
 
     window.sdc_skills_last = function () { return { data: data, sel: sel, cur: cur }; };
 
-    return {};
+    // for combatlog.js: a skill's picture by its name in tileinfo-gui
+    // ("AXES"), handed to fn when the pictures have loaded
+    function icon(key, fn)
+    {
+        if (gui) { fn(gui[key + "_ON"] ? pic({ tile: gui[key + "_ON"] }) : null); return; }
+        waiting.push(function () { icon(key, fn); });
+        load_gui();
+    }
+
+    return { icon: icon };
 });

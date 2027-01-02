@@ -420,6 +420,16 @@ function ($, api, player, dungeon_renderer, map_knowledge, kit, comm) {
         var mons = visible();
         var out = [], have = {};
         function add(o) { var k = o.x + "," + o.y; if (!have[k]) { have[k] = 1; out.push(o); } }
+        // a row of the grouped log knows its monsters (combatlog.js)
+        if (el.sdcMons)
+        {
+            el.sdcMons.forEach(function (w) {
+                var m = w.id && mons.filter(function (q) { return q.id === w.id; })[0];
+                if (m) add({ x: m.x, y: m.y, seen: true });
+                else if (w.x !== undefined) add({ x: w.x, y: w.y, seen: false });
+            });
+            return out.slice(0, 8);
+        }
         if (t)
             recent.forEach(function (e) {
                 if (Math.abs(e.t_arr - t) > 2500) return;
@@ -465,7 +475,11 @@ function ($, api, player, dungeon_renderer, map_knowledge, kit, comm) {
         marks.push(host);
     }
 
-    api.on("message_el", function (el) {
+    api.on("message_el", hoverable);
+    api.on("log_row", hoverable);           // combatlog.js
+    api.on("log_clear", clear_marks);
+    function hoverable(el)
+    {
         if (!el || el._sdc_tp) return;
         el._sdc_tp = true;
         if (line_time) line_time.set(el, now());
@@ -480,7 +494,7 @@ function ($, api, player, dungeon_renderer, map_knowledge, kit, comm) {
             el.classList.remove("sdc-tp-hov");
             clear_marks();
         });
-    });
+    }
 
     // Lifecycle ---------------------------------------------------------------
 

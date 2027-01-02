@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..f1bbf75
 --- /dev/null
 +++ b/crawl-ref/docs/sdc_additions.txt
-@@ -0,0 +1,336 @@
+@@ -0,0 +1,351 @@
 +Super Dungeon Crawl additions
 +=============================
 +
@@ -88,10 +88,25 @@ index 0000000..f1bbf75
 +    A red "!" on every hostile monster that is awake and aware of you
 +    ("Mark monsters that noticed you").
 +
++Combat log
++    While you fight, the messages are grouped by turn. The top line has the
++    turn, the damage you took and the damage you dealt. Under it every attack
++    is a line, in the order it happened, with what came of it stepped in
++    below: green is yours, orange is on you, white is between others, and a
++    dimmer shade is a miss. Spells show the game's icon and the colour of
++    their school. Older turns shrink to one grey line.
++    A number in a red block is at least a quarter of your maximum health.
++    Each hit and the turn's total are judged on their own, so several small
++    hits can turn the total red while none of them is.
++    In a crowd the misses, then the smallest hits, share a line ("3 others
++    miss"). Anything that isn't part of a fight stays in the game's own
++    words, and Ctrl+P still lists every message. Setting: "Combat log"
++    (Grouped by turn, The game's own).
++
 +Coloured log
-+    Combat messages are coloured by what they mean for you: green good,
-+    orange a hit on you, red a heavy hit, grey of little consequence
-+    ("Combat log colours").
++    In the game's own log, combat messages are coloured by what they mean
++    for you: green good, orange a hit on you, red a heavy hit, grey of
++    little consequence ("Combat log colours").
 +
 +Damage this turn
 +    HP lost in the last moments adds up into a "-N" badge above the HP bar
