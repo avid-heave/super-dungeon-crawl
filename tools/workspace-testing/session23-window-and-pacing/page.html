@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Floating log and step-by-step fights</title>
+<meta name="claude:search" content="Playable mockup of a roguelike's combat log as a floating window over the map, which can be dragged, resized and scrolled, beside the log at the bottom of the screen. Three real turns of a crowded fight play one action at a time at four speeds. Keys jump from turn to turn in the log and in the full history.">
+<meta name="viewport" content="width=device-width">
+<style>
+:root{color-scheme:dark;--bg:#12100e;--ink:#efe6d6;--dim:#a99c88;--line:#3a332a;--hot:#d3f07a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Cardo,Georgia,serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+#stage{position:relative;background:#000;overflow:hidden;touch-action:pan-y}
+#game{position:absolute;left:0;top:0;transform-origin:0 0;font:16px/1.4 "DejaVu Sans Mono",Menlo,Consolas,monospace;color:#d6d6d6}
+#game>*{position:absolute}
+#map{width:0;height:0}#map>*{position:absolute}#map img{display:block;image-rendering:pixelated}
+.mon{width:32px;height:32px;margin:-16px 0 0 -16px;transition:left .25s,top .25s,opacity .3s}
+.num{font:bold 21px/1 "DejaVu Sans Mono",Menlo,monospace;text-shadow:0 0 3px #000,1px 1px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000;transform:translate(-50%,-50%);white-space:nowrap;animation:up 1s ease-out both}
+.num.s{font-size:13px}@keyframes up{0%{opacity:0;margin-top:6px}15%{opacity:1;margin-top:-4px}70%{opacity:1}100%{opacity:0;margin-top:-26px}}
+#hud{right:12px;top:10px;width:283px;height:156px}#hud>*{position:absolute}
+#cells{left:33px;top:28px;display:flex;gap:2px}#cells i{width:15px;height:22px;background:repeating-conic-gradient(#8c2b2b 0 25%,#1a0606 0 50%) 0 0/6px 6px}#cells i.on{background:#ff5252}
+#hp{right:8px;top:29px;font-weight:bold;color:#eee}
+#pane{left:0;right:0;bottom:28px;height:157px;border-top:1px solid #6b4e1a;background:#000603}
+.scr{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#6b4e1a transparent;padding:0 1ch}
+#pane .scr{position:absolute;inset:0}
+#win{display:flex;flex-direction:column;background:rgba(6,6,8,.9);border:1px solid #8a6424;box-shadow:0 6px 24px #000}
+#win .bar{flex:none;display:flex;align-items:center;gap:6px;height:30px;padding:0 6px 0 10px;background:#1c1509;color:#d9a520;cursor:move;touch-action:none;user-select:none;-webkit-user-select:none}
+.bar b{flex:1}.bar button,#hist .none{min-height:0;height:24px;min-width:28px;padding:0 7px;font:bold 15px/1 "DejaVu Sans Mono",Menlo,monospace;background:#2a200f;color:#ffd777;border:1px solid #6b4e1a;border-radius:2px}
+#win .scr{flex:1}
+.grip{position:absolute;touch-action:none}
+.new{position:absolute;right:16px;bottom:40px;min-height:0;font:bold 14px/1 "DejaVu Sans Mono",Menlo,monospace;padding:7px 10px;background:#2c7d74;color:#fff;border:0;border-radius:2px}
+.ask{flex:none;color:#3bc6c6;padding:3px 1ch;border-top:1px solid #33506a;background:#04090c}#pane .ask{position:absolute;left:0;right:0;bottom:0}
+#hist{left:50%;transform:translateX(-50%);top:40px;bottom:40px;width:min(1000px,94%);display:flex;flex-direction:column;background:#040204;border:2px solid #7d623c;outline:5px solid #000;z-index:5}
+#hist .scr{flex:1;padding-top:8px;outline:0}.foot{flex:none;display:flex;gap:4px;padding:5px 8px;border-top:1px solid #2c2618}.foot button{font:13px/1.4 inherit;font-family:inherit;color:#8f8f8f;background:none;border:0;padding:2px 5px}.foot kbd{color:#c9b27a}
+.raw{display:none}.plain .tn>:not(.raw){display:none!important}.plain .tn{padding:0}.plain .tn>.raw{display:block;white-space:pre-wrap}.raw.me{color:#8fd18f}.raw.on{color:#ffa15a}.raw.cast{color:#ff55ff}.raw .no{color:#6b6b6b}
+[hidden]{display:none!important}
+.tn{padding:.18em 0}.tn.hit .cl-teal{outline:2px solid #ffe066;outline-offset:1px}.plain .tn.hit{box-shadow:-3px 0 #ffe066}.latest{background:rgba(255,224,102,.13)}
+/*LOGCSS*/
+.sdc-clg{line-height:1.4em;container-type:inline-size}
+.sdc-clg .cl-n{padding-right:.4ch}
+@container (max-width:620px){.sdc-clg .cl-r{grid-template-columns:minmax(0,1fr) 3ch 2ch 3ch 0}.sdc-clg .cl-top{grid-template-columns:minmax(0,1fr) 3ch 9ch 3ch 9ch}.sdc-clg .cl-top .cl-num+*{padding-left:8px}}
+</style>
+<div id="stage"><div id="game">
+<div id="map"></div><img id="mini" alt=""><div id="hud"><img id="hudimg" alt=""><div id="cells"></div><div id="hp"></div></div><img id="quick" alt="">
+<div id="pane"><div class="scr sdc-clg"></div></div>
+<div id="win"><div class="bar"><b>Messages</b><button data-j="-1" title="Start of this turn, then the turn before">[</button><button data-j="1" title="End of this turn, then the turn after">]</button></div><div class="scr sdc-clg"></div></div>
+<div id="hist" hidden><div class="scr sdc-clg" tabindex="-1"></div><div class="foot"><button data-j="-1"><kbd>[</kbd></button><button data-j="1"><kbd>]</kbd> turn</button><button id="old"><kbd>t</kbd> <span></span></button><button id="shut"><kbd>Esc</kbd> close</button></div></div>
+</div></div>
+<style>
+main{max-width:1240px;margin:auto;padding:14px 16px 40px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px;align-items:center}.row>span{color:var(--dim);margin-right:4px}
+main button{font:inherit;font-size:16px;min-height:44px;padding:6px 14px;color:var(--ink);background:#1d1915;border:1px solid var(--line);border-radius:3px;cursor:pointer}
+main button:hover{border-color:#75674f}button{cursor:pointer}button:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+button[aria-pressed=true]{background:#ece2cf;color:#1a1511;border-color:#ece2cf}main button b{opacity:.6;margin-right:8px}
+#go{min-width:11.5em;background:#2c7d74;border-color:#2c7d74;color:#fff}
+h1{font-size:32px;line-height:1.05;margin:18px 0 8px}p{margin:0 0 8px;max-width:70ch}.d{color:var(--dim);font-size:15px}
+kbd{font:bold 15px "DejaVu Sans Mono",Menlo,monospace;border:1px solid #75674f;border-radius:3px;padding:0 6px}
+</style>
+<main>
+<div class="row"><button id="go">Next turn</button><button id="again">Start over</button><button id="ask" aria-pressed="false">A question from the game</button><button id="full">Full history (Ctrl+P)</button><button id="home">Put the window back</button></div>
+<div class="row" id="where" role="group" aria-label="Where the log is"><span>Log</span><button id="o1" data-o="1"><b>1</b>Bottom area, as it is now</button><button id="o2" data-o="2"><b>2</b>Floating window</button></div>
+<div class="row" id="pace" role="group" aria-label="Speed"><span>Each action</span><button id="p0" data-p="0">All at once</button><button id="p1" data-p="180">0.2 seconds</button><button id="p2" data-p="400">0.4 seconds</button><button id="p3" data-p="800">0.8 seconds</button></div>
+<h1 id="name"></h1><p id="what"></p>
+<p><kbd>[</kbd> goes to the start of the turn you are reading, and pressed again to the turn before. <kbd>]</kbd> goes to its end, and again to the turn after. Both work here in the window and in the full history.</p>
+<p><kbd>t</kbd> in the full history switches between this form and the game’s own text, staying at the same turn. The keys are listed at its lower edge.</p>
+<p><kbd>Space</kbd> plays the next turn. Pressed while a turn is playing, it skips to the end, as any key would in the game.</p>
+<p class="d">The fight, its numbers and its messages are from the real game: turns 206 to 212 of a test character. Monsters move only at the end of a turn here.</p>
+</main>
+<script>
+{
+const D=/*DATA*/;
+const $=i=>document.getElementById(i),game=$('game'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const KEY='sdc-log-window-mock',HOME={w:690,h:300,x:14,y:-14};          // y from the bottom
+let opt=2,pace=400,turn=0,timers=[],busy=false,hp=0,S=1,W=1400,H=860,win={...HOME};
+try{const q=JSON.parse(localStorage.getItem(KEY));if(q&&q.w>0)win=q}catch(e){}
+$('mini').src=D.mini;$('hudimg').src=D.hud;$('quick').src=D.bar;
+$('cells').innerHTML='<i></i>'.repeat(10);
+const map=$('map'),land=new Image();land.src=D.map;land.alt='';land.style.cssText='left:-148px;top:-302px';
+const fill=el=>{el.querySelectorAll('img[data-i]').forEach(m=>{m.src=D.img[m.dataset.i];m.removeAttribute('data-i')});return el};
+const logs=()=>[...document.querySelectorAll('.scr')];
+
+// ---- the log: every turn in full, in all three places
+const num=(n,c)=>`<span class="cl-num ${n?c:'cl-low'}">${n*4>=D.max&&c==='cl-took'?`<span class="cl-hot">${n}</span>`:n}</span>`;
+const top_=(t,a,b)=>`<div class="cl-r cl-top"><span class="cl-teal">Turn ${t}</span>${num(a,'cl-took')}<span>taken</span>${num(b,'cl-gave')}<span>dealt</span></div>`;
+const words=h=>(h.match(/^<div title="([^"]*)"/)||[])[1]||h.replace(/<[^>]*>/g,'');
+const raw=h=>/^<div title=""/.test(h)?'':`<div class="raw ${/cl-me|cl-dimme/.test(h)?'me':/cl-hit|cl-dimhit/.test(h)?'on':/cl-sp/.test(h)?'cast':''}">${words(h)}</div>`;
+const block=(B,n,a,b)=>`<div class="tn" data-t="${B.turn}">${B.lead.join('')}${top_(B.turn,a,b)}${B.rows.slice(0,n).join('')}${B.lead.concat(B.rows.slice(0,n)).map(raw).join('')}</div>`;
+const stuck=new WeakMap();                       // is this log showing its end?
+const atEnd=s=>s.scrollTop+s.clientHeight>=s.scrollHeight-6;
+function put(fn){logs().forEach(s=>{const end=stuck.get(s)!==false;fn(s);if(end)s.scrollTop=s.scrollHeight});pill()}
+function pill(){document.querySelectorAll('.new').forEach(b=>b.remove());logs().forEach(s=>{if(!s.clientHeight||atEnd(s))return;const b=document.createElement('button');b.className='new';b.textContent='Newest \u2193';b.onclick=()=>{s.scrollTop=s.scrollHeight};s.parentNode.append(b)})}
+logs().forEach(s=>s.addEventListener('scroll',()=>{stuck.set(s,atEnd(s));pill()}));
+function jump(dir){const s=$('hist').hidden?(opt===2?$('win'):$('pane')).querySelector('.scr'):$('hist').querySelector('.scr');
+ const r=s.getBoundingClientRect().top,T=[...s.querySelectorAll('.tn')].map(e=>{const h=s.classList.contains('plain')?e.querySelector('.raw'):e.querySelector('.cl-top');return{e,a:(h.getBoundingClientRect().top-r)/S+s.scrollTop,z:(e.getBoundingClientRect().bottom-r)/S+s.scrollTop}});
+ const y=s.scrollTop,v=s.clientHeight,max=s.scrollHeight-v;let to,el;
+ if(dir<0){const q=T.filter(t=>t.a<y-3).at(-1)||T[0];to=q.a;el=q.e}
+ else{const q=T.find(t=>t.z>y+v+3)||T.at(-1);to=q.z-v;el=q.e}
+ s.scrollTop=Math.max(0,Math.min(max,to));s.querySelectorAll('.hit').forEach(x=>x.classList.remove('hit'));el.classList.add('hit');clearTimeout(jump.t);jump.t=setTimeout(()=>el.classList.remove('hit'),900)}
+
+// ---- the map
+const mons={};
+function place(snap,now){const seen={};snap.mons.forEach(m=>{seen[m.id]=1;let e=mons[m.id];if(!e){e=mons[m.id]=document.createElement('div');e.className='mon';e.innerHTML=`<img alt="${m.name}" width="32" height="32">`;e.firstChild.src=D.img[m.i];map.append(e);e.style.opacity=0;void e.offsetWidth}
+  e.style.left=m.x+'px';e.style.top=m.y+'px';e.style.opacity=1;e.at=m});
+ Object.keys(mons).forEach(i=>{if(!seen[i]){mons[i].remove();delete mons[i]}})}
+function life(v){hp=Math.max(0,v);$('hp').textContent=hp+'/'+D.max;[...$('cells').children].forEach((c,i)=>c.classList.toggle('on',hp/D.max*10>i+.25))}
+function word(x,y,t,c,s){const e=document.createElement('div');e.className='num'+(s?' s':'');e.style.cssText=`left:${x}px;top:${y-8}px;color:${c}`;e.textContent=t;map.append(e);setTimeout(()=>e.remove(),1000)}
+const lunge=(e,dx,dy)=>{if(still||!e)return;const l=Math.hypot(dx,dy)||1;e.animate([{transform:'none'},{transform:`translate(${dx/l*9}px,${dy/l*9}px)`},{transform:'none'}],{duration:190})};
+const who=a=>mons[a.id]||Object.values(mons).find(m=>m.at.name===(a.t||a.a));
+function act(a,quiet){const e=who(a),p=e&&e.at;
+ if(a.w==='me'&&p){if(!quiet)word(p.x,p.y-10,a.n?a.n:a.how==='none'?'no damage':a.how,a.n?'#ffd94a':'#b9d6e6',!a.n);if(a.k){e.style.opacity=.0}}
+ if(a.w==='on'){life(hp-a.n);if(!quiet){if(p)lunge(e,-p.x,-p.y);word(0,a.n?-4:-20,a.n?'-'+a.n:a.how==='none'?'no damage':a.how,a.n?'#ff4d4d':'#c9c9c9',!a.n)}}
+ if(a.w==='cast'&&p&&!quiet)word(p.x,p.y-22,'casts','#d9a8ff',1)}
+
+// ---- a turn, one action at a time
+function head(B,n){const u=B.act.slice(0,n);return[u.filter(a=>a.w==='on').reduce((s,a)=>s+a.n,0),u.filter(a=>a.w==='me').reduce((s,a)=>s+a.n,0)]}
+function draw(B,n){const sum=head(B,n),h=block(B,n,...sum);put(s=>{const o=s.querySelector(`[data-t="${B.turn}"]`);if(o)o.outerHTML=h;else s.insertAdjacentHTML('beforeend',h);fill(s);s.querySelectorAll('.latest').forEach(x=>x.classList.remove('latest'));if(busy){const l=s.querySelector(`[data-t="${B.turn}"]`).lastElementChild;const q=[...s.querySelectorAll(`[data-t="${B.turn}"]>:not(.raw)`)].at(-1);if(q&&!q.matches('.cl-top'))q.classList.add('latest')}})}
+function step(B,n){if(n>=B.act.length)return end(B);act(B.act[n]);draw(B,n+1);const a=B.act[n];timers.push(setTimeout(()=>step(B,n+1),a.w==='say'?pace*.6:pace))}
+function end(B){busy=false;draw(B,B.act.length);life(D.snaps[turn+1].hp);place(D.snaps[turn+1]);turn++;label()}
+function next(){if(busy)return skip();if(turn>=D.play.length)return start();const B=D.play[turn];busy=true;label();logs().forEach(s=>{stuck.set(s,true)});
+ if(!pace){B.act.forEach((a,i)=>act(a));end(B)}else step(B,0)}
+function skip(){timers.forEach(clearTimeout);timers=[];const B=D.play[turn],n=document.querySelectorAll(`#hist [data-t="${B.turn}"] .cl-top~:not(.raw)`).length;B.act.slice(n).forEach(a=>act(a,1));end(B)}
+function label(){$('go').textContent=busy?'Skip to the end':turn>=D.play.length?'Play again':'Next turn'}
+function start(){timers.forEach(clearTimeout);timers=[];busy=false;turn=0;map.querySelectorAll('.mon,.num').forEach(x=>x.remove());Object.keys(mons).forEach(i=>delete mons[i]);
+ logs().forEach(s=>{stuck.set(s,true);s.innerHTML=D.old.map(B=>block(B,99,B.taken,B.dealt)).join('');fill(s);s.scrollTop=s.scrollHeight});life(D.snaps[0].hp);place(D.snaps[0]);label();pill();timers.push(setTimeout(next,700))}
+
+// ---- the window
+const WN=$('win');
+function keep(){win.w=Math.max(300,Math.min(W-8,win.w));win.h=Math.max(130,Math.min(H-8,win.h));let y=win.y<0?H+win.y-win.h:win.y;y=Math.max(0,Math.min(H-win.h,y));win.x=Math.max(0,Math.min(W-win.w,win.x));WN.style.cssText=`left:${win.x}px;top:${y}px;width:${win.w}px;height:${win.h}px`;return y}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(win))}catch(e){}};
+function drag(el,fn){el.addEventListener('pointerdown',ev=>{if(ev.target.closest('button')||ev.button)return;ev.preventDefault();el.setPointerCapture(ev.pointerId);const y=keep(),o={...win,y},sx=ev.clientX,sy=ev.clientY,end=atEnd(WN.querySelector('.scr'));
+ const mv=e=>{fn(o,(e.clientX-sx)/S,(e.clientY-sy)/S);keep();if(end){const s=WN.querySelector('.scr');s.scrollTop=s.scrollHeight}};
+ const up=()=>{el.removeEventListener('pointermove',mv);save();pill()};el.addEventListener('pointermove',mv);el.addEventListener('pointerup',up,{once:true});el.addEventListener('pointercancel',up,{once:true})})}
+drag(WN.querySelector('.bar'),(o,x,y)=>{win.x=o.x+x;win.y=Math.max(0,o.y+y)});
+[['n','top:-5px;left:10px;right:10px;height:10px','ns'],['s','bottom:-5px;left:10px;right:10px;height:10px','ns'],['w','left:-5px;top:10px;bottom:10px;width:10px','ew'],['e','right:-5px;top:10px;bottom:10px;width:10px','ew'],['nw','left:-6px;top:-6px;width:18px;height:18px','nwse'],['ne','right:-6px;top:-6px;width:18px;height:18px','nesw'],['sw','left:-6px;bottom:-6px;width:18px;height:18px','nesw'],['se','right:-6px;bottom:-6px;width:22px;height:22px','nwse']].forEach(([k,c,u])=>{const g=document.createElement('div');g.className='grip';g.style.cssText=c+';cursor:'+u+'-resize';WN.append(g);
+ drag(g,(o,x,y)=>{win.y=o.y;if(k.includes('e'))win.w=Math.min(W-o.x,o.w+x);if(k.includes('s'))win.h=Math.min(H-o.y,o.h+y);if(k.includes('w')){const w=Math.max(300,Math.min(o.x+o.w,o.w-x));win.x=o.x+o.w-w;win.w=w}if(k.includes('n')){const h=Math.max(130,Math.min(o.y+o.h,o.h-y));win.y=Math.max(0,o.y+o.h-h);win.h=h}})});
+
+// ---- layout
+function size(){const w=document.documentElement.clientWidth;S=Math.max(w<560?.62:.72,Math.min(1,w/1400));const px=Math.round(Math.max(400,Math.min(860*S,innerHeight*.74)));$('stage').style.height=px+'px';W=w/S;H=px/S;game.style.cssText=`width:${W}px;height:${H}px;transform:scale(${S})`;
+ const low=opt===1?185:0;map.style.left=W/2+'px';map.style.top=(H-low)/2+(opt===1?10:-20)+'px';$('mini').style.cssText='left:10px;top:10px';$('mini').hidden=W<800;$('quick').style.cssText=`left:${W/2-52}px;bottom:${low+16}px`;
+ $('pane').hidden=opt!==1;WN.hidden=opt!==2;if(opt===2){keep();const y=parseFloat(WN.style.top);if(win.x+win.w>W/2-60&&win.x<W/2+60&&y+win.h>H-75){$('quick').style.left=Math.min(W-110,win.x+win.w+14)+'px'}}
+ logs().forEach(s=>{if(stuck.get(s)!==false)s.scrollTop=s.scrollHeight});pill()}
+const TXT={1:['Bottom area, as it is now','The log has seven lines at the bottom, and the map gets what is above them. The wheel over it goes back through earlier turns.'],2:['Floating window','The window replaces the bottom area, and the map gets the whole screen. Everything the game says goes into it, not just fights. Drag its top bar to move it, any edge or corner to resize it, and use the wheel inside it. It remembers its place. A question from the game stays at its lower edge, even while you read older turns.']};
+function choose(o){opt=o;document.querySelectorAll('[data-o]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.o===o));$('name').textContent=o+'. '+TXT[o][0];$('what').textContent=TXT[o][1];$('home').hidden=o!==2;size()}
+function speed(p){pace=p;document.querySelectorAll('[data-p]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.p===p))}
+function ask(on){$('ask').setAttribute('aria-pressed',on);document.querySelectorAll('.ask').forEach(a=>a.remove());if(!on)return;[WN,$('pane')].forEach(q=>{const a=document.createElement('div');a.className='ask';a.textContent='Increase (S)trength, (I)ntelligence, or (D)exterity?';q.append(a)});const s=$('pane').querySelector('.scr');s.style.bottom='30px';logs().forEach(s=>{if(stuck.get(s)!==false)s.scrollTop=s.scrollHeight})}
+// t in the full history: the same place in the other form
+function plain(){const s=$('hist').querySelector('.scr'),r=s.getBoundingClientRect().top,T=[...s.querySelectorAll('.tn')],end=atEnd(s),e=T.find(t=>t.getBoundingClientRect().bottom>r+4)||T.at(-1),b=e.getBoundingClientRect(),part=(r-b.top)/b.height;
+ s.classList.toggle('plain');hint();if(end)s.scrollTop=s.scrollHeight;else{const q=e.getBoundingClientRect();s.scrollTop+=(q.top-r+part*q.height)/S}}
+const hint=()=>{$('old').querySelector('span').textContent=$('hist').querySelector('.scr').classList.contains('plain')?'grouped by turn':'game\u2019s text'};
+function hist(on){hint();$('hist').hidden=!on;if(on){const s=$('hist').querySelector('.scr');s.scrollTop=s.scrollHeight;s.focus({preventScroll:true})}pill()}
+document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;const q=b.dataset;if(q.o)choose(+q.o);else if(q.p)speed(+q.p);else if(q.j)jump(+q.j);else if(b.id==='go')next();else if(b.id==='again')start();else if(b.id==='ask')ask(b.getAttribute('aria-pressed')!=='true');else if(b.id==='full')hist(true);else if(b.id==='old')plain();else if(b.id==='shut')hist(false);else if(b.id==='home'){win={...HOME};save();size()}if(b.closest('main'))b.blur()});
+document.addEventListener('keydown',ev=>{const k=ev.key;if(ev.ctrlKey&&k.toLowerCase()==='p'){ev.preventDefault();return hist($('hist').hidden)}if(ev.metaKey||ev.ctrlKey||ev.altKey)return;
+ if(k==='t'&&!$('hist').hidden)plain();else if(k==='[')jump(-1);else if(k===']')jump(1);else if(k==='1'||k==='2')choose(+k);else if(k==='ArrowLeft'||k==='ArrowRight')choose(3-opt);else if(k===' '){if(document.activeElement.tagName==='BUTTON')return;next()}else if(k==='Escape')hist(false);else return;ev.preventDefault()});
+addEventListener('resize',size);
+map.append(land);const me=document.createElement('div');me.style.cssText='width:32px;height:32px;margin:-16px';map.append(me);
+speed(pace);choose(2);start();
+}
+</script></body></html>

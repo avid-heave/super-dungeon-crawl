@@ -1,5 +1,19 @@
 # Changelog
 
+## Mac app 1.8.0 (build 33), 2027-01-02
+
+### Added
+- Keys in the full message history (Ctrl+P), listed at its lower edge: `[` goes
+  to the start of a fight's turn and then to the one before, `]` to the end of
+  it and then to the one after, and `t` switches between the new form and the
+  game's own text at the same place.
+
+### Fixed
+- In a very crowded turn the combat log could stand one line above the message
+  area.
+- Damage with a line of its own but no number ("The liquid fire burns you!")
+  shows its number on that line instead of under "other damage".
+
 ## Mac app 1.7.1 (build 32), 2027-01-02
 
 ### Added

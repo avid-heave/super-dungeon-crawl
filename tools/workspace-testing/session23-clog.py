@@ -39,7 +39,10 @@ with sync_playwright() as p:
         pg.screenshot(path='/home/claude/shots/%s.png'%n,clip={'x':0,'y':max(0,r-330),'width':min(W,800),'height':330})
     def wiz(c,txt=None):
         k('&'+c,300)
-        if txt is not None: t(txt); k('{Enter}',400)
+        if txt is not None:      # (a slow moment here would lose the first letters)
+            try: pg.wait_for_selector('#messages .game_message input',state='attached',timeout=4000)
+            except Exception: print('no typing box for',c,txt)
+            t(txt); k('{Enter}',400)
     def mon(n): wiz('m',n)
     def foes(): return js(MONS)
     def ok(show=False):

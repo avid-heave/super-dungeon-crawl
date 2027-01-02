@@ -132,3 +132,7 @@ body.sdc-clog #sdc_clog.cl-back { overflow-y: auto; background: rgb(0, 6, 3); }
 .sdc-clog-hist .body { white-space: normal; }
 .sdc-clog-hist .sdc-clg { min-width: 86ch; padding-left: 0.5ch; color: #d6d6d6; }
 .cl-back .cl-turn, .sdc-clog-hist .cl-turn { margin: 0.35em 0; }
+.cl-here .cl-teal { outline: 2px solid #ffe066; outline-offset: -1px; }
+.cl-was.cl-here { box-shadow: -3px 0 #ffe066; }
+.sdc-hist-foot { flex: none; padding-top: 0.5em; font-size: 0.85em; color: #7d7d7d; }
+.sdc-hist-foot b { color: #b59a5c; }

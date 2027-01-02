@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..f1bbf75
 --- /dev/null
 +++ b/crawl-ref/docs/sdc_additions.txt
-@@ -0,0 +1,354 @@
+@@ -0,0 +1,357 @@
 +Super Dungeon Crawl additions
 +=============================
 +
@@ -105,6 +105,9 @@ index 0000000..f1bbf75
 +    each attack; point at a line for the game's own words. Anything that
 +    isn't part of a fight stays in the game's words. Setting: "Combat log"
 +    (Grouped by turn, The game's own).
++    In Ctrl+P, [ goes to the start of a fight's turn and then to the one
++    before, ] to its end and then to the one after, and t switches to the
++    game's own text and back.
 +
 +Coloured log
 +    In the game's own log, combat messages are coloured by what they mean

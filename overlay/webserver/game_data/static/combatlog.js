@@ -861,9 +861,9 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
             var name = h.how === "poison" || h.how === "cloud" ? h.how
                        : h.name || "other damage";
             // "You feel sick." is the poison's own line
-            var own = h.how === "poison" && !rest[name] && rows.filter(function (q) {
+            var own = !rest[name] && rows.filter(function (q) {
                 return q.who === "say" && q.src.length === 1
-                       && /^You feel .*sick\.$/.test(S[q.src[0]].t); })[0];
+                       && (h.how === "poison" ? /^You feel .*sick\.$/ : OWN_RE).test(S[q.src[0]].t); })[0];
             if (own)
             {
                 own.who = "on";
@@ -876,6 +876,9 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
             r.hits.push({ n: h.n, id: h.id, how: "" });
         });
     }
+
+    // "The liquid fire burns you!"
+    var OWN_RE = / (?:burns?|scorch(?:es)?|sears?|freezes?|shocks?|hurts?|cuts?|stings?|crush(?:es)?) you\b.*[.!]$/;
 
     // what an older turn's line says after its number
     var STATES = [[/\bslow/i, "slowed"], [/confus/i, "confused"], [/poison|feel (?:very |incredibly )?sick/i, "poisoned"],
@@ -1452,7 +1455,12 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
         }
         // No room even so, mostly because of what the game said since: the top
         // scrolls out of sight, as in any log, and the wheel brings it back.
-        if (!ok) root.style.height = limit + "px";
+        if (!ok)
+        {
+            views = squeeze(B, 3, 1);
+            root.innerHTML = '<div class="cl-body">' + head + rows_html(views) + after.join("") + "</div>";
+            root.style.height = limit + "px";
+        }
         shown = { B: B, views: views, fits: ok, covered: covered, lines: height() / line };
         return true;
     }
@@ -1581,7 +1589,7 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
                 return '<div class="cl-line">' + piece(r.l, r.a, r.b) + "</div>"; }).join("")
             + head_html(B)
             + rows.map(function (r, i) {
-                var words = r.src.map(function (k) { return B.S[k].t; }).join(" ");
+                var words = r.src.slice().sort(function (p, q) { return p - q; }).map(function (k) { return B.S[k].t; }).join(" ");
                 return '<div title="' + esc(words) + '">' + row_html(view(r, B, false), i) + "</div>";
             }).join("");
     }
@@ -1597,47 +1605,113 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
         });
     }
 
+    // -> {grouped, plain}: both forms, every turn in a block of its own
     function history_html(text, turns)
     {
-        var ls = text_lines(text), out = [], now = null, any = false;
+        var ls = text_lines(text), g = "", p = "", any = false, i = 0;
         if (ls.length !== turns.length) return null;      // (not what we think it is)
-        ls.forEach(function (h, i) {
-            var t = turns[i], B = recs[t] || cache[t] ? analyse(t) : null;
-            // the oldest remembered turn may have lost its first lines
-            if (!B || !B.fight || B.S.some(function (s) { return s.l.before; }))
-            {
-                out.push('<div class="cl-line">' + (h || "&nbsp;") + "</div>");
-                return;
-            }
-            any = true;
-            if (t !== now) out.push('<div class="cl-turn">' + full_html(B) + "</div>");
-            now = t;
-        });
-        return any ? out.join("") : null;
+        while (i < ls.length)
+        {
+            var t = turns[i], raw = "";
+            for (; i < ls.length && turns[i] === t; i++)
+                raw += '<div class="cl-line">' + (ls[i] || "&nbsp;") + "</div>";
+            var B = recs[t] || cache[t] ? analyse(t) : null;
+            // (the oldest remembered turn may have lost its first lines)
+            var fight = B && B.fight && !B.S.some(function (s) { return s.l.before; });
+            any = any || fight;
+            var open = '<div class="cl-t' + (fight ? " cl-turn" : "") + '">';
+            g += open + (fight ? full_html(B) : raw) + "</div>";
+            p += '<div class="cl-t' + (fight ? " cl-was" : "") + '">' + raw + "</div>";
+        }
+        return any ? { grouped: g, plain: p } : null;
     }
+
+    // Its keys: [ and ] go from fight to fight, t switches between this form
+    // and the game's text at the same place. Listed at the lower edge.
+    var hist = null, hist_plain = false;
+
+    function hist_open() { return hist && document.body.contains(hist.pop); }
+
+    function hist_fill()
+    {
+        hist.el.innerHTML = '<div class="sdc-clg">' + (hist_plain ? hist.html.plain : hist.html.grouped)
+                            + "</div>";
+        icons(hist.el);
+        $(hist.pop).find(".sdc-hist-t").text(hist_plain ? "grouped by turn" : "game's text");
+        if (hist.bar.recalculateImmediate) hist.bar.recalculateImmediate();
+    }
+    function hist_end() { hist.sc.scrollTop = hist.sc.scrollHeight; }
+
+    function hist_switch()
+    {
+        var sc = hist.sc, top = sc.getBoundingClientRect().top;
+        var end = sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 4;
+        var n = -1, part = 0;
+        $(hist.el).find(".cl-t").each(function (i) {
+            var r = this.getBoundingClientRect();
+            if (n < 0 && r.bottom > top + 2) { n = i; part = (top - r.top) / (r.height || 1); } });
+        hist_plain = !hist_plain;
+        hist_fill();
+        if (end || n < 0) { hist_end(); return; }
+        var q = $(hist.el).find(".cl-t")[n].getBoundingClientRect();
+        sc.scrollTop += q.top - sc.getBoundingClientRect().top + part * q.height;
+    }
+
+    function hist_jump(dir)
+    {
+        var sc = hist.sc, top = sc.getBoundingClientRect().top, to = null, el = null;
+        var all = $(hist.el).find(hist_plain ? ".cl-was" : ".cl-turn").get().map(function (e) {
+            var h = $(e).find(".cl-top")[0] || e;
+            return { e: e, from: h.getBoundingClientRect().top - top + sc.scrollTop,
+                     end: e.getBoundingClientRect().bottom - top + sc.scrollTop }; });
+        if (!all.length) return;
+        if (dir < 0)
+        {
+            var up = all.filter(function (q) { return q.from < sc.scrollTop - 3; });
+            el = last(up) || all[0];
+            to = el.from;
+        }
+        else
+        {
+            el = all.filter(function (q) { return q.end > sc.scrollTop + sc.clientHeight + 3; })[0];
+            to = el ? el.end - sc.clientHeight : sc.scrollHeight;
+            el = el || last(all);
+        }
+        sc.scrollTop = to;
+        $(hist.el).find(".cl-here").removeClass("cl-here");
+        $(el.e).addClass("cl-here");
+    }
+
+    window.addEventListener("keydown", function (ev) {
+        if (!hist_open() || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+        if (ev.key === "[") hist_jump(-1);
+        else if (ev.key === "]") hist_jump(1);
+        else if (ev.key === "t") hist_switch();
+        else return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+    }, true);
 
     function show_history(text)
     {
-        var turns = turns_of_history, b = document.body.classList;
-        if (api.get("combat_log") === "game" || b.contains("sdc-mobile")) return;
+        var turns = turns_of_history;
+        hist = null;
+        if (api.get("combat_log") === "game" || document.body.classList.contains("sdc-mobile")) return;
         // the popup is made right after this, and told to start at its end
         window.setTimeout(function () {
             try
             {
                 var pop = $("#ui-stack .ui-popup").last().find(".formatted-scroller")[0];
-                var body = pop && $(pop).find(".body"), bar = body && body.data("scroller");
+                var bar = pop && $(pop).find(".body").data("scroller");
                 var html = bar && history_html(text, turns);
                 if (!html) return;
-                var el = bar.getContentElement(), sc = bar.getScrollElement();
-                $(pop).addClass("sdc-clog-hist");
-                el.innerHTML = '<div class="sdc-clg">' + html + "</div>";
-                icons(el);
-                var end = function () {
-                    if (bar.recalculateImmediate) bar.recalculateImmediate();
-                    sc.scrollTop = sc.scrollHeight;
-                };
-                end();
-                window.setTimeout(end, 60);
+                hist = { pop: pop, bar: bar, html: html, el: bar.getContentElement(),
+                         sc: bar.getScrollElement() };
+                $(pop).addClass("sdc-clog-hist").append('<div class="sdc-hist-foot"><b>[</b> <b>]</b> fight'
+                    + ' &nbsp; <b>t</b> <span class="sdc-hist-t"></span> &nbsp; <b>Esc</b> close</div>');
+                hist_fill();
+                hist_end();
+                window.setTimeout(function () { if (hist_open()) hist_end(); }, 60);
             }
             catch (e) { api.warn("combat log history", e); }
         }, 0);
