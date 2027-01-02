@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Who attacks whom, seven ways</title>
+<meta name="claude:search" content="Playable comparison of seven ways to show which creature attacks which in a tile-based roguelike: today's line, a nudge alone, nudge with recoil, spotlight, corner marks, a slash and a pointer. The same two-turn fight plays one action at a time, in one large view or all seven side by side, at five speeds.">
+<meta name="viewport" content="width=device-width">
+<style>
+:root{color-scheme:dark;--bg:#12100e;--ink:#efe6d6;--dim:#a99c88;--line:#3a332a;--hot:#d3f07a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Cardo,Georgia,serif;overflow-x:clip}
+button{cursor:pointer}button:focus-visible{outline:2px solid var(--hot);outline-offset:2px}[hidden]{display:none!important}
+</style></head><body>
+<style>
+#stage{background:#000;font-family:"DejaVu Sans Mono",Menlo,Consolas,monospace}
+#one{max-width:1240px;margin:auto;display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:16px;padding:0 16px;align-items:end}
+.view{position:relative;overflow:hidden;height:400px}
+.room{position:absolute;left:50%;top:50%;width:0;height:0}.room>*{position:absolute}
+.room .land{left:-224px;top:-256px;image-rendering:pixelated}
+.dark{left:-700px;top:-500px;width:1400px;height:1000px;background:#000;opacity:0;transition:opacity .12s}.lit .dark{opacity:.62}
+.mon{width:32px;height:32px;margin:-16px 0 0 -16px;transition:opacity .12s}.mon img{display:block;image-rendering:pixelated}
+.lit .mon:not(.in){opacity:.3}
+.n{font:bold 19px/1 "DejaVu Sans Mono",Menlo,monospace;white-space:nowrap;text-shadow:0 0 3px #000,1px 1px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000}.n.s{font-size:12px}
+#log{height:300px;margin-bottom:16px;border:1px solid #8a6424;background:#060608;font-size:15px;line-height:1.45;display:flex;flex-direction:column}
+#log b{background:#1c1509;color:#d9a520;padding:3px 10px;flex:none}#rows{flex:1;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#6b4e1a transparent;padding:4px 6px}
+.r{display:grid;grid-template-columns:22px minmax(0,1fr) 4ch;gap:6px;align-items:center}.r img{width:20px;height:20px;image-rendering:pixelated}.r span:last-child{text-align:right;font-weight:bold}
+.r.now{background:rgba(255,224,102,.16)}.t{color:#fff;background:#2c7d74;display:table;padding:0 5px;margin:4px 0 2px;font-weight:bold}
+#all{max-width:1240px;margin:auto;padding:16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:16px}
+#all button{padding:0;background:#000;border:1px solid var(--line);color:var(--ink);font:17px/1.3 Cardo,Georgia,serif;text-align:left;border-radius:3px;overflow:hidden}#all button:hover{border-color:#a08c68}
+#all .view{height:216px}#all .cap{display:block;padding:9px 12px;background:#1d1915}#all .cap b{opacity:.6;margin-right:8px}
+@media(max-width:860px){#one{grid-template-columns:minmax(0,1fr);gap:0}.view{height:300px;order:-1}#log{height:170px}}
+</style>
+<div id="stage"><div id="one"><div id="log"><b>Messages</b><div id="rows"></div></div><div class="view" id="big"></div></div><div id="all" hidden></div></div>
+<style>
+main{max-width:1240px;margin:auto;padding:14px 16px 40px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px;align-items:center}.row>span{color:var(--dim);min-width:6.2em}
+main button{font:inherit;font-size:16px;min-height:44px;padding:6px 14px;color:var(--ink);background:#1d1915;border:1px solid var(--line);border-radius:3px}
+main button:hover{border-color:#75674f}main button b{opacity:.6;margin-right:8px}
+button[aria-pressed=true]{background:#ece2cf;color:#1a1511;border-color:#ece2cf}#go{min-width:6.5em;background:#2c7d74;border-color:#2c7d74;color:#fff}
+h1{font-size:32px;line-height:1.05;margin:18px 0 8px}p{margin:0 0 8px;max-width:70ch}.d{color:var(--dim);font-size:15px}
+kbd{font:bold 15px "DejaVu Sans Mono",Menlo,monospace;border:1px solid #75674f;border-radius:3px;padding:0 6px}
+</style>
+<main>
+<div class="row"><button id="go">Pause</button><button id="step">One action</button><button id="again">Start over</button><button id="both" aria-pressed="false"><b>A</b>All seven side by side</button><button id="zoom" aria-pressed="false"><b>Z</b>Twice the size</button></div>
+<div class="row" id="opts" role="group" aria-label="Indicator"><span>Indicator</span></div>
+<div class="row" id="pace" role="group" aria-label="Speed"><span>Each action</span></div>
+<h1 id="name"></h1><p id="what"></p><p id="long"></p>
+<p><kbd>0</kbd> to <kbd>6</kbd> pick an indicator, <kbd>Space</kbd> pauses, <kbd>.</kbd> plays one action, <kbd>-</kbd> and <kbd>+</kbd> go slower and faster.</p>
+<p class="d">The room and the creatures are pictures from the real game, at the size they have there. The fight itself is arranged for this page, so that it has blows from every side, an ally, an arrow and two spells. Nothing here is in the game yet, except number 0.</p>
+</main>
+<script>
+{
+const D=/*DATA*/;
+const $=i=>document.getElementById(i);
+const OPT=[['Today’s line','A thin line with an arrowhead runs from the attacker to its target. At the quicker speeds, lines from several attackers overlap.'],
+['Nudge only','The attacker lunges at its target and returns. Archers and casters lean in, and their arrow or spell flies across. Nothing is drawn on the map.'],
+['Nudge and recoil','The attacker lunges and the target reacts. A hit knocks it back with a white flash. It sidesteps a miss. A blocked blow stops at a short pale bar.'],
+['Spotlight','The room and everyone not involved go dark for the length of the action. The attacker and its target stay lit, and the attacker lunges.'],
+['Corner marks','Corners frame the attacker in its side’s colour: gold for you, teal for allies, red for enemies. The target gets thin white corners. The attacker lunges.'],
+['Slash','A slash cuts across the target, coming from the attacker’s side and in its colour. A miss passes beside the target. The attacker lunges.'],
+['Pointer','A small arrowhead hangs over whoever is acting, in its side’s colour. The lunge shows the target.']];
+const PACE=[[800,'0.8 seconds'],[600,'0.6 seconds'],[400,'0.4 seconds'],[200,'0.2 seconds'],[0,'All at once']];
+const COL={p:'#ffd94a',a:'#3ee0b0',e:'#ff5a4a'};
+const WHO={you:['you','p',0,0,'You'],big:['two-headed ogre','e',1,0],gnoll:['gnoll','e',-1,0],ogre:['ogre','e',0,1],troll:['deep troll','a',-1,1,'Your deep troll'],arch:['deep elf archer','e',3,-2],pyro:['deep elf pyromancer','e',-2,-2],wiz:['orc wizard','e',2,2]};
+// attacker, target, damage (or what came of it), how, words
+const FIGHT=[[['you','big',24,'','You hit two-headed ogre'],['you','big',7,'','You headbutt two-headed ogre'],['troll','gnoll',11,'','Your deep troll hits gnoll'],['troll','gnoll','miss','','Your deep troll misses gnoll'],['big','you',18,'','two-headed ogre hits'],['big','you','miss','','two-headed ogre misses'],['gnoll','you','blocked','','gnoll hits, blocked'],['ogre','you',14,'','ogre hits'],['arch','you',9,'arrow','deep elf archer shoots'],['pyro','you',21,'fire','deep elf pyromancer: bolt of fire'],['wiz','troll',6,'dart','orc wizard: magic dart, deep troll']],
+[['you','gnoll',16,'','You hit gnoll, killed',1],['you','big','miss','','You miss two-headed ogre'],['troll','ogre',13,'','Your deep troll hits ogre'],['troll','ogre',8,'','Your deep troll claws ogre'],['big','you',11,'','two-headed ogre hits'],['big','you',15,'','two-headed ogre hits'],['ogre','you','blocked','','ogre hits, blocked'],['arch','you','miss','arrow','deep elf archer shoots, misses'],['pyro','you',12,'fire','deep elf pyromancer: throw flame'],['wiz','troll','miss','dart','orc wizard: magic dart, misses']]];
+let opt=1,pace=600,all=false,big=false,turn=0,at=0,run=!matchMedia('(prefers-reduced-motion:reduce)').matches,timer=0;
+try{const q=JSON.parse(localStorage.getItem('sdc-indicators'));if(q&&OPT[q.o]&&PACE.some(p=>p[0]===q.p)){opt=q.o;pace=q.p}}catch(e){}
+
+// ---- one room, drawn in the manner of indicator o
+class Room{
+ constructor(el,o){this.o=o;this.r=document.createElement('div');this.r.className='room';el.append(this.r);this.reset()}
+ mk(css,cls,html){const e=document.createElement('div');e.style.cssText=css;if(cls)e.className=cls;if(html)e.innerHTML=html;this.r.append(e);return e}
+ reset(){this.r.innerHTML=`<img class="land" src="${D.room}" width="576" height="384" alt=""><div class="dark"></div>`;this.r.classList.remove('lit');this.m={};
+  for(const k in WHO){const w=WHO[k];this.m[k]=this.mk(`left:${w[2]*32}px;top:${w[3]*32}px`,'mon',`<img src="${D[w[0]]}" width="32" height="32" alt="${w[0]}">`)}}
+ gone(e,f,t,ease){const a=e.animate(f,{duration:t,easing:ease||'ease-out',fill:'both'});a.onfinish=()=>e.remove();return e}
+ clear(){this.r.classList.remove('lit');this.r.querySelectorAll('.in').forEach(x=>x.classList.remove('in'));this.r.querySelectorAll('.mark,.n').forEach(x=>x.remove())}
+ act([a,d,n,how,,dead],P){
+  const o=this.o,A=WHO[a],B=WHO[d],x=A[2]*32,y=A[3]*32,X=B[2]*32,Y=B[3]*32,l=Math.hypot(X-x,Y-y),u=(X-x)/l,v=(Y-y)/l,c=COL[A[1]],g=Math.atan2(v,u)*180/Math.PI,hold=Math.max(P||700,260),hit=typeof n==='number';
+  const fly=how?Math.min(260,hold*.45):0,lunge=Math.min(300,hold*.8),when=how?fly+hold*.1:lunge*.38,ea=this.m[a].firstChild,ed=this.m[d].firstChild;
+  if(P)this.clear();
+  if(o){const q=how?4:11,f=[{transform:'none'}];if(!how)f.push({transform:`translate(${-u*3}px,${-v*3}px)`,offset:.15});f.push({transform:`translate(${u*q}px,${v*q}px)`,offset:.42},{transform:'none'});ea.animate(f,{duration:lunge,easing:'ease-out'});this.m[a].style.zIndex=2;this.m[d].style.zIndex=1}
+  if(o===0){const L=l-32*.48,miss=n==='miss',al=miss?.45:.85;
+   const e=this.mk(`left:${x+u*5.8}px;top:${y+v*5.8-5}px;width:${L}px;height:10px;transform-origin:0 50%;transform:rotate(${g}deg);opacity:0;z-index:4`,'',`<i style="position:absolute;left:0;top:4px;height:2px;width:${L-5}px;opacity:${al};background:${miss?`repeating-linear-gradient(90deg,${c} 0 5px,transparent 5px 9px)`:c}"></i>`+(n==='blocked'?`<i style="position:absolute;right:0;top:2px;width:2px;height:6px;background:#d8dde6"></i>`:`<i style="position:absolute;right:0;top:0;border:5px solid transparent;border-right:0;border-left:7px solid ${c};opacity:${al}"></i>`));
+   this.gone(e,[{opacity:0},{opacity:1,offset:.12},{opacity:1,offset:.65},{opacity:0}],Math.max(760,P*2.4))}
+  if(o===2)setTimeout(()=>{if(!ed.isConnected)return;if(hit)ed.animate([{transform:'none',filter:'brightness(1)'},{transform:`translate(${u*7}px,${v*7}px)`,filter:'brightness(3) saturate(.3)',offset:.25},{transform:'none',filter:'brightness(1)'}],{duration:lunge,easing:'ease-out'});
+   else if(n==='miss')ed.animate([{transform:'none'},{transform:`translate(${-v*8}px,${u*8}px)`,offset:.35},{transform:`translate(${-v*8}px,${u*8}px)`,offset:.6},{transform:'none'}],{duration:lunge*1.2,easing:'ease-out'});
+   else this.gone(this.mk(`left:${X-u*13}px;top:${Y-v*13-11}px;width:4px;height:22px;margin-left:-2px;border-radius:2px;background:#e8f2ff;box-shadow:0 0 6px #8fc7ff;transform:rotate(${g}deg);z-index:4`),[{opacity:0},{opacity:1,offset:.15},{opacity:1,offset:.6},{opacity:0}],hold*.8)},when);
+  if(o===3&&P){this.r.classList.add('lit');this.m[a].classList.add('in');this.m[d].classList.add('in')}
+  if(o===4){const box=(x,y,c,w,s,q)=>{const p=['left top','right top','left bottom','right bottom'].map(z=>`linear-gradient(${c},${c}) ${z}/${s}px ${w}px no-repeat,linear-gradient(${c},${c}) ${z}/${w}px ${s}px no-repeat`).join();const e=this.mk(`left:${x-q}px;top:${y-q}px;width:${2*q}px;height:${2*q}px;background:${p};filter:drop-shadow(0 0 1px #000);z-index:3`,'mark');e.animate([{transform:'scale(1.35)',opacity:0},{transform:'none',opacity:1}],{duration:Math.min(140,hold*.3),easing:'ease-out'});if(!P)this.gone(e,[{opacity:1},{opacity:0}],hold)};
+   box(X,Y,'#fff',1,6,17);box(x,y,c,3,9,19)}
+  if(o===5)setTimeout(()=>{const miss=n==='miss',bl=n==='blocked',k=miss?19:bl?-9:0;
+   const e=this.mk(`left:${X-v*k*(miss?1:0)-(bl?u*9:0)-22}px;top:${Y+u*k*(miss?1:0)-(bl?v*9:0)-22}px;width:44px;height:44px;transform:rotate(${g}deg);z-index:4`,'',`<svg width="44" height="44" viewBox="-22 -22 44 44" style="overflow:visible;display:block"><path d="${bl?'M0-11L0 11':'M-12-23Q19-4-8 23Q5-2-12-23Z'}" fill="${bl?'none':c}" stroke="${bl?'#e8f2ff':'#000'}" stroke-width="${bl?4:1}" opacity="${miss?.5:1}"/></svg>`);
+   e.firstChild.animate([{clipPath:'inset(0 0 100% 0)'},{clipPath:'inset(-10px)'}],{duration:Math.min(110,hold*.25)});this.gone(e,[{opacity:1},{opacity:1,offset:.6},{opacity:0}],hold*.85)},when);
+  if(o===6){const e=this.mk(`left:${x-8}px;top:${y-32}px;z-index:5;filter:drop-shadow(0 0 1px #000) drop-shadow(0 1px 1px #000)`,'mark',`<svg width="16" height="12" style="display:block"><path d="M1 1H15L8 11Z" fill="${c}"/></svg>`);e.animate([{transform:'translateY(-7px)',opacity:0},{transform:'none',opacity:1}],{duration:Math.min(150,hold*.3),easing:'ease-out'});if(!P)this.gone(e,[{opacity:1},{opacity:0}],hold)}
+  if(how){const s=how==='arrow'?'width:16px;height:2px;margin:-1px -8px;background:#e7d3a8;box-shadow:0 0 1px 1px #000':how==='fire'?'width:22px;height:12px;margin:-6px -11px;border-radius:50%;background:radial-gradient(circle at 70% 50%,#fff3b0,#ff9a2e 45%,#d5300e 75%,transparent)':'width:14px;height:8px;margin:-4px -7px;border-radius:50%;background:radial-gradient(circle at 65% 50%,#fff,#d98bff 50%,#7a2bd0 80%,transparent)';
+   const e=this.mk(s+';z-index:5','');const over=n==='miss'?30:0,ox=n==='miss'?-v*12:0,oy=n==='miss'?u*12:0;
+   this.gone(e,[{transform:`translate(${x}px,${y}px) rotate(${g}deg)`},{transform:`translate(${X+ox+u*over}px,${Y+oy+v*over}px) rotate(${g}deg)`}],fly+hold*.1,'linear')}
+  setTimeout(()=>{if(!ed.isConnected)return;const e=this.mk(`left:${X}px;top:${Y}px;color:${hit?d==='you'?'#ff5050':A[1]==='a'?COL.a:'#ffd94a':'#cfd8de'};z-index:6`,hit?'n':'n s',(hit&&d==='you'?'-':'')+n);
+   const p=(ty)=>`translate(-50%,${ty}px)`;this.gone(e,[{transform:p(-16),opacity:0},{transform:p(-26),opacity:1,offset:.15},{transform:p(-30),opacity:1,offset:.7},{transform:p(-40),opacity:0}],Math.max(520,Math.min(950,hold*1.3)));
+   if(dead)this.m[d].style.opacity=0},when)}
+}
+let rooms=[];
+function build(){$('big').innerHTML='';$('all').innerHTML='';$('one').hidden=all;$('all').hidden=!all;
+ if(all)rooms=OPT.map((t,i)=>{const b=document.createElement('button');b.dataset.o=i;b.innerHTML=`<span class="view" style="display:block"></span><span class="cap"><b>${i}</b>${t[0]}</span>`;$('all').append(b);return new Room(b.firstChild,i)});
+ else rooms=[new Room($('big'),opt)];
+ const z=big&&!all?2:1;rooms.forEach(r=>{r.r.style.transform=`translate(${all?-8*z:-16*z}px,${10*z}px) scale(${z})`;
+  if(turn>1||turn===1&&at>0)r.m.gnoll.style.opacity=0})}
+
+// ---- the fight
+function log(a,i){const R=$('rows');if(i===0)R.insertAdjacentHTML('beforeend',`<div class="t">Turn ${turn+231}</div>`);R.querySelectorAll('.now').forEach(x=>x.classList.remove('now'));
+ const me=a[0]==='you',al=a[0]==='troll',n=typeof a[2]==='number',c=me?'#8fd18f':al||a[1]==='troll'?'#d6d6d6':'#ffa15a';R.insertAdjacentHTML('beforeend',`<div class="r now" style="color:${c}${n?'':';opacity:.72'}"><img alt="" src="${D[WHO[me?a[1]:a[0]][0]]}"><span>${a[4]}</span><span>${n?a[2]:''}</span></div>`);R.scrollTop=R.scrollHeight}
+function start(){turn=0;at=0;$('rows').innerHTML='';rooms.forEach(r=>r.reset())}
+function one(){if(turn>=FIGHT.length)start();const T=FIGHT[turn];
+ if(!pace){T.slice(at).forEach((a,i)=>{log(a,at+i);rooms.forEach(r=>r.act(a,0))});at=T.length}
+ else{log(T[at],at);rooms.forEach(r=>r.act(T[at],pace));at++}
+ if(at>=T.length){turn++;at=0;return true}}
+function tick(){clearTimeout(timer);if(!run)return;const end=one();timer=setTimeout(()=>{if(end){rooms.forEach(r=>r.clear());timer=setTimeout(tick,900)}else tick()},pace||900)}
+function play(on){run=on;$('go').textContent=on?'Pause':'Play';if(on)tick();else clearTimeout(timer)}
+
+// ---- the choices
+$('opts').insertAdjacentHTML('beforeend',OPT.map((t,i)=>`<button data-o="${i}"><b>${i}</b>${t[0]}</button>`).join(''));
+$('pace').insertAdjacentHTML('beforeend',PACE.map(p=>`<button data-p="${p[0]}">${p[1]}</button>`).join(''));
+function show(){const press=(s,f)=>document.querySelectorAll(s).forEach(b=>b.setAttribute('aria-pressed',f(b)));
+ press('main [data-o]',b=>!all&&+b.dataset.o===opt);press('[data-p]',b=>+b.dataset.p===pace);press('#both',()=>all);press('#zoom',()=>big);$('zoom').hidden=all;
+ $('name').textContent=all?'All seven, in step':opt+'. '+OPT[opt][0];$('what').textContent=all?'The same action plays in every room at the same moment. Click a room to see it alone with the log.':OPT[opt][1];
+ const c=FIGHT[0].length;$('long').textContent=pace?`At this speed, the first turn with its ${c} attacks takes ${(c*pace/1000).toFixed(1)} seconds.`:'The whole turn plays in one go, as the game does today.';
+ try{localStorage.setItem('sdc-indicators',JSON.stringify({o:opt,p:pace}))}catch(e){}}
+function choose(o){opt=o;all=false;build();show()}
+function speed(p){pace=p;show();if(run)tick()}
+function step(){play(false);rooms.forEach(r=>r.clear());one()}
+document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;const q=b.dataset;
+ if(q.o!==undefined)choose(+q.o);else if(q.p!==undefined)speed(+q.p);else if(b.id==='go')play(!run);else if(b.id==='step')step();else if(b.id==='again'){start();play(true)}else if(b.id==='both'){all=!all;build();show()}else if(b.id==='zoom'){big=!big;build();show()}});
+document.addEventListener('keydown',ev=>{const k=ev.key;if(ev.metaKey||ev.ctrlKey||ev.altKey)return;const i=PACE.findIndex(p=>p[0]===pace);
+ if(/^[0-6]$/.test(k))choose(+k);else if(k==='.')step();else if(k==='-')speed(PACE[Math.max(0,i-1)][0]);else if(k==='+'||k==='=')speed(PACE[Math.min(PACE.length-1,i+1)][0]);else if(k.toLowerCase()==='a')$('both').click();else if(k.toLowerCase()==='z')$('zoom').click();else if(k===' '){if(document.activeElement.tagName==='BUTTON'&&document.activeElement.matches(':focus-visible'))return;play(!run)}else return;ev.preventDefault()});
+build();show();play(run);
+}
+</script></body></html>
