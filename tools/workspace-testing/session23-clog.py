@@ -20,7 +20,7 @@ with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-proxy-server'])
     pg=b.new_page(viewport={'width':W,'height':H},device_scale_factor=float(os.environ.get('DPR','1')))
     errs=[]
-    pg.on('pageerror',lambda e:errs.append(str(e)))
+    pg.on('pageerror',lambda e:errs.append(str(e)+' '+str(getattr(e,'stack',''))[:400]))
     pg.on('console',lambda m:errs.append(m.text[:300]) if 'sdc' in m.text or 'Unknown message' in m.text else None)
     pg.add_init_script("localStorage.setItem('sdc-settings', "+json.dumps(json.dumps(SET))+")")
     pg.goto(url)

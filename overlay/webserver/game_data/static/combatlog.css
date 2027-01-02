@@ -136,3 +136,91 @@ body.sdc-clog #sdc_clog.cl-back { overflow-y: auto; background: rgb(0, 6, 3); }
 .cl-was.cl-here { box-shadow: -3px 0 #ffe066; }
 .sdc-hist-foot { flex: none; padding-top: 0.5em; font-size: 0.85em; color: #7d7d7d; }
 .sdc-hist-foot b { color: #b59a5c; }
+
+/* the floating window: the game's message pane itself */
+body.sdc-logwin.sdc-logwin #message_pane {
+    position: fixed;
+    z-index: 7;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    background: rgba(6, 6, 8, 0.9);
+    border: 1px solid #8a6424;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.9);
+}
+body.sdc-logwin.sdc-logwin.sdc-mapview #message_pane { display: none; }
+body.sdc-logwin #messages_container {
+    flex: none;
+    width: auto !important;
+    max-height: 45% !important;
+    overflow: hidden;
+    padding: 0 0.5ch;
+}
+body.sdc-logwin #messages .game_message.sdc-clog-keep {
+    margin: 0 -0.5ch;
+    padding: 2px 0.5ch;
+    border-top: 1px solid #33506a;
+    background: #04090c;
+}
+body.sdc-logwin #more { flex: none; padding: 1px 1ch; border-top: 1px solid #33506a; }
+body.sdc-clog #sdc_clog.cl-win {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 0;
+    width: auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #6b4e1a transparent;
+}
+.cl-win .cl-turn { padding: 0.18em 0; }
+.cl-bar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 6px 0 10px;
+    background: #1c1509;
+    color: #d9a520;
+    font-weight: bold;
+    cursor: move;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+.cl-bar span { flex: 1; }
+.cl-bar button, .cl-newest {
+    font: inherit;
+    line-height: 1;
+    cursor: pointer;
+    border-radius: 2px;
+}
+.cl-bar button { height: 22px; min-width: 26px; color: #ffd777; background: #2a200f; border: 1px solid #6b4e1a; }
+.cl-newest {
+    position: absolute;
+    right: 20px;
+    bottom: 34px;
+    z-index: 2;
+    padding: 6px 9px;
+    font-size: 0.85em;
+    color: #fff;
+    background: #2c7d74;
+    border: 0;
+}
+.cl-grip { position: absolute; z-index: 3; touch-action: none; }
+.cl-grip-n, .cl-grip-s { left: 10px; right: 10px; height: 9px; cursor: ns-resize; }
+.cl-grip-w, .cl-grip-e { top: 10px; bottom: 10px; width: 9px; cursor: ew-resize; }
+.cl-grip-n { top: -5px; } .cl-grip-s { bottom: -5px; }
+.cl-grip-w { left: -5px; } .cl-grip-e { right: -5px; }
+.cl-grip-nw, .cl-grip-ne, .cl-grip-sw, .cl-grip-se { width: 18px; height: 18px; }
+.cl-grip-nw { left: -6px; top: -6px; cursor: nwse-resize; }
+.cl-grip-ne { right: -6px; top: -6px; cursor: nesw-resize; }
+.cl-grip-sw { left: -6px; bottom: -6px; cursor: nesw-resize; }
+.cl-grip-se { right: -6px; bottom: -6px; cursor: nwse-resize; }
+/* a narrow window: the numbers at its right edge */
+.cl-slim .sdc-clg .cl-r { grid-template-columns: minmax(0, 1fr) 3ch 0 3ch 0; }
+.cl-slim .sdc-clg .cl-row { grid-template-columns: minmax(0, 1fr) 4ch; }
+.cl-slim .sdc-clg .cl-note { grid-column: 1 / -1; padding-left: calc(27px + 3ch); }
+.cl-slim .sdc-clg .cl-top { grid-template-columns: minmax(0, 1fr) 4ch 8ch 4ch 8ch; }
+.cl-slim .sdc-clg .cl-top .cl-num + * { padding-left: 1ch; }

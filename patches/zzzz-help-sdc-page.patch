@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..f1bbf75
 --- /dev/null
 +++ b/crawl-ref/docs/sdc_additions.txt
-@@ -0,0 +1,357 @@
+@@ -0,0 +1,364 @@
 +Super Dungeon Crawl additions
 +=============================
 +
@@ -94,20 +94,27 @@ index 0000000..f1bbf75
 +    is a line, in the order it happened, with what came of it stepped in
 +    below: green is yours, orange is on you, white is between others, and a
 +    dimmer shade is a miss. Spells show the game's icon and the colour of
-+    their school. Older turns shrink to one grey line.
++    their school.
 +    A number in a red block is at least a quarter of your maximum health.
 +    Each hit and the turn's total are judged on their own, so several small
 +    hits can turn the total red while none of them is.
-+    When a turn has no room, it uses the right half of the message area
-+    first. Then the misses, then the smallest hits, share a line ("3 others
-+    miss"). The mouse wheel over the message area goes back through
-+    earlier turns; Ctrl+P shows the whole history. Both have one line for
-+    each attack; point at a line for the game's own words. Anything that
-+    isn't part of a fight stays in the game's words. Setting: "Combat log"
-+    (Grouped by turn, The game's own).
-+    In Ctrl+P, [ goes to the start of a fight's turn and then to the one
-+    before, ] to its end and then to the one after, and t switches to the
-+    game's own text and back.
++    The messages are in a floating window. Drag it by its title bar, size
++    it by any edge or corner, double-click the title bar to put it back.
++    The mouse wheel over it goes back through earlier turns, and your next
++    move returns to the newest. Questions from the game appear at its lower
++    edge. Point at a line for the game's own words. Anything that isn't
++    part of a fight stays in the game's words.
++    Setting: "Combat log". "Floating window" is the usual one. "At the
++    bottom" keeps the log in the message area under the map; when a turn
++    has no room there, it uses the right half first, and then the misses
++    and the smallest hits share a line ("3 others miss"). "The game's own"
++    is the plain message log. Small windows and phones have no floating
++    window.
++    Ctrl+P shows the whole history, with one line for each attack. There,
++    [ goes to the start of a fight's turn and then to the one before, ] to
++    its end and then to the one after, and t switches to the game's own
++    text and back. [ and ] do the same in the floating window while the
++    pointer is over it.
 +
 +Coloured log
 +    In the game's own log, combat messages are coloured by what they mean

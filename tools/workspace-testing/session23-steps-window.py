@@ -1,0 +1,16 @@
+G="(()=>{const r=document.getElementById('message_pane').getBoundingClientRect();return [r.left,r.top,r.width,r.height].map(Math.round)})()"
+k('{Escape}{Escape}'); wiz('G',''); wiz('H'); shot('v0'); print('place',js(G),'map height',js("document.getElementById('dungeon').getBoundingClientRect().height"))
+for m in ('two-headed ogre','deep elf pyromancer','gnoll','orc wizard'): mon(m)
+for i in range(4): fight(1,heal=False)
+shot('v1')
+b_=js(G); pg.mouse.move(b_[0]+60,b_[1]+12); pg.mouse.down(); pg.mouse.move(b_[0]+360,b_[1]-200,steps=4); pg.mouse.up(); print('moved',js(G))
+b_=js(G); pg.mouse.move(b_[0]+b_[2]-3,b_[1]+b_[3]-3); pg.mouse.down(); pg.mouse.move(b_[0]+b_[2]+87,b_[1]+b_[3]+97,steps=4); pg.mouse.up(); print('sized',js(G))
+c=js(G); pg.mouse.move(c[0]+200,c[1]+120); pg.mouse.wheel(0,-300); w(300); st="[Math.round(document.querySelector('#sdc_clog').scrollTop),document.querySelectorAll('.cl-newest').length,(document.querySelector('.cl-here .cl-teal')||{}).textContent]"
+print('wheel',js(st)); k('[',200); print('[',js(st)); k('[',200); print('[',js(st)); k(']',200); print(']',js(st)); shot('v2')
+fight(1); print('after a move',js(st))
+k('&m',500); t('orc wa'); shot('v3'); print('typed',js("document.querySelector('#messages input').value")); k('{Escape}',300)
+k('{Control+KeyQ}',400); shot('v4'); k('{Escape}',300)
+pg.mouse.move(700,60); k('{Control+p}',700); shot('v5'); k('{Escape}',300)
+k('X',600); print('map view: window shown',js("getComputedStyle(document.getElementById('message_pane')).display")); k('{Escape}',400)
+pg.reload(); pg.wait_for_selector('#sdc_vitals .sdc-c.sdc-on',timeout=40000); w(2500); print('after reload',js(G)); fight(1)
+d=js(G); pg.mouse.dblclick(d[0]+80,d[1]+12); w(200); print('put back',js(G))

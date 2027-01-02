@@ -28,6 +28,11 @@
 //     is combat.js's (classify, build_strikes, pair): don't parse twice.
 //   - draw() lays the rows out and, when they don't fit, tries tighter and
 //     tighter versions (fit).
+//   - In a window (the default since 1.9.0) the whole message pane
+//     is the window: the map gets the full height (crt.js messages_overlay),
+//     and questions, typing boxes and "--more--" stay the game's own, under
+//     the log. draw_window() shows every remembered turn in full and redraws
+//     only the turns that changed.
 // Shown by the game's own log instead: phones, narrow windows, the level map,
 // and turns without a fight once no fight is left on screen.
 define(["jquery", "comm", "./sdc_api", "./player", "./util", "./enums",
@@ -38,8 +43,11 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
     "use strict";
 
     api.register_option({ key: "combat_log", label: "Combat log",
-                          default: "turns",
-                          choices: [["turns", "Grouped by turn"],
+                          default: "window",
+                          // ("turns", the value of 1.7 and 1.8.0, is gone on
+                          // purpose: the window became the default for all)
+                          choices: [["window", "Floating window"],
+                                    ["area", "At the bottom"],
                                     ["game", "The game's own"]] });
 
     var WIDE = 1100;           // from here on a crowded turn can use two columns
@@ -862,8 +870,15 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
                        : h.name || "other damage";
             // "You feel sick." is the poison's own line
             var own = !rest[name] && rows.filter(function (q) {
-                return q.who === "say" && q.src.length === 1
+                return q.who === "say" && q.src.length
                        && (h.how === "poison" ? /^You feel .*sick\.$/ : OWN_RE).test(S[q.src[0]].t); })[0];
+            if (own && own.src.length > 1)
+            {
+                // the rest of its line stays a line of its own
+                row({ who: "say", at: own.at + 0.01, l: own.l, a_: S[own.src[1]].a, b: own.b,
+                      b_i: own.b_i, src: own.src.slice(1) });
+                own.src = own.src.slice(0, 1);
+            }
             if (own)
             {
                 own.who = "on";
@@ -878,7 +893,7 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
     }
 
     // "The liquid fire burns you!"
-    var OWN_RE = / (?:burns?|scorch(?:es)?|sears?|freezes?|shocks?|hurts?|cuts?|stings?|crush(?:es)?) you\b.*[.!]$/;
+    var OWN_RE = / (?:burns?|scorch(?:es)?|sears?|freezes?|shocks?|hurts?|cuts?|stings?|crush(?:es)?) you\b.*[.!]$|^You are engulfed in .+[.!]$/;
 
     // what an older turn's line says after its number
     var STATES = [[/\bslow/i, "slowed"], [/confus/i, "confused"], [/poison|feel (?:very |incredibly )?sick/i, "poisoned"],
@@ -1238,6 +1253,13 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
 
     // The log as a whole ---------------------------------------------------------
 
+    function in_window()
+    {
+        var b = document.body.classList;
+        return in_game && api.get("combat_log") === "window" && !b.contains("sdc-mobile")
+               && window.innerWidth > NARROW;
+    }
+
     function enabled()
     {
         var b = document.body.classList;
@@ -1275,6 +1297,10 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
         var pane = document.getElementById("message_pane");
         var box = document.getElementById("messages_container");
         if (!pane || !box) return;
+        var win = in_window();
+        document.body.classList.toggle("sdc-logwin", win);
+        if (win) { back = false; draw_window(pane, box); return; }
+        if (wbar) close_window(pane, box);
         if (back && enabled()) return;
         back = false;
         if (!root || !pane.contains(root))
@@ -1535,6 +1561,8 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
 
     function on_wheel(ev)
     {
+        // (the window scrolls by itself; the map must not zoom under it)
+        if (in_window()) { ev.stopPropagation(); return; }
         if (!enabled() || !ev.deltaY) return;
         var step = ev.deltaMode === 1 ? ev.deltaY * 24 : ev.deltaY;
         if (!back)
@@ -1571,6 +1599,262 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
         }
     }
 
+    // The floating window --------------------------------------------------------
+    //
+    // The game's message pane, lifted out of the page's bottom: a bar to move
+    // it by, edges and corners to size it by, the log, and under it whatever
+    // the game itself keeps in the pane (the line of an open question with its
+    // typing box, "--more--"). Place and size are remembered; double-click on
+    // the bar puts it back.
+    var WIN_KEY = "sdc-log-window", MIN_W = 320, MIN_H = 130;
+    var wbar = null, grips = [], place = null;    // {x, y, w, h}, null = the usual place
+    var blocks = {};                              // turn -> {el, B}
+    var at_end = true, left_at = 0;               // scrolled away during this command
+    try { place = JSON.parse(window.localStorage.getItem(WIN_KEY)); }
+    catch (e) { place = null; }
+    if (!place || !(place.w > 0 && place.h > 0)) place = null;
+
+    function save_place()
+    {
+        try
+        {
+            if (place) window.localStorage.setItem(WIN_KEY, JSON.stringify(place));
+            else window.localStorage.removeItem(WIN_KEY);
+        }
+        catch (e) { /* not remembered, no harm */ }
+    }
+
+    // bottom left, clear of the quick-use bar in the middle
+    function usual_place()
+    {
+        var W = window.innerWidth, H = window.innerHeight;
+        var c = document.getElementById("action-panel"), q = c && c.getBoundingClientRect();
+        var w = Math.min(700, W * 0.5);
+        if (q && q.width && q.left > MIN_W + 60) w = Math.min(w, q.left - 30);
+        var h = Math.min(300, Math.round(H * 0.36));
+        return { x: 12, y: H - h - 12, w: Math.round(w), h: h };
+    }
+
+    function put_window(pane)
+    {
+        var W = window.innerWidth, H = window.innerHeight, p = place || usual_place();
+        // wholly on the screen, whatever its size is now
+        var w = Math.max(MIN_W, Math.min(W - 4, p.w)), h = Math.max(MIN_H, Math.min(H - 4, p.h));
+        var x = Math.max(0, Math.min(W - w, p.x)), y = Math.max(0, Math.min(H - h, p.y));
+        pane.style.left = x + "px";
+        pane.style.top = y + "px";
+        pane.style.width = w + "px";
+        pane.style.height = h + "px";
+        pane.classList.toggle("cl-slim", w < 640);
+        return { x: x, y: y, w: w, h: h };
+    }
+
+    function dragged(el, pane, fn)
+    {
+        el.addEventListener("pointerdown", function (ev) {
+            if (ev.button || $(ev.target).closest("button").length) return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            el.setPointerCapture(ev.pointerId);
+            var o = put_window(pane), x0 = ev.clientX, y0 = ev.clientY, moved = false;
+            function move(e)
+            {
+                moved = true;
+                place = fn(o, e.clientX - x0, e.clientY - y0);
+                put_window(pane);
+                if (at_end) root.scrollTop = root.scrollHeight;
+            }
+            function up()
+            {
+                el.removeEventListener("pointermove", move);
+                el.removeEventListener("pointerup", up);
+                el.removeEventListener("pointercancel", up);
+                if (moved) { place = put_window(pane); save_place(); }
+            }
+            el.addEventListener("pointermove", move);
+            el.addEventListener("pointerup", up);
+            el.addEventListener("pointercancel", up);
+        });
+    }
+
+    function open_window(pane)
+    {
+        wbar = document.createElement("div");
+        wbar.className = "cl-bar";
+        wbar.title = "Drag to move, double-click to put it back";
+        wbar.innerHTML = '<span>Messages</span>'
+            + '<button type="button" data-j="-1" title="Start of this fight, then the one before">[</button>'
+            + '<button type="button" data-j="1" title="End of this fight, then the one after">]</button>';
+        pane.insertBefore(wbar, pane.firstChild);
+        $(wbar).on("mousedown", "button", function (ev) { ev.preventDefault(); })
+               .on("click", "button", function () {
+                   jump_in(root, root, ".cl-turn", +this.getAttribute("data-j")); })
+               .on("dblclick", function (ev) {
+                   if ($(ev.target).closest("button").length) return;
+                   place = null;
+                   save_place();
+                   put_window(pane); });
+        dragged(wbar, pane, function (o, x, y) { return { x: o.x + x, y: o.y + y, w: o.w, h: o.h }; });
+        ["n", "s", "w", "e", "nw", "ne", "sw", "se"].forEach(function (k) {
+            var g = document.createElement("div");
+            g.className = "cl-grip cl-grip-" + k;
+            pane.appendChild(g);
+            grips.push(g);
+            dragged(g, pane, function (o, x, y) {
+                var p = { x: o.x, y: o.y, w: o.w, h: o.h };
+                if (k.indexOf("e") >= 0) p.w = Math.max(MIN_W, Math.min(window.innerWidth - o.x, o.w + x));
+                if (k.indexOf("s") >= 0) p.h = Math.max(MIN_H, Math.min(window.innerHeight - o.y, o.h + y));
+                if (k.indexOf("w") >= 0)
+                {
+                    p.w = Math.max(MIN_W, Math.min(o.x + o.w, o.w - x));
+                    p.x = o.x + o.w - p.w;
+                }
+                if (k.indexOf("n") >= 0)
+                {
+                    p.h = Math.max(MIN_H, Math.min(o.y + o.h, o.h - y));
+                    p.y = o.y + o.h - p.h;
+                }
+                return p;
+            });
+        });
+        // new messages don't pull you back while you read; your next move does
+        root.addEventListener("scroll", function () {
+            if (!wbar) return;
+            var was = at_end;
+            at_end = root.scrollTop + root.clientHeight >= root.scrollHeight - 6;
+            if (was && !at_end) left_at = act;
+            pill(pane);
+        });
+        pane.addEventListener("mouseenter", over);
+        pane.addEventListener("mouseleave", over);
+        blocks = {};
+        root.innerHTML = "";
+        root.style.cssText = "";
+        at_end = true;
+    }
+
+    var pointed = false;
+    function over(ev) { pointed = ev.type === "mouseenter"; }
+
+    function close_window(pane, box)
+    {
+        $(wbar).remove();
+        $(grips).remove();
+        $(pane).find(".cl-newest").remove();
+        pane.removeEventListener("mouseenter", over);
+        pane.removeEventListener("mouseleave", over);
+        pane.style.cssText = pane.style.fontSize ? "font-size:" + pane.style.fontSize : "";
+        pane.classList.remove("cl-slim");
+        wbar = null;
+        grips = [];
+        blocks = {};
+        pointed = false;
+        // a fresh box: the old one has the window's scroll listener
+        if (root) $(root).remove();
+        root = null;
+        document.body.classList.remove("sdc-clog");
+    }
+
+    function pill(pane)
+    {
+        var b = $(pane).find(".cl-newest");
+        if (at_end) { b.remove(); return; }
+        if (b.length) return;
+        $('<button type="button" class="cl-newest">Newest \u2193</button>')
+            .on("mousedown", function (ev) { ev.preventDefault(); })
+            .on("click", function () { root.scrollTop = root.scrollHeight; })
+            .appendTo(pane);
+    }
+
+    // a question without a typing box or cursor: the last line, while the game
+    // waits for something other than a command
+    function open_question()
+    {
+        var el = prompt_el(), l = last(lines);
+        if (el || !l || l.ch !== CH.PROMPT || waiting) return el;
+        return $("#messages .game_message").last()[0];
+    }
+
+    function draw_window(pane, box)
+    {
+        if (!root || !pane.contains(root))
+        {
+            root = document.createElement("div");
+            root.id = "sdc_clog";
+            pane.insertBefore(root, box);
+            wbar = null;
+        }
+        if (!wbar || !pane.contains(wbar))
+        {
+            grips.forEach(function (g) { $(g).remove(); });
+            grips = [];
+            if (root.previousSibling !== null || root.nextSibling !== box) pane.insertBefore(root, box);
+            open_window(pane);
+        }
+        root.className = "sdc-clg cl-win";
+        box.classList.remove("sdc-clog-room", "sdc-clog-ask");
+        box.style.height = "";
+        document.body.classList.add("sdc-clog");
+        put_window(pane);
+
+        var ask = open_question(), q = ask && last(lines);
+        $(".game_message.sdc-clog-keep").removeClass("sdc-clog-keep");
+        if (ask) ask.classList.add("sdc-clog-keep");
+
+        if (!at_end && act !== left_at) at_end = true;
+        var turns = [], seen = {}, t, i;
+        for (i = 0; i < lines.length; i++)
+        {
+            t = lines[i].turn;
+            if (!seen[t]) { seen[t] = true; turns.push(t); }
+        }
+        Object.keys(recs).forEach(function (r) {
+            if (!seen[r] && is_fight(recs[r]) && (!turns.length || +r > last(turns)))
+            { seen[r] = true; turns.push(+r); } });
+        Object.keys(blocks).forEach(function (b) {
+            if (!seen[b]) { $(blocks[b].el).remove(); delete blocks[b]; } });
+        var before = null, changed = false;
+        shown = null;
+        turns.forEach(function (n) {
+            var B = analyse(n), b = blocks[n], asked = q && q.turn === n ? q : null;
+            if (!b || b.B !== B || b.asked !== asked)
+            {
+                var el = document.createElement("div");
+                el.className = "cl-t" + (B.fight ? " cl-turn" : "");
+                el.innerHTML = B.fight ? full_html(B, true)
+                    : unhidden(lines_of(B), asked).map(function (l) { return line_html(l); }).join("");
+                if (b) $(b.el).replaceWith(el);
+                else if (before) $(before).after(el);
+                else root.insertBefore(el, root.firstChild);
+                blocks[n] = b = { el: el, B: B, asked: asked };
+                icons(el);
+                if (B.fight) point_out(el, B);
+                changed = true;
+            }
+            before = b.el;
+            if (B.fight) shown = { B: B, views: [], fits: true, lines: 0, el: b.el };
+        });
+        if (changed) api.emit("log_clear");
+        if (at_end) root.scrollTop = root.scrollHeight;
+        pill(pane);
+    }
+
+    // pointing at a line outlines its monsters, as in the bottom log
+    function point_out(el, B)
+    {
+        var rows = $(el).find(".cl-row");
+        var fights = B.rows.filter(function (r) { return /^(?:me|on|ot|cast)$/.test(r.who); });
+        if (rows.length !== fights.length) return;
+        rows.each(function (i) {
+            var w = this.sdcMons = [];
+            fights[i].hits.forEach(function (h) {
+                if (h.id) w.push({ id: h.id, x: h.x, y: h.y });
+                if (h.tid) w.push({ id: h.tid, x: h.tx, y: h.ty });
+            });
+            if (w.length) api.emit("log_row", this);
+        });
+    }
+
     // The whole history (Ctrl+P) ------------------------------------------------
     //
     // The game's screen, with every fight drawn as on the map's log but with
@@ -1580,11 +1864,12 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
     // sends the turn of each of its lines ("sdc_history") just before the text.
     var turns_of_history = null;
 
-    function full_html(B)
+    function full_html(B, live)
     {
         var said = function (r) {
             return r.src.length && B.S[r.src[0]].ch === CH.PROMPT; };
-        var rows = B.rows.filter(function (r) { return !(r.who === "say" && said(r)); });
+        // (the history screen has no questions; in the window an open one stays)
+        var rows = B.rows.filter(function (r) { return live || !(r.who === "say" && said(r)); });
         return B.lead.map(function (r) {
                 return '<div class="cl-line">' + piece(r.l, r.a, r.b) + "</div>"; }).join("")
             + head_html(B)
@@ -1657,10 +1942,12 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
         sc.scrollTop += q.top - sc.getBoundingClientRect().top + part * q.height;
     }
 
-    function hist_jump(dir)
+    // dir -1: start of this fight, then the one before; 1: its end, then the
+    // one after
+    function jump_in(sc, el_, sel, dir)
     {
-        var sc = hist.sc, top = sc.getBoundingClientRect().top, to = null, el = null;
-        var all = $(hist.el).find(hist_plain ? ".cl-was" : ".cl-turn").get().map(function (e) {
+        var top = sc.getBoundingClientRect().top, to = null, el = null;
+        var all = $(el_).find(sel).get().map(function (e) {
             var h = $(e).find(".cl-top")[0] || e;
             return { e: e, from: h.getBoundingClientRect().top - top + sc.scrollTop,
                      end: e.getBoundingClientRect().bottom - top + sc.scrollTop }; });
@@ -1678,12 +1965,27 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
             el = el || last(all);
         }
         sc.scrollTop = to;
-        $(hist.el).find(".cl-here").removeClass("cl-here");
+        $(el_).find(".cl-here").removeClass("cl-here");
         $(el.e).addClass("cl-here");
     }
 
+    function hist_jump(dir)
+    {
+        jump_in(hist.sc, hist.el, hist_plain ? ".cl-was" : ".cl-turn", dir);
+    }
+
     window.addEventListener("keydown", function (ev) {
-        if (!hist_open() || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+        if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+        // in play [ and ] are the game's: the window's only under the pointer
+        if (!hist_open())
+        {
+            if (!pointed || !wbar || (ev.key !== "[" && ev.key !== "]") || prompt_el()
+                || $("#ui-stack .ui-popup").length) return;
+            jump_in(root, root, ".cl-turn", ev.key === "[" ? -1 : 1);
+            ev.preventDefault();
+            ev.stopImmediatePropagation();
+            return;
+        }
         if (ev.key === "[") hist_jump(-1);
         else if (ev.key === "]") hist_jump(1);
         else if (ev.key === "t") hist_switch();
@@ -1741,7 +2043,8 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
         pane.addEventListener("wheel", on_wheel, { passive: false });
         // prompts come and go inside the game's own lines, "--more--" below
         watcher = new MutationObserver(function (l) {
-            if (l.some(function (m) { return !root || !root.contains(m.target); }))
+            if (l.some(function (m) { return !(root && root.contains(m.target))
+                                              && !(wbar && m.target === wbar.parentNode); }))
                 later();
         });
         watcher.observe(pane, { childList: true, subtree: true });
@@ -1754,7 +2057,10 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
         recs = {};
         cache = {};
         pics = {};
-        root = null;
+        root = wbar = null;
+        grips = [];
+        blocks = {};
+        pointed = false;
         back = false;
         begun = waiting = false;
         in_game = true;
@@ -1765,8 +2071,14 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
         in_game = false;
         if (watcher) watcher.disconnect();
         document.body.classList.remove("sdc-clog");
+        document.body.classList.remove("sdc-logwin");
     });
-    api.on("setting", function (k) { if (k === "combat_log" || k === "mobile") later(); });
+    api.on("setting", function (k) {
+        if (k !== "combat_log" && k !== "mobile") return;
+        // the map gets or gives back the message area
+        if (k === "combat_log") api.command("relayout");
+        later();
+    });
     var turn_drawn = -1, map_was = false;
     api.on("hud_update", function () {
         // a quiet step closes the last fight after a while
@@ -1792,12 +2104,12 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
         check: function () {
             if (timer) { window.clearTimeout(timer); draw(); }
             if (!shown || !root) return null;
-            var have = {}, B = shown.B;
-            $(root).find("[data-s]").each(function () {
+            var have = {}, B = shown.B, box = shown.el || root;
+            $(box).find("[data-s]").each(function () {
                 this.getAttribute("data-s").split(",").forEach(function (i) { have[i] = true; }); });
             function add(sel)
             {
-                return $(root).find(".cl-row " + sel).get().reduce(function (a, e) {
+                return $(box).find(".cl-row " + sel).get().reduce(function (a, e) {
                     return a + +e.textContent; }, 0);
             }
             var hurt = (recs[B.turn] || { hurt: [] }).hurt;
@@ -1805,7 +2117,7 @@ function ($, comm, api, player, util, enums, map_knowledge, dungeon_renderer, cr
                      missing: B.S.filter(function (s) { return !have[s.i] && !s.lead; })
                                  .map(function (s) { return s.t; }),
                      taken: B.taken, orange: add(".cl-took"), hurt: sum(hurt),
-                     dealt: B.dealt, green: add(".cl-gave"), text: root.innerText };
+                     dealt: B.dealt, green: add(".cl-gave"), text: box.innerText };
         }
     };
 

@@ -1,5 +1,26 @@
 # Changelog
 
+## Mac app 1.9.0 (build 34), 2027-01-02
+
+### Added
+- The messages are in a floating window, and this is the default. It replaces
+  the message area at the bottom, so the map reaches the bottom of the screen.
+  Everything the game says is in it, its questions and typing boxes and
+  "--more--" too. Every turn is shown in full, one line for each attack.
+- Drag the window by its title bar, size it by any edge or corner, and
+  double-click the title bar to put it back. Its place and size are kept.
+- The mouse wheel over the window goes through earlier turns. `[` and `]` do
+  what they do in Ctrl+P while the pointer is over the window; elsewhere they
+  keep their usual meaning in the game. New messages don't move the page while
+  you read, and your next move returns to the newest.
+
+### Changed
+- The "Combat log" setting has three choices: Floating window, At the bottom
+  (the log of 1.8.0), and The game's own. Everyone starts with the window.
+- Phones and windows up to 700 points wide keep the log at the bottom.
+- "You are engulfed in blazing flames" carries its damage on its own line
+  instead of under "cloud".
+
 ## Mac app 1.8.0 (build 33), 2027-01-02
 
 ### Added

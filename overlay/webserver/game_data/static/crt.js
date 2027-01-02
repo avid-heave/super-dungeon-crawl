@@ -86,7 +86,8 @@ function ($, player, util, enums, dungeon_renderer, api, bars, stats_card) {
 
     function messages_overlay()
     {
-        return mobile();
+        // (or the log floats in a window of its own, see combatlog.js)
+        return mobile() || (settings.combat_log === "window" && window.innerWidth > 700);
     }
 
     function minimap_width(window_width, window_height)
